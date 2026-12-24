@@ -8,28 +8,27 @@ All three dashboards are complete: New Joiner (including the buddy tools), Hirin
 
 ## Run it locally
 
-You need Python 3.13, Node.js 22 or newer, and either Docker or PostgreSQL 17.
+First, copy `.env.example` to `.env`. Set `JWT_SECRET` using the command shown there, and choose a `DEMO_PASSWORD`. AI keys are optional.
 
-1. Copy `.env.example` to `.env`. Set `JWT_SECRET` using the command shown there, and choose a `DEMO_PASSWORD`. AI keys are optional.
-2. Start the database with `docker compose up -d`. To use your own PostgreSQL instead, create an empty database and set `DATABASE_URL` in `.env`.
-3. From the `backend` folder, create a virtual environment with `python -m venv .venv` and activate it:
-   - Windows: `.venv\Scripts\Activate.ps1`
-   - macOS or Linux: `source .venv/bin/activate`
-4. Install, create the tables, add the sample data and start the API:
+### With Docker
+
+This starts the database, the API and the website, with sample data. Open http://localhost:8080 when it finishes.
 
 ```
-pip install -r requirements-dev.txt
-alembic upgrade head
-python -m app.seed
-uvicorn app.main:create_app --factory --port 8000
+docker compose up -d --build --wait
 ```
 
-5. In a second terminal, from the `frontend` folder, start the website and open http://localhost:5173:
+### Without Docker, or to change the code
+
+You need Python 3.13, Node.js 22 or newer, and PostgreSQL 17. For the database, either run `docker compose up -d db`, or create an empty database of your own and set `DATABASE_URL` in `.env`. Then, from the project folder:
 
 ```
-npm ci
+npm run setup
+npm run seed
 npm run dev
 ```
+
+Open http://localhost:5173. If you have `make`, then `make setup`, `make seed` and so on do the same.
 
 Sign in with your `DEMO_PASSWORD` and one of these sample people:
 
@@ -45,27 +44,24 @@ Sign in with your `DEMO_PASSWORD` and one of these sample people:
 
 To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 
-Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, use `python -m app.seed --catalog-only`, which adds templates and resources without demo people.
+Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates and resources without demo people.
 
 ## Check your changes
 
-Backend tests need `APP_ENV=test` and a `DATABASE_URL` that points to a separate, empty database. From `backend`:
+Tests need a second, empty database, set as `TEST_DATABASE_URL` in `.env`. With the Docker database, create it once:
 
 ```
-ruff check .
-ruff format --check .
-mypy
-pytest
+docker compose exec db createdb -U acevector onboarding_test
 ```
 
-From `frontend`:
+Then run:
 
 ```
 npm run lint
-npm run typecheck
 npm test
-npm run build
 ```
+
+GitHub runs the same checks on every push. It also starts the Docker setup and signs in as each role.
 
 ## Where things are
 
@@ -103,7 +99,13 @@ HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends t
 
 ## Deploying
 
-Serve the website and the API from the same site, with `/api` passed on to the API, because sign-in uses a same-site cookie. Set `APP_ENV=production` and `CORS_ORIGINS` to the website's address.
+`backend/Dockerfile` and `frontend/Dockerfile` build the two parts. The website passes `/api` on to the API at `API_UPSTREAM`, so both share one address, which sign-in needs. For the API, set:
+
+- `APP_ENV=production`, a new `JWT_SECRET`, and `DATABASE_URL`
+- `CORS_ORIGINS` to the website's address
+- `FORWARDED_ALLOW_IPS=*`, only if nothing except the website can reach the API. Rate limits then count each visitor separately
+
+Run `alembic upgrade head` before starting a new version.
 
 ## Design documents
 

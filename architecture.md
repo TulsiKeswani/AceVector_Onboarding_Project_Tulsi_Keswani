@@ -31,26 +31,33 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 
 ```text
 acevector-onboarding/
-├── best_practices.md
-├── architecture.md
-├── docker-compose.yml
+├── README.md, WALKTHROUGH.md, PRD.md, architecture.md, best_practices.md, role_*.md
 ├── .env.example
+├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
+├── docker-compose.yml         # database, API and website
+├── .github/workflows/ci.yml
 ├── backend/
+│   ├── Dockerfile
 │   ├── app/
-│   │   ├── api/          # auth, joiners, tasks, buddy, interventions, surveys, ai, demo
-│   │   ├── core/         # settings, rbac, idempotency, rate_limit, security_headers
-│   │   ├── models/       # ORM tables + audit_logs
-│   │   ├── schemas/      # Pydantic request/response DTOs & AI output contracts
-│   │   ├── services/     # template_engine.py, risk_engine.py, ai_client.py, audit_service.py
-│   │   └── seed.py       # idempotent demo seed + live-change helpers
-│   └── requirements.txt
+│   │   ├── main.py            # app setup, error replies, CORS
+│   │   ├── seed.py            # safe to run repeatedly
+│   │   ├── api/               # auth, joiner, mentoring, manager, hr, demo, tasks, assistant; deps.py
+│   │   ├── core/              # settings, access, security, middleware, rate_limit, errors, database
+│   │   ├── models/            # tables and enums
+│   │   ├── schemas/           # request and reply shapes
+│   │   ├── services/          # tasks, risk, alerts, team, organisation, provisioning, audit, ...
+│   │   ├── ai/                # provider client and one assistant per role
+│   │   └── data/              # onboarding templates, resources and demo people
+│   ├── migrations/
+│   └── tests/
 └── frontend/
-    ├── src/
-    │   ├── api/          # typed client, envelope parser, retry/idempotency wrapper
-    │   ├── components/   # TaskDrawer, RiskAlerts, BuddyHub, InterventionModal, DemoControls
-    │   ├── pages/        # EmployeeDashboard, ManagerDashboard, HrDashboard
-    │   └── types/        # TS mirrors of backend DTOs
-    └── package.json
+    ├── Dockerfile, nginx.conf.template
+    └── src/
+        ├── api/               # client, hooks, types (mirrors the backend shapes)
+        ├── components/        # shared parts: Shell, AskDrawer, Toast, ui, format
+        ├── features/          # joiner, manager, hr, and staff (shared by manager and hr)
+        ├── pages/             # one dashboard per role, sign-in and sign-up
+        └── test/
 ```
 
 ---
