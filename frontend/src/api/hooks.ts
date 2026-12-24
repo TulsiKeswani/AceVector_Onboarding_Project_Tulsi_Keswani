@@ -2,7 +2,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "../components/Toast";
 import { ApiError, NetworkError, api } from "./client";
-import type { BuddyThread, Journey, Me, Mentoring, Resource, Saved, Support, Survey } from "./types";
+import type {
+  ActionItem,
+  Alert,
+  BuddyOption,
+  BuddyThread,
+  JoinerCard,
+  JoinerDetail,
+  Journey,
+  ManagerNote,
+  Me,
+  Mentoring,
+  Resource,
+  Saved,
+  Support,
+  Survey,
+} from "./types";
 
 function useData<T>(path: string) {
   return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path) });
@@ -30,6 +45,14 @@ export const useResources = () => useData<Resource[]>("/me/resources");
 export const useSurveys = () => useData<Survey[]>("/me/surveys");
 export const useBuddyThread = () => useData<BuddyThread>("/me/buddy");
 export const useMentoring = () => useData<Mentoring>("/mentoring");
+
+export const useTeam = () => useData<JoinerCard[]>("/manager/joiners?limit=100");
+export const useActions = () => useData<ActionItem[]>("/manager/actions");
+export const useAlerts = () => useData<Alert[]>("/manager/alerts?limit=50");
+export const useNotes = () => useData<ManagerNote[]>("/manager/notes?limit=50");
+export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners/${id}`);
+export const useBuddyOptions = (id: string) =>
+  useData<BuddyOption[]>(`/manager/joiners/${id}/buddy-options`);
 
 interface ChangeRequest {
   path: string;

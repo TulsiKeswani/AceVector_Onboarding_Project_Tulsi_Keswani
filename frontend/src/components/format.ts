@@ -1,4 +1,4 @@
-import type { Blocker, CallStatus, Party, Phase, TaskStatus } from "../api/types";
+import type { Band, Blocker, CallStatus, Intervention, Party, Phase, TaskStatus } from "../api/types";
 
 export const phaseName: Record<Phase, string> = {
   pre_joining: "Before you join",
@@ -35,6 +35,23 @@ export const callName: Record<CallStatus, string> = {
   rescheduled: "New time needed",
   declined: "Declined",
 };
+
+export const bandName: Record<Band, string> = {
+  on_track: "On track",
+  at_risk: "At risk",
+  delayed: "Delayed",
+};
+
+export const bandTone = { on_track: "good", at_risk: "warn", delayed: "bad" } as const;
+
+export const supportName: Record<Intervention["type"], string> = {
+  one_on_one: "One-to-one meeting",
+  resource: "Something to read",
+  buddy_pairing: "Time with their buddy",
+  escalation: "Raise it with IT or HR",
+};
+
+export const ratingName = ["Very hard", "Hard", "Okay", "Good", "Great"];
 
 const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
 const timeFormat = new Intl.DateTimeFormat("en-IN", {

@@ -10,7 +10,9 @@ export type TaskAction =
   | "approve"
   | "request_changes"
   | "request_link"
-  | "attach_link";
+  | "attach_link"
+  | "extend"
+  | "override";
 export type Blocker =
   | "none"
   | "access_delay"
@@ -173,4 +175,114 @@ export interface Explanation {
 export interface Saved {
   id: string;
   status: string;
+}
+
+// Manager dashboard
+
+export type Band = "on_track" | "at_risk" | "delayed";
+export type AlertStatus = "open" | "support_sent" | "resolved";
+
+export interface Signal {
+  code: string;
+  detail: string;
+  tasks: string[];
+}
+
+export interface JoinerCard {
+  assignment_id: string;
+  full_name: string;
+  designation: string;
+  joining_date: string;
+  current_day: number;
+  phase: Phase;
+  completion_percent: number;
+  expected_percent: number;
+  band: Band;
+  signals: Signal[];
+  overdue_joiner: number;
+  overdue_others: number;
+  buddy_name: string | null;
+  alert_status: AlertStatus | null;
+}
+
+export interface ActionItem {
+  kind: "review" | "link" | "task" | "assign_buddy";
+  assignment_id: string;
+  joiner_name: string;
+  task_id: string | null;
+  title: string;
+  due_date: string | null;
+  is_overdue: boolean;
+}
+
+export interface Alert {
+  id: string;
+  assignment_id: string;
+  joiner_name: string;
+  band: Band;
+  status: AlertStatus;
+  signals: Signal[];
+  created_at: string;
+  resolution_note: string | null;
+  resolved_at: string | null;
+}
+
+export interface JoinerDetail extends JoinerCard {
+  email: string;
+  department: string;
+  tasks: Task[];
+  alert: Alert | null;
+  surveys: {
+    checkpoint_day: number;
+    rating: number;
+    blocker_tag: Blocker;
+    comment: string | null;
+    created_at: string;
+  }[];
+  feedback: (Feedback & { shared_with_joiner: boolean })[];
+  interventions: Intervention[];
+  history: {
+    id: string;
+    at: string;
+    who: string;
+    action: TaskAction | "survey";
+    task_title: string;
+    status_before: TaskStatus | null;
+    status_after: TaskStatus | null;
+    reason: string | null;
+  }[];
+}
+
+export interface BuddyOption {
+  id: string;
+  full_name: string;
+  designation: string;
+  department: string;
+  supporting: number;
+}
+
+export interface ManagerNote {
+  id: string;
+  author_name: string;
+  joiner_name: string | null;
+  body: string;
+  shared_with_joiner: boolean;
+  created_at: string;
+  read: boolean;
+}
+
+export interface TeamAnswer {
+  answer: string;
+  citations: { assignment_id: string; name: string }[];
+  source: Source;
+  degraded: boolean;
+}
+
+export interface SupportDraft {
+  type: Intervention["type"];
+  message: string;
+  reason: string;
+  evidence: string[];
+  source: Source;
+  degraded: boolean;
 }
