@@ -24,7 +24,6 @@ def _answer(**changes):
 
 def _draft(**changes):
     draft = {
-        "type": "escalation",
         "message": "Your system access is late, so I am raising it with IT for you.",
         "reason": "Work is blocked by IT (S1).",
         "evidence": ["S1"],
@@ -115,9 +114,9 @@ def test_support_is_drafted_but_never_sent(ai, session):
         _draft(message="You gave a low rating."),
         _draft(message="Meet me at 10:30."),
         _draft(evidence=["S9"]),
-        _draft(type="resource"),
+        _draft(type="resource"),  # Rules choose the type, never the model.
     ],
-    ids=["risk label", "survey rating", "made-up time", "unknown reason", "not allowed"],
+    ids=["risk label", "survey rating", "made-up time", "unknown reason", "chose the type"],
 )
 def test_unsuitable_drafts_are_replaced_by_rules(ai, draft):
     manager, _ = ai("Ananya Sharma", lambda r: _groq(draft))
@@ -140,3 +139,17 @@ def test_later_steps_are_not_described_as_waiting_on_the_manager(ai):
     manager, sent = ai("Neha Kapoor", lambda r: _groq(_answer()))
     _ask(manager)
     assert "Skip-Level" not in sent[0].content.decode()  # Months away.
+
+
+@pytest.mark.parametrize(
+    ("manager", "name", "kind", "text"),
+    [
+        ("Ananya Sharma", "Sneha Iyer", "escalation", "waiting on IT support for Workspace"),
+        ("Neha Kapoor", "Priya Nair", "one_on_one", "waiting on me for"),
+        ("Ananya Sharma", "Rohan Gupta", "one_on_one", "how things are going"),
+    ],
+)
+def test_rules_choose_the_support(ai, manager, name, kind, text):
+    suggestion = _suggest(ai(manager, None)[0], name)
+    assert suggestion["type"] == kind
+    assert text in suggestion["message"]
