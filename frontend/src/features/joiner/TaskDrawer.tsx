@@ -7,8 +7,8 @@ import { api } from "../../api/client";
 import { useChange, useJourney } from "../../api/hooks";
 import type { Explanation, Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
+import { SourceNote } from "../../components/SourceNote";
 import { Badge, Button, Drawer, Loaded } from "../../components/ui";
-import { SourceNote } from "./SourceNote";
 
 const relationName = { manager: "Your manager", buddy: "Your buddy", hr: "HR", it: "IT" };
 

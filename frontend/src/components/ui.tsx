@@ -87,11 +87,12 @@ export function Loaded<T>({ query, children }: {
 }
 
 /** A side panel. The browser's own dialog keeps keyboard focus inside and closes on Escape. */
-export function Drawer({ title, onClose, children, footer }: {
+export function Drawer({ title, onClose, children, footer, wide }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -110,7 +111,7 @@ export function Drawer({ title, onClose, children, footer }: {
         onClose();
       }}
       onClick={(event) => event.target === ref.current && onClose()}
-      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-lg bg-white text-ink shadow-xl"
+      className={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full bg-white text-ink shadow-xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
     >
       <div className="flex h-full flex-col">
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
