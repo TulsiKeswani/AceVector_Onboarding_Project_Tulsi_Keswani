@@ -1,5 +1,6 @@
 """Turns a task into simple steps, using only its template text."""
 
+import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict
@@ -9,8 +10,10 @@ from app.models import TemplateTask
 from app.models.enums import TaskParty
 from app.schemas.assistant import Source
 
-SYSTEM = """Explain an onboarding task to someone new to working life, as 3 to 5 short steps.
+SYSTEM = """Explain an onboarding task to someone new to working life, as 2 to 5 short steps.
 Use only the TASK and DOCUMENT provided. Never invent a policy, link, tool, date or person.
+Never add an activity they do not mention, such as a video, quiz, form, certificate or meeting.
+If there is little to say, give only 2 steps.
 Each step is one plain sentence of at most 25 words, without numbering or markdown.
 Explain any technical term the first time it appears."""
 
@@ -21,6 +24,14 @@ _OWNER = {
     TaskParty.HR: "the HR team",
     TaskParty.IT: "IT support",
 }
+
+
+# Things a model tends to make up. A step may name one only if the task or document does.
+_CHECKED_THINGS = set(
+    """app assessment call certificate checklist course email exam form lunch meeting module
+    portal presentation questionnaire quiz recording session signature slide survey test
+    video webinar website workshop""".split()
+)
 
 
 class StepsDraft(BaseModel):
@@ -53,9 +64,16 @@ class TaskFacts:
         )
 
 
-def _usable(draft: StepsDraft) -> bool:
-    return 3 <= len(draft.steps) <= 5 and all(
-        s.strip() and len(s) <= 300 and "http" not in s.lower() for s in draft.steps
+def _things(text: str) -> set[str]:
+    words = {w.removesuffix("s") for w in re.findall(r"[a-z]+", text.lower())}
+    return words & _CHECKED_THINGS
+
+
+def _usable(draft: StepsDraft, material: str) -> bool:
+    return (
+        2 <= len(draft.steps) <= 5
+        and all(s.strip() and len(s) <= 300 and "http" not in s.lower() for s in draft.steps)
+        and _things(" ".join(draft.steps)) <= _things(material)
     )
 
 
@@ -79,7 +97,7 @@ def explain(task: TaskFacts, providers: list[Provider]) -> tuple[list[str], Sour
         prompt += " It is sent for review when finished."
     if task.document:
         prompt += f"\n\nDOCUMENT\n{task.document_title}. {task.document}"
-    result = generate(providers, SYSTEM, prompt, StepsDraft, _usable)
+    result = generate(providers, SYSTEM, prompt, StepsDraft, lambda d: _usable(d, prompt))
     if result is None:
         return steps_by_rules(task), "fallback"
     draft, source = result

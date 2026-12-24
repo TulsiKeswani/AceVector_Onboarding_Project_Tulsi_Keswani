@@ -220,3 +220,13 @@ def test_groq_gets_a_second_try_when_it_ignores_the_format(ai):
     person, sent = ai("Sneha Iyer", lambda r: next(replies))
     assert _ask(person)["source"] == "groq"
     assert len(sent) == 2
+
+
+def test_invented_activities_are_not_shown(ai, session):
+    invented = ["Read the guide.", "Watch the training video.", "Pass the quiz."]
+    person, sent = ai("Sneha Iyer", lambda r: _groq({"steps": invented}))
+    data = person.post(f"/api/assistant/tasks/{_posh(person)}/explain").json()["data"]
+    assert data["degraded"] is True
+    assert "video" not in " ".join(data["steps"]).lower()
+    assert len(sent) == 2
+    assert session.scalars(select(TaskExplanation)).all() == []
