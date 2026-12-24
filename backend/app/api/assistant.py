@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Cookie, Depends
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 
@@ -23,13 +23,27 @@ from app.services.journey import own_assignment
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 HOURLY_LIMIT = 30
+AI_OFF_COOKIE = "acevector_ai_off"
 
 
 def count_ai_use(actor: Actor) -> None:
     check_rate("assistant", str(actor.id), HOURLY_LIMIT, timedelta(hours=1))
 
 
-def get_providers(settings: AppSettings) -> Iterator[list[Provider]]:
+def ai_switched_off(
+    settings: AppSettings, value: Annotated[str | None, Cookie(alias=AI_OFF_COOKIE)] = None
+) -> bool:
+    """The demo controls can pretend AI is down. Ignored unless DEMO_CONTROLS is on."""
+    return settings.demo_controls and value is not None
+
+
+AiOff = Annotated[bool, Depends(ai_switched_off)]
+
+
+def get_providers(settings: AppSettings, ai_off: AiOff) -> Iterator[list[Provider]]:
+    if ai_off:
+        yield []
+        return
     with httpx.Client(timeout=settings.ai_timeout_seconds) as http:
         yield configured_providers(settings, http)
 

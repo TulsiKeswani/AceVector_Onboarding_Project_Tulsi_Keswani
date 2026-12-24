@@ -216,3 +216,20 @@ class HrAnswerOut(BaseModel):
 class HrSummaryOut(HrAnswerOut):
     actions: list[str]
     generated_at: datetime
+
+
+class DemoPersonOut(BaseModel):
+    assignment_id: uuid.UUID
+    full_name: str
+
+
+class DemoOut(BaseModel):
+    """Which joiners each demo change can be tried on."""
+
+    ai_off: bool
+    missed_training: list[DemoPersonOut]
+    low_day_30: list[DemoPersonOut]
+
+
+class AiSwitchIn(RequestModel):
+    off: bool

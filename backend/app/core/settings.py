@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     session_hours: int = Field(default=8, ge=1, le=24)
     cors_origins: str = ""
     demo_password: SecretStr | None = None
+    demo_controls: bool = False
     groq_api_key: SecretStr | None = None
     groq_model: str = ""
     groq_base_url: str = ""

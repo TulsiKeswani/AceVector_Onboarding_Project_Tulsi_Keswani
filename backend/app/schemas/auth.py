@@ -23,3 +23,5 @@ class MeOut(BaseModel):
     designation: str
     has_onboarding: bool
     is_buddy: bool
+    # Whether HR may use the walkthrough controls on this server.
+    demo_controls: bool

@@ -10,7 +10,7 @@ from app.core.rate_limit import check_rate
 from app.core.security import create_token, verify_password
 from app.core.settings import Settings
 from app.models import OnboardingAssignment, User
-from app.models.enums import AssignmentStatus
+from app.models.enums import AssignmentStatus, UserRole
 from app.schemas.auth import AcceptInviteIn, LoginIn, MeOut
 from app.schemas.common import Envelope, ok
 from app.services.people_ops import accept_invite as accept_invite_link
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 LOGIN_WINDOW = timedelta(minutes=15)
 
 
-def _describe(session: Session, user: User) -> MeOut:
+def _describe(session: Session, user: User, settings: Settings) -> MeOut:
     own = exists().where(OnboardingAssignment.employee_id == user.id)
     buddy = exists().where(
         OnboardingAssignment.buddy_id == user.id,
@@ -33,6 +33,7 @@ def _describe(session: Session, user: User) -> MeOut:
         designation=user.designation,
         has_onboarding=has_onboarding,
         is_buddy=is_buddy,
+        demo_controls=settings.demo_controls and user.role == UserRole.HR,
     )
 
 
@@ -65,7 +66,7 @@ def login(
         raise UnauthenticatedError("That email and password do not match.")
 
     _start_session(response, user, settings)
-    return ok(_describe(session, user))
+    return ok(_describe(session, user, settings))
 
 
 @router.post("/accept-invite")
@@ -80,7 +81,7 @@ def accept_invite(
     check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
     user = accept_invite_link(session, body.token, body.password)
     _start_session(response, user, settings)
-    return ok(_describe(session, user))
+    return ok(_describe(session, user, settings))
 
 
 @router.post("/logout", status_code=204)
@@ -89,5 +90,5 @@ def logout(response: Response) -> None:
 
 
 @router.get("/me")
-def me(user: CurrentUser, session: DbSession) -> Envelope[MeOut]:
-    return ok(_describe(session, user))
+def me(user: CurrentUser, session: DbSession, settings: AppSettings) -> Envelope[MeOut]:
+    return ok(_describe(session, user, settings))
