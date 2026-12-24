@@ -150,6 +150,7 @@ const routes: Record<string, Reply> = {
       { id: "m2", name: "Tara Bose", department_id: "d2" },
     ],
     templates: [{ key: "product_associate", designation: "Product Associate" }],
+    sample: null,
   },
 };
 
@@ -343,4 +344,27 @@ test("a sign-up link sets the first password and opens the plan", async () => {
 test("a sign-up link without its code explains what to do", async () => {
   open("/welcome", { "GET /auth/me": () => reply("Please sign in.", 401) });
   expect(await screen.findByText("This link is not complete")).toBeVisible();
+});
+
+test("sample details fill in the whole form when the server offers them", async () => {
+  const sample = {
+    full_name: "Maya Thomas",
+    email: "maya.thomas.1a2b3c@example.com",
+    department_id: "d2",
+    template_key: "product_associate",
+    manager_id: "m2",
+  };
+  const { user, calls } = open("/joiners", {
+    ...routes,
+    "GET /hr/options": { ...(routes["GET /hr/options"] as object), sample },
+    "POST /hr/joiners": { id: "a1", status: "added" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Add new joiner" }));
+  const form = await screen.findByRole("dialog", { name: "Add a new joiner" });
+  await user.click(await within(form).findByRole("button", { name: "Fill in sample details" }));
+  await user.click(within(form).getByRole("button", { name: "Add new joiner" }));
+  expect(await screen.findByText("Maya Thomas was added")).toBeVisible();
+  const body = sentBody(calls("POST")[0]!);
+  expect(body).toMatchObject(sample);
+  expect(body.joining_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });

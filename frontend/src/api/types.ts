@@ -32,6 +32,13 @@ export interface Me {
   demo_controls: boolean;
 }
 
+export interface SampleAccount {
+  key: string;
+  title: string;
+  about: string;
+  full_name: string;
+}
+
 export interface Resource {
   id: string;
   title: string;
@@ -393,6 +400,13 @@ export interface HrOptions {
   departments: { id: string; name: string }[];
   managers: { id: string; name: string; department_id: string }[];
   templates: { key: string; designation: string }[];
+  sample: {
+    full_name: string;
+    email: string;
+    department_id: string;
+    template_key: string;
+    manager_id: string;
+  } | null;
 }
 
 export interface Invite {

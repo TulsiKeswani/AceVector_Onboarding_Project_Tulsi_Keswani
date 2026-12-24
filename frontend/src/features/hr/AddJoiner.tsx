@@ -31,6 +31,12 @@ function JoinerForm({ options, suggested, onAdded }: {
     department_id: department?.id ?? "",
     template_key: options.templates.find((t) => t.designation === suggested?.role)?.key ?? "",
   });
+  const fillSample = () => {
+    const today = new Date();
+    const pad = (part: number) => String(part).padStart(2, "0");
+    const joining_date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    setValues({ ...values, ...options.sample, joining_date });
+  };
   const managers = options.managers.filter((m) => m.department_id === values.department_id);
   const input = (name: keyof typeof blank) => ({
     required: true,
@@ -56,6 +62,14 @@ function JoinerForm({ options, suggested, onAdded }: {
         );
       }}
     >
+      {options.sample && (
+        <div className="rounded-lg bg-brand-soft p-3">
+          <p className="mb-2 text-sm">Just trying it out? Use made-up details.</p>
+          <Button look="secondary" onClick={fillSample}>
+            Fill in sample details
+          </Button>
+        </div>
+      )}
       <Field label="Full name">
         <input minLength={2} maxLength={120} autoComplete="off" {...input("full_name")} />
       </Field>
