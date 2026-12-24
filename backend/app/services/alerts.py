@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import OnboardingAssignment, RiskAlert
-from app.models.enums import AlertStatus, ReadinessBand
+from app.models.enums import AlertStatus
 from app.services import audit
 from app.services.risk import Readiness
 
@@ -31,7 +31,7 @@ def sync_alert(
         active.band, active.signals = readiness.band, signals
         session.flush()
         return active
-    if readiness.band == ReadinessBand.ON_TRACK:
+    if not readiness.needs_alert:
         return None
 
     previous = session.scalar(

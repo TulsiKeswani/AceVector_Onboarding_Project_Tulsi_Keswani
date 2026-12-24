@@ -117,7 +117,7 @@ def refresh_alerts(
         readiness = readiness_of(assignment, settings)
         alert = alerts.get(assignment.id)
         if alert is None:
-            changed = readiness.band != ReadinessBand.ON_TRACK
+            changed = readiness.needs_alert
         else:
             signals = [s.as_json() for s in readiness.signals]
             changed = (alert.band, alert.signals) != (readiness.band, signals)

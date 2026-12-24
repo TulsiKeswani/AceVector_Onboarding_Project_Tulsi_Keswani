@@ -14,6 +14,7 @@ from app.services.progress import completion_percent, expected_percent, is_overd
 LINK_WAIT_LIMIT = timedelta(days=2)
 DELAYED_GAP = 20
 AT_RISK_BELOW = 75
+VERY_LOW_PENALTY = 25
 
 
 class SignalCode(StrEnum):
@@ -46,6 +47,18 @@ class Readiness:
     band: ReadinessBand
     score: int
     signals: tuple[Signal, ...]
+
+    @property
+    def needs_alert(self) -> bool:
+        """A very low check-in or repeated rework matters even when the plan is on time.
+
+        Both raise an alert, so HR cannot tell from the alert which of the two it was.
+        """
+        return self.band != ReadinessBand.ON_TRACK or any(
+            s.code == SignalCode.REWORK
+            or (s.code == SignalCode.PULSE_LOW and s.penalty == VERY_LOW_PENALTY)
+            for s in self.signals
+        )
 
 
 @dataclass(frozen=True)
@@ -104,7 +117,7 @@ def assess(
     if surveys:
         latest = max(surveys, key=lambda s: s.checkpoint_day)
         if latest.rating <= 3:
-            penalty = 25 if latest.rating <= 2 else 10
+            penalty = VERY_LOW_PENALTY if latest.rating <= 2 else 10
             detail = f"Day {latest.checkpoint_day} check-in rated {latest.rating}/5"
             add(SignalCode.PULSE_LOW, penalty, detail, (str(latest.id),))
     if reworked:

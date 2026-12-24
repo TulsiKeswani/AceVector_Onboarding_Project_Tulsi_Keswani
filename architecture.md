@@ -211,6 +211,8 @@ Score starts at 100 and drops for each signal:
 - **At Risk:** score below 75, or any overdue compliance task.
 - **On Track:** everything else.
 
+An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. Both of these open an alert, so HR cannot tell from the alert which one happened.
+
 These are starting values chosen for the prototype, not validated predictions. Review them against real outcomes before relying on them.
 
 ---

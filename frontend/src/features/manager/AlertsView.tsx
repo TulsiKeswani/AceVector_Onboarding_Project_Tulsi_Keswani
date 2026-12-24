@@ -18,13 +18,15 @@ export function AlertsView({ onOpen }: { onOpen: OpenJoiner }) {
       <Loaded query={useAlerts()}>
         {(alerts) =>
           alerts.length === 0 ? (
-            <Empty>No alerts. You will see one here if a joiner starts to fall behind.</Empty>
+            <Empty>No alerts. You will see one here if a joiner falls behind or has a hard time.</Empty>
           ) : (
             alerts.map((alert) => (
               <Card key={alert.id}>
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <h2 className="mr-auto text-lg font-semibold">{alert.joiner_name}</h2>
-                  <Badge tone={bandTone[alert.band]}>{bandName[alert.band]}</Badge>
+                  {alert.band !== "on_track" && (
+                    <Badge tone={bandTone[alert.band]}>{bandName[alert.band]}</Badge>
+                  )}
                   <Badge tone={statusText[alert.status].tone}>
                     {statusText[alert.status].label}
                   </Badge>

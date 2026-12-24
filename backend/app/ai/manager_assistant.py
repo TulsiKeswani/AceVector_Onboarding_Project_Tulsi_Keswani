@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from app.ai.client import Label, Provider, generate
 from app.ai.joiner_assistant import LINK, redact
 from app.models import OnboardingAssignment
-from app.models.enums import InterventionType, ReadinessBand, TaskParty
+from app.models.enums import AlertStatus, InterventionType, ReadinessBand, TaskParty
 from app.schemas.manager import (
     JoinerCardOut,
     JoinerCitationOut,
@@ -85,6 +85,7 @@ class JoinerFact:
     assignment_id: uuid.UUID
     name: str
     band: ReadinessBand
+    needs_attention: bool
     summary: str
     text: str
 
@@ -126,15 +127,23 @@ def gather_team(
         signals = "; ".join(s.detail for s in card.signals)
         late = _late_text(late_tasks(assignment, today))
         to_do = _manager_tasks(assignment, today)
+        alert_open = card.alert_status == AlertStatus.OPEN
         text = (
             f"{card.designation}, day {card.current_day} of 90. Status: {_BAND[card.band]}. "
             f"{card.completion_percent}% complete, {card.expected_percent}% expected by now. "
             f"Signals: {signals or 'none'}. Late tasks: {late or 'none'}. "
             f"Tasks waiting on the manager: {', '.join(to_do) or 'none'}. "
-            f"Buddy: {'yes' if assignment.buddy_id else 'not chosen yet'}."
+            f"Buddy: {'yes' if assignment.buddy_id else 'not chosen yet'}. "
+            f"Open alert: {'yes' if alert_open else 'no'}."
         )
         joiners[label] = JoinerFact(
-            label, card.assignment_id, card.full_name, card.band, signals, text
+            label,
+            card.assignment_id,
+            card.full_name,
+            card.band,
+            card.band != ReadinessBand.ON_TRACK or alert_open,
+            signals,
+            text,
         )
         people = [(card.full_name, label)]
         if assignment.buddy is not None:
@@ -176,7 +185,7 @@ def answer_by_rules(question: str, known: TeamFacts) -> TeamAnswerOut:
     asked = set(_JOINER.findall(redact(question, known.private_names)))
     chosen = [f for f in known.joiners.values() if f.label in asked]
     if not chosen:
-        chosen = [f for f in known.joiners.values() if f.band != ReadinessBand.ON_TRACK][:3]
+        chosen = [f for f in known.joiners.values() if f.needs_attention][:3]
     if chosen:
         answer = " ".join(
             f"{f.name} is {_BAND[f.band]}{f': {f.summary}' if f.summary else ''}." for f in chosen
