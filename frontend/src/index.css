@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --color-ink: #14213d;
+  --color-muted: #55617a;
+  --color-line: #dfe5ee;
+  --color-canvas: #f5f7fb;
+  --color-brand: #2563c9;
+  --color-brand-dark: #1c4fa5;
+  --color-brand-soft: #eaf1fd;
+  --color-good: #14754a;
+  --color-good-soft: #e5f5ec;
+  --color-warn: #8f5200;
+  --color-warn-soft: #fff3dc;
+  --color-bad: #b3261e;
+  --color-bad-soft: #fdecea;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+  dialog::backdrop {
+    background: rgb(20 33 61 / 0.45);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

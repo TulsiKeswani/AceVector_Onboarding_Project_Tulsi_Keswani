@@ -1,0 +1,373 @@
+{
+  "shared_tasks": [
+    {
+      "key": "joining_documentation",
+      "title": "Joining Documentation",
+      "summary": "Upload the documents HR needs before your first day.",
+      "phase": "pre_joining",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": -10,
+      "resource": "joining_checklist"
+    },
+    {
+      "key": "welcome_email",
+      "title": "Welcome Email",
+      "summary": "HR sends your Day 1 plan, timing, venue and documents.",
+      "phase": "pre_joining",
+      "responsible": "hr",
+      "accountable": "hr",
+      "due_day": -7
+    },
+    {
+      "key": "manager_brief",
+      "title": "Manager Brief",
+      "summary": "Your manager prepares for your arrival and first projects.",
+      "phase": "pre_joining",
+      "responsible": "manager",
+      "accountable": "manager",
+      "due_day": -5
+    },
+    {
+      "key": "success_measures",
+      "title": "Success Measures Defined",
+      "summary": "Your manager writes down what success looks like in your role.",
+      "phase": "pre_joining",
+      "responsible": "manager",
+      "accountable": "manager",
+      "due_day": -4
+    },
+    {
+      "key": "manager_buddy_calls",
+      "title": "Manager & Buddy Calls",
+      "summary": "A quick hello from your manager and buddy before you join.",
+      "phase": "pre_joining",
+      "responsible": "buddy",
+      "accountable": "manager",
+      "due_day": -3
+    },
+    {
+      "key": "joining_readiness",
+      "title": "Pre-Joining Readiness",
+      "summary": "Your laptop, access, seat and joining kit are made ready.",
+      "phase": "pre_joining",
+      "responsible": "it",
+      "accountable": "hr",
+      "due_day": -1
+    },
+    {
+      "key": "joining_essentials",
+      "title": "Welcome & Joining Essentials",
+      "summary": "Finish your joining formalities and learn who to contact for HR, Admin and IT help.",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 1,
+      "resource": "support_directory"
+    },
+    {
+      "key": "business_orientation",
+      "title": "Business Orientation",
+      "summary": "Get to know the company, its policies and its code of conduct.",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 1,
+      "resource": "company_overview"
+    },
+    {
+      "key": "workspace_setup",
+      "title": "Workspace & Systems Setup",
+      "summary": "IT sets up your laptop, tools and system access.",
+      "phase": "onboarding",
+      "responsible": "it",
+      "accountable": "hr",
+      "due_day": 1
+    },
+    {
+      "key": "meet_buddy_team",
+      "title": "Meet Your Buddy & Team Lunch",
+      "summary": "Your buddy introduces you to the team over lunch.",
+      "phase": "onboarding",
+      "responsible": "buddy",
+      "accountable": "manager",
+      "due_day": 1
+    },
+    {
+      "key": "job_training",
+      "title": "",
+      "summary": "",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "manager",
+      "due_day": 5,
+      "requires_review": true
+    },
+    {
+      "key": "posh_pii_training",
+      "title": "POSH & PII Training",
+      "summary": "Learn how we keep the workplace safe and handle personal data. This training is mandatory.",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 7,
+      "requires_review": true,
+      "is_compliance": true,
+      "resource": "posh_pii_guide"
+    },
+    {
+      "key": "kra_alignment",
+      "title": "Performance & Success Alignment (KRA)",
+      "summary": "Your manager meets you to agree your goals.",
+      "phase": "onboarding",
+      "responsible": "manager",
+      "accountable": "manager",
+      "due_day": 15
+    },
+    {
+      "key": "role_shadowing",
+      "title": "",
+      "summary": "",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "manager",
+      "due_day": 28,
+      "requires_review": true,
+      "is_dynamic_slot": true
+    },
+    {
+      "key": "business_overview",
+      "title": "",
+      "summary": "",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "manager",
+      "due_day": 28
+    },
+    {
+      "key": "go_live",
+      "title": "Go-Live, Certification & Welcome Kit",
+      "summary": "Your manager gives feedback and confirms you are ready to work independently.",
+      "phase": "onboarding",
+      "responsible": "manager",
+      "accountable": "manager",
+      "due_day": 30
+    },
+    {
+      "key": "survey_30",
+      "title": "30-Day Experience Survey",
+      "summary": "Tell us how your first 30 days went.",
+      "phase": "post_onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 31,
+      "survey_checkpoint": 30
+    },
+    {
+      "key": "skip_level",
+      "title": "Skip-Level & Role Alignment Dialogues",
+      "summary": "Your manager arranges a two-way talk about your role and growth.",
+      "phase": "post_onboarding",
+      "responsible": "manager",
+      "accountable": "manager",
+      "due_day": 45
+    },
+    {
+      "key": "milestone_90",
+      "title": "90-Day Milestone Check",
+      "summary": "Your People Partner reviews your progress, role clarity and next steps with you.",
+      "phase": "post_onboarding",
+      "responsible": "hr",
+      "accountable": "hr",
+      "due_day": 90
+    },
+    {
+      "key": "survey_90",
+      "title": "90-Day Experience Survey",
+      "summary": "Tell us how your first 90 days went.",
+      "phase": "post_onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 90,
+      "survey_checkpoint": 90
+    }
+  ],
+  "templates": [
+    {
+      "key": "software_engineer",
+      "designation": "Software Engineer",
+      "overrides": {
+        "job_training": {
+          "title": "Technical Training",
+          "summary": "Set up the code, learn how we build and test, and make a small first change.",
+          "resource": "software_engineer_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow a Code Review",
+          "summary": "Watch a teammate review a code change, then try one with their guidance. A code review checks that a change is correct, clear and safe."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "See how our products fit together and which systems your team runs. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "software_engineer_guide",
+        "title": "Software Engineering Starter Guide",
+        "kind": "learning",
+        "content": "Run the service locally before changing it. Keep changes small, add a test for each fix, and ask for a review before merging."
+      }
+    },
+    {
+      "key": "product_engineer",
+      "designation": "Product Engineer",
+      "overrides": {
+        "job_training": {
+          "title": "Product Engineering Training",
+          "summary": "Learn the product, its main user journeys and how features are built and released.",
+          "resource": "product_engineer_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow a Feature Release",
+          "summary": "Follow one feature from idea to release with a teammate, then own a small part."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "See who our customers are and how features are measured. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "product_engineer_guide",
+        "title": "Product Engineering Starter Guide",
+        "kind": "learning",
+        "content": "Start with the user problem. Agree how success will be measured before building, and check the result after release."
+      }
+    },
+    {
+      "key": "talent_acquisition_associate",
+      "designation": "Talent Acquisition Associate",
+      "overrides": {
+        "job_training": {
+          "title": "Hiring Process Training",
+          "summary": "Learn each hiring stage, from opening a role to making an offer.",
+          "resource": "talent_acquisition_associate_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow an Interview Panel",
+          "summary": "Sit in on an interview after the candidate agrees, then help run one."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "Learn what each department does and the roles it hires for. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "talent_acquisition_associate_guide",
+        "title": "Hiring Starter Guide",
+        "kind": "learning",
+        "content": "Ask every candidate for a role the same core questions. Write down evidence, not impressions, and keep candidate details private."
+      }
+    },
+    {
+      "key": "people_operations_associate",
+      "designation": "People Operations Associate",
+      "overrides": {
+        "job_training": {
+          "title": "People Operations Training",
+          "summary": "Learn how employee records, requests and policies are handled.",
+          "resource": "people_operations_associate_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow Employee Request Handling",
+          "summary": "Watch a teammate resolve employee requests, then handle some with their guidance."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "Learn how each department works and what it needs from HR. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "people_operations_associate_guide",
+        "title": "People Operations Starter Guide",
+        "kind": "learning",
+        "content": "Open only the employee records you need for the task. Confirm who is asking before sharing any details."
+      }
+    },
+    {
+      "key": "customer_success_associate",
+      "designation": "Customer Success Associate",
+      "overrides": {
+        "job_training": {
+          "title": "Customer & Product Training",
+          "summary": "Learn the product, common customer questions and how to solve them.",
+          "resource": "customer_success_associate_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow Customer Calls",
+          "summary": "Listen to customer calls with a teammate, then lead one with their support."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "See how our products and teams work together for customers. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "customer_success_associate_guide",
+        "title": "Customer Success Starter Guide",
+        "kind": "learning",
+        "content": "Repeat the problem back to the customer before solving it. Agree the next step and date before ending a call."
+      }
+    },
+    {
+      "key": "product_associate",
+      "designation": "Product Associate",
+      "overrides": {
+        "job_training": {
+          "title": "Product Management Training",
+          "summary": "Learn our products, the roadmap and how decisions are made.",
+          "resource": "product_associate_guide"
+        },
+        "role_shadowing": {
+          "title": "Shadow a Product Discovery Session",
+          "summary": "Join a customer or user research session, then help write up what was learned."
+        },
+        "business_overview": {
+          "title": "Functional Business Overview",
+          "summary": "See how our products make money and which measures matter. Includes the leadership session."
+        }
+      },
+      "resource": {
+        "key": "product_associate_guide",
+        "title": "Product Starter Guide",
+        "kind": "learning",
+        "content": "Separate what users said from what you think it means. Tie each proposal to a user problem and a measure."
+      }
+    }
+  ],
+  "shared_resources": [
+    {
+      "key": "joining_checklist",
+      "title": "Joining Document Checklist",
+      "kind": "document",
+      "content": "Sample checklist: identity proof, address proof, education certificates and previous employment letters. HR confirms the exact list for each joiner."
+    },
+    {
+      "key": "support_directory",
+      "title": "Employee Support Directory",
+      "kind": "document",
+      "content": "Sample directory: contact HR for policy and payroll questions, IT for laptop and access problems, and Admin for seating and building access."
+    },
+    {
+      "key": "company_overview",
+      "title": "Company Overview & Code of Conduct",
+      "kind": "policy",
+      "content": "Sample summary: treat colleagues with respect, declare conflicts of interest, protect company information and speak up about concerns."
+    },
+    {
+      "key": "posh_pii_guide",
+      "title": "POSH & PII Guide",
+      "kind": "policy",
+      "content": "Sample summary: POSH stands for Prevention of Sexual Harassment. This mandatory training covers respectful behaviour and how to raise a concern. PII is personal information; use it only when your work needs it and never share it without permission."
+    }
+  ]
+}

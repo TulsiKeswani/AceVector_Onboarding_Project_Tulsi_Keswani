@@ -1,0 +1,88 @@
+import type { Band, Blocker, CallStatus, Intervention, Party, Phase, TaskStatus } from "../api/types";
+
+export const phaseName: Record<Phase, string> = {
+  pre_joining: "Before you join",
+  onboarding: "Your first 30 days",
+  post_onboarding: "Day 31 to 90",
+};
+
+/** The same phases, worded for staff looking at someone else's plan. */
+export const stageName: Record<Phase, string> = {
+  pre_joining: "Before joining",
+  onboarding: "First 30 days",
+  post_onboarding: "Day 31 to 90",
+};
+
+export const ownerName: Record<Party, string> = {
+  joiner: "New joiners",
+  manager: "Managers",
+  buddy: "Buddies",
+  hr: "HR team",
+  it: "IT support",
+};
+
+export const statusName: Record<TaskStatus, string> = {
+  not_started: "Not started",
+  in_progress: "In progress",
+  submitted: "In review",
+  completed: "Completed",
+};
+
+export const partyName: Record<Party, string> = {
+  joiner: "you",
+  manager: "your manager",
+  buddy: "your buddy",
+  hr: "HR",
+  it: "IT",
+};
+
+export const blockerName: Record<Blocker, string> = {
+  none: "Nothing is in my way",
+  access_delay: "Waiting for access or equipment",
+  unclear_expectations: "Not sure what is expected",
+  workload: "Too much to do",
+  missing_support: "Need more support",
+};
+
+export const callName: Record<CallStatus, string> = {
+  pending: "Waiting for a reply",
+  confirmed: "Confirmed",
+  rescheduled: "New time needed",
+  declined: "Declined",
+};
+
+export const bandName: Record<Band, string> = {
+  on_track: "On track",
+  at_risk: "At risk",
+  delayed: "Delayed",
+};
+
+export const bandTone = { on_track: "good", at_risk: "warn", delayed: "bad" } as const;
+
+export const supportName: Record<Intervention["type"], string> = {
+  one_on_one: "One-to-one meeting",
+  resource: "Something to read",
+  buddy_pairing: "Time with their buddy",
+  escalation: "Raise it with IT or HR",
+};
+
+export const ratingName = ["Very hard", "Hard", "Okay", "Good", "Great"];
+
+const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
+const timeFormat = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** Formats a plain date such as 2026-01-12 without shifting it between time zones. */
+export function shortDate(date: string): string {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  return dayFormat.format(new Date(year, month - 1, day));
+}
+
+export const dayOf = (moment: string) => dayFormat.format(new Date(moment));
+export const dateAndTime = (moment: string) => timeFormat.format(new Date(moment));
+export const firstName = (name: string) => name.split(" ")[0] ?? name;

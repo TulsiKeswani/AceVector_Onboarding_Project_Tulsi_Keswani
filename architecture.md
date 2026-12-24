@@ -1,0 +1,241 @@
+# AceVector Onboarding Prototype — System Architecture
+
+## 1. Purpose & Architectural Guardrails
+
+This document defines the target architecture for the **AceVector 3-Role Onboarding Prototype** (**Employee / New Joiner** with embedded Buddy mentorship, **Hiring Manager**, and **HR**). It enforces the decisions in `best_practices.md` while keeping the build realistic for a 5-day engineering sprint:
+
+- **Single Shared Database, Three Role Views:** No separate Buddy portal, no separate AI agent service, and no heavy WebSocket/chat infrastructure in V1.
+- **Static Role-Based RACI Templates:** Templates are assigned at provisioning by designation (section 4.1), never dynamically rewritten by years of experience (YOE).
+- **Audit-Safe Schedule Integrity:** No silent calendar rewriting. Overdue tasks remain flagged in backlog/overdue queues; AI proposes triage order and escalations, while humans approve consequential changes.
+- **Deterministic AI Contracts:** LLMs produce strict JSON schemas grounded in DB records and approved docs, always backed by rule-based fallbacks.
+- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings.
+
+---
+
+## 2. Technology Stack & Rationale
+
+| Layer | Choice | Why This Fits AceVector |
+| :--- | :--- | :--- |
+| **Frontend** | React + TypeScript + Vite + Tailwind CSS | Fast 3-dashboard + drawer/modal delivery, strict client DTOs, no SSR overhead during live demos. |
+| **Backend API** | FastAPI (Python 3.12+) + Pydantic v2 | First-class input/output validation, clean RBAC dependencies, auto-generated OpenAPI contracts. |
+| **Database & Migrations** | PostgreSQL + SQLAlchemy (or SQLModel) + Alembic | Relational integrity across RACI tasks, interventions, buddy calls, and immutable audit logs; atomic transactions. |
+| **AI & Intelligence** | Groq API (primary fast JSON) + Gemini API (secondary/fallback) + Rule Engine | Low-latency structured triage/summaries with provider failover and zero-blank-screen deterministic fallbacks. |
+| **Auth & Scoping** | JWT + RBAC & Relationship Guards | Enforces employee self-scope, manager `manager_id` scope, buddy `buddy_id` scope, and HR org/dept rollups. |
+| **Reliability & Ops** | `Idempotency-Key` headers, rate limits, structured logs, Docker Compose | Safe retries, reproducible single-command local boot, and clear failure handling. |
+
+*Conscious trade-off:* Separate React + FastAPI is preferred over a single Next.js app so RBAC, multi-table audit transactions, and AI fallback/mocking stay cleanly isolated on the backend.
+
+---
+
+## 3. Repository Layout
+
+```text
+acevector-onboarding/
+├── README.md, WALKTHROUGH.md, PRD.md, architecture.md, best_practices.md, role_*.md
+├── .env.example
+├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
+├── docker-compose.yml         # database, API and website
+├── render.yaml                # hosting for the API
+├── .github/workflows/ci.yml
+├── backend/
+│   ├── Dockerfile
+│   ├── app/
+│   │   ├── main.py            # app setup, error replies, CORS
+│   │   ├── seed.py            # safe to run repeatedly
+│   │   ├── api/               # auth, joiner, mentoring, manager, hr, demo, tasks, assistant; deps.py
+│   │   ├── core/              # settings, access, security, middleware, rate_limit, errors, database
+│   │   ├── models/            # tables and enums
+│   │   ├── schemas/           # request and reply shapes
+│   │   ├── services/          # tasks, risk, alerts, team, organisation, provisioning, audit, ...
+│   │   ├── ai/                # provider client and one assistant per role
+│   │   └── data/              # onboarding templates, resources and demo people
+│   ├── migrations/
+│   └── tests/
+└── frontend/
+    ├── Dockerfile, nginx.conf.template
+    ├── vercel.mjs             # hosting for the website
+    └── src/
+        ├── api/               # client, hooks, types (mirrors the backend shapes)
+        ├── components/        # shared parts: Shell, AskDrawer, Toast, ui, format
+        ├── features/          # joiner, manager, hr, and staff (shared by manager and hr)
+        ├── pages/             # one dashboard per role, sign-in and sign-up
+        └── test/
+```
+
+---
+
+## 4. Core Data Model (Conceptual)
+
+- **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works.
+- **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `is_dynamic_slot`, `survey_checkpoint`, `due_day`).
+- **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
+- **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status.
+- **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `status` (`open` | `acknowledged` | `completed`).
+- **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
+- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `submitted_at`.
+- **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
+- **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
+- **`idempotency_keys`:** Stored responses per actor and key.
+- **`risk_alerts`:** At most one active alert per joiner, listing every signal (`severity`, `signals_json`, `ai_summary`, `status`: `open` | `support_sent` | `resolved`, `resolution_note`).
+- **`hr_manager_notes`:** HR-to-manager notes with read/ack timestamps; hidden from the joiner unless `shared_with_joiner = true`.
+- **`audit_logs`:** Append-only record (`actor_id`, `actor_role`, `entity_type`, `entity_id`, `action`, `before_json`, `after_json`, `created_at`).
+
+### 4.1 Templates
+
+One static template per designation: Software Engineer, Product Engineer, Talent Acquisition Associate, People Operations Associate, Customer Success Associate, and Product Associate (live-change scenario).
+
+Each has 20 equally weighted tasks taken from AceVector's 22-activity reference plan. Two light activities are merged into neighbours: *Employee Support Directory* into *Welcome & Joining Essentials*, and *Week-4 Cohort* into *Functional Business Overview*. Job training, shadowing and business overview are specific to each designation.
+
+---
+
+## 5. Overall System Workflows
+
+### 5.1 Provisioning & Fixed Template Assignment (HR)
+1. HR submits `+ Add New Joiner` (name, email, department, `role`, joining date, `manager_id`).
+2. Inside a single DB transaction, backend creates the user/assignment, clones the static `raci_templates` tasks without mutating the template, sets initial `due_date` values, and writes an `audit_logs` entry.
+3. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
+
+### 5.2 Task Execution, JIT Link Requests & RACI Ownership
+1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
+2. If `external_link` is null on a JIT slot, Employee clicks **Request Link from Manager** (`link_requested = true`, logged).
+3. The responsible person moves a task `not_started` -> `in_progress`, then to `completed`, or to `submitted` when `requires_review` is set. Manager-owned (`R`/`A`) tasks appear read-only for the joiner and in the Manager action queue.
+4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates.
+
+### 5.3 Mentorship: Embedded Buddy Q&A & Slot Booking
+1. Buddy configures availability slots in their own Employee dashboard (`My Buddies` section).
+2. Employee asks a scoped question or picks an open slot to request a call.
+3. State updates persist to the shared DB and surface in the Buddy's queue without creating a 4th portal.
+
+### 5.4 Risk Detection, Agentic Proposal & Human-in-the-Loop Recovery
+1. Deterministic `risk_engine` evaluates signals: overdue count, mandatory/compliance slippage (e.g., POSH), rework spikes, and low pulse ratings (`<= 3/5`).
+2. Alerts are **deduplicated per joiner** (never flooding dashboards with 5 duplicate cards for one person).
+3. AI generates a grounded brief + proposed next action (e.g., 1:1 session, extra KT link, IT escalation).
+4. Manager executes an intervention (`support_interventions`), moving the alert to `support_sent` / `resolved`. Unattended risks or systemic dept blockers escalate to HR's queue; HR can push a **Shared Note** to the Manager.
+
+### 5.5 Conversational & Executive AI Flows
+- **Employee:** *"What should I complete this week?"* -> Scoped to own tasks, overdue blockers, and docs.
+- **Manager:** *"Who needs attention?"* -> Scoped to assigned joiners, JIT requests, and open alerts.
+- **HR:** *"Where are the onboarding bottlenecks?"* -> Scoped to dept completion, overdue owners, and privacy-safe survey rollups.
+
+---
+
+## 6. Data Validation, Contracts & API Standards
+
+### 6.1 Transport & Envelope Contracts
+- **Success envelope:** `{ "data": <payload>, "meta": { "request_id": "...", "pagination": null } }`.
+- **Error envelope:** `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": [...] }, "request_id": "..." }`.
+- **Predefined DTOs:** Every route uses explicit Pydantic request/response models mirrored in TypeScript; raw ORM entities are never returned directly.
+
+### 6.2 Input Validation Rules (Backend + Frontend)
+- **Identity & RBAC:** Reject unauthenticated calls (`401`) and cross-scope reads/writes (`403`), e.g., Manager B updating Manager A's joiner.
+- **Enums & State Transitions:** Enforce valid state machines server-side; reject illegal jumps (e.g., skipping straight to `completed` on review-required tasks without an explicit `override_reason`).
+- **Ratings & Text Bounds:** Pulse ratings strictly `1..5` (int); comments/notes bounded in length; URLs validated for `http`/`https` schemes (block `javascript:` / `data:`).
+- **Pagination & Payload Limits:** Enforce `limit` (e.g., `1..100`, default `20`), `offset`/`cursor`, and max request body size.
+- **Date & Slot Integrity:** `joining_date` ISO-8601; buddy call slots must match an existing, non-conflicting availability slot.
+
+### 6.3 Database Integrity & Transactions
+- Multi-table mutations (`POST /joiners`, `POST /tasks/{id}/review`, `POST /interventions`, `POST /hr/notes`) run inside `BEGIN ... COMMIT` with automatic `ROLLBACK` on failure.
+- Unique constraints prevent more than one active alert per `assignment_id` and duplicate seed rows.
+- `Idempotency-Key` header required on retryable `POST` mutations; replaying the same key with the same payload returns the stored response instead of duplicating records.
+
+### 6.4 AI Output Validation & Grounding
+- Every AI endpoint enforces a strict JSON schema (e.g., `summary`, `signals_used[]`, `evidence_ids[]`, `recommended_actions[]`, `requires_human_approval: true`, `confidence_band`).
+- Validate `evidence_ids` against IDs actually fetched for the caller's RBAC scope (prevents cross-tenant data leakage in prompts).
+- On schema failure, timeout, rate limit (`429`), or missing API key, return the deterministic rule-based summary with `source: "fallback"` and `degraded: true`.
+
+---
+
+## 7. Security, Privacy & Auditability
+
+- **Least Privilege:** No client-side role switching in production mode; scope queries by `current_user.id` and `current_user.role`.
+- **Survey Privacy Guardrail:** In small cohorts/departments, aggregate ratings and redact/suppress identifying raw survey text where applicable.
+- **Immutable Audit Trail:** Log who changed what, when, and why (especially status overrides, due-date extensions, interventions, and HR shared notes).
+- **Operational Hygiene:** Startup env validation (`BaseSettings`), security headers, CORS allowlist, rate limiting on auth/AI routes, and no secrets or raw prompts/PII logged at `INFO`.
+
+---
+
+## 8. Live Walkthrough & Edge-Case Readiness
+
+The app includes a **Role-Gated / Dev-Only Demo Controls** drawer (disabled or clearly labeled outside demos) to test live change requests without manual SQL edits:
+1. **Missed POSH / Compliance Flag:** Marks a compliance task overdue -> triggers deduplicated alert & proposed escalation.
+2. **Negative Day-30 Feedback:** Injects a `1/5` or `2/5` survey -> updates Manager risk queue & HR dept rollup.
+3. **Role Adaptation (Product Employee):** Provisions a new joiner on the `Product` RACI template with role-scoped docs and owners (no YOE-based plan mutation).
+4. **AI Outage Simulation:** Forces fallback mode to prove zero-blank-screen resilience.
+
+---
+
+## 9. Role Alignment & Data Access
+
+### 9.1 Who acts on a task
+
+Permission comes from the person's **relationship to that joiner**, not from their job title. The rules live in one place (`backend/app/core/access.py`); routes and AI prompts must use it rather than write their own checks.
+
+| Action | Who |
+| :--- | :--- |
+| Start / complete / submit | The responsible person (HR acts for IT) |
+| Approve / request changes | The accountable person; never the joiner for their own work |
+| Request link | Joiner |
+| Attach link, extend due date (non-compliance) | Manager |
+| Override status, with a reason | Manager; HR for compliance tasks |
+
+### 9.2 Who sees what
+
+| Data | Joiner | Their manager | Their buddy | HR role |
+| :--- | :--- | :--- | :--- | :--- |
+| Profile | Full | Full | Limited: name, designation, current day | Full |
+| Tasks | Full | Full | Limited: buddy-owned tasks | Full |
+| Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
+| Survey answers | Full | Full | None | Limited: group averages |
+| Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
+| Support actions | Full | Full | None | Limited: type and status |
+| Buddy Q&A | Full | None | Full | None |
+| HR-manager notes | Limited: explicitly shared | Full | None | Full |
+| Audit log | None | Limited: task events | None | Full |
+
+Everyone else, including other managers, sees nothing.
+
+### 9.3 Privacy rules
+
+1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
+2. **No back-calculation:** HR sees the readiness band but not the numeric health score, because the score includes survey ratings.
+3. **Generalised signals:** low survey ratings and repeated rework appear to HR only as `support_suggested`. This hides which one occurred, but does reveal that support may be needed.
+4. **Tell the joiner:** the survey form must state that their manager sees the answers and HR sees group results.
+5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
+6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text or buddy messages.
+
+### 9.4 Risk rules
+
+Score starts at 100 and drops for each signal:
+
+| Signal | Penalty |
+| :--- | :--- |
+| Compliance task overdue | 25 |
+| Joiner-side tasks overdue | 8 each, up to 24 |
+| Tasks overdue while waiting on someone else | 5 each, up to 15 |
+| Latest survey rating 1-2 / 3 | 25 / 10 |
+| Two or more rework rounds on open tasks | 10 |
+| Link request unanswered for over 2 days | 5 |
+
+- **Delayed:** completion is 20 or more points behind the share of tasks already due.
+- **At Risk:** score below 75, or any overdue compliance task.
+- **On Track:** everything else.
+
+An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. Both of these open an alert, so HR cannot tell from the alert which one happened.
+
+These are starting values chosen for the prototype, not validated predictions. Review them against real outcomes before relying on them.
+
+---
+
+## 10. Bottlenecks & How the Design Handles Them
+
+| Bottleneck | Design response |
+| :--- | :--- |
+| A joiner is blamed for a delay someone else caused | Every overdue task names who it is **currently waiting on** (reviewer, link provider or owner) |
+| Reviews pile up with managers | Only job training and role shadowing need manager review; everything else completes directly |
+| HR becomes a bottleneck for IT and compliance | HR gets one queue of items it must act on, separate from org-wide monitoring |
+| Alert fatigue | One active alert per joiner; a resolved alert returns within 7 days only if a new signal appears |
+| Two people update a task at once | The row is locked and its current state rechecked before changing |
+| Double clicks and retries | `idempotency_keys`, plus unique constraints |
+| Slow dashboards from per-joiner queries | Joiners' tasks loaded in one batch; indexes on manager, buddy, status and due date |
+| AI slow, limited or down | Rules calculate all status; AI only explains it, so dashboards never wait for AI |
+| No buddy assigned | Shown as a coverage gap; buddy tasks then wait on the manager |

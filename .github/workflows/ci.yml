@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: acevector
+          POSTGRES_DB: onboarding_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U acevector -d onboarding_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://acevector@localhost:5432/onboarding_test
+      JWT_SECRET: only-used-by-automated-tests-in-this-workflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - name: Migrations apply, undo and match the models
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+      - run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_API_BASE_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEMO_PASSWORD: only-used-by-this-workflow
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill in .env the way the README says
+        run: |
+          sed -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" \
+              -e "s|^DEMO_PASSWORD=.*|DEMO_PASSWORD=$DEMO_PASSWORD|" .env.example > .env
+      - name: Every make command points to a real script
+        run: make --dry-run setup seed dev test lint down
+      - name: Start everything
+        run: make up
+      - name: The website loads and each role can sign in through it
+        run: |
+          curl -sf http://localhost:8080/overview | grep -q '<div id="root">'
+          for who in sneha.iyer ananya.sharma meera.nair; do
+            curl -sf -o /dev/null http://localhost:8080/api/auth/login \
+              -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' \
+              -d "{\"email\":\"$who@example.com\",\"password\":\"$DEMO_PASSWORD\"}"
+            echo "$who signed in"
+          done
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs --tail 100

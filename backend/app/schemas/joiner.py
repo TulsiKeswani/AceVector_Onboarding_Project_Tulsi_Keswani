@@ -1,0 +1,215 @@
+import uuid
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from app.core.access import TaskAction
+from app.models.enums import (
+    BlockerTag,
+    CallStatus,
+    InterventionStatus,
+    InterventionType,
+    Phase,
+    ResourceKind,
+    TaskParty,
+    TaskStatus,
+)
+from app.schemas.common import LongText, RequestModel
+
+
+class Pace(StrEnum):
+    ON_PACE = "on_pace"
+    CATCH_UP = "catch_up"
+    WAITING = "waiting"
+
+
+class ContactOut(BaseModel):
+    relation: Literal["manager", "buddy", "hr", "it"]
+    name: str
+
+
+class ResourceOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    kind: ResourceKind
+    content: str
+    url: str | None
+
+
+class SharedFeedbackOut(BaseModel):
+    id: uuid.UUID
+    task_id: uuid.UUID | None
+    author_name: str
+    body: str
+    rating: int | None
+    created_at: datetime
+
+
+class TaskOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    summary: str
+    phase: Phase
+    status: TaskStatus
+    due_date: date
+    due_day: int
+    is_overdue: bool
+    is_compliance: bool
+    requires_review: bool
+    survey_checkpoint: int | None
+    responsible: TaskParty
+    waiting_on: TaskParty | None
+    needs_link: bool
+    external_link: str | None
+    link_requested: bool
+    contacts: list[ContactOut]
+    resource: ResourceOut | None
+    feedback: list[SharedFeedbackOut]
+    actions: list[TaskAction]
+
+
+class PhaseProgressOut(BaseModel):
+    phase: Phase
+    completed: int
+    total: int
+
+
+class FocusOut(BaseModel):
+    """The one thing to do next, chosen by rules."""
+
+    title: str
+    message: str
+    task_id: uuid.UUID | None
+
+
+class JourneyOut(BaseModel):
+    full_name: str
+    designation: str
+    department: str
+    joining_date: date
+    current_day: int
+    phase: Phase
+    completion_percent: int
+    expected_percent: int
+    pace: Pace
+    phases: list[PhaseProgressOut]
+    focus: FocusOut
+    tasks: list[TaskOut]
+
+
+class PersonCardOut(BaseModel):
+    full_name: str
+    designation: str
+    email: str
+
+
+class InterventionOut(BaseModel):
+    id: uuid.UUID
+    type: InterventionType
+    status: InterventionStatus
+    message: str
+    resource_url: str | None
+    scheduled_at: datetime | None
+    created_at: datetime
+
+
+class HrNoteOut(BaseModel):
+    id: uuid.UUID
+    body: str
+    created_at: datetime
+    acknowledged: bool
+
+
+class SupportOut(BaseModel):
+    manager: PersonCardOut
+    buddy: PersonCardOut | None
+    interventions: list[InterventionOut]
+    feedback: list[SharedFeedbackOut]
+    hr_notes: list[HrNoteOut]
+
+
+class QuestionOut(BaseModel):
+    id: uuid.UUID
+    question: str
+    answer: str | None
+    created_at: datetime
+
+
+class SlotOut(BaseModel):
+    id: uuid.UUID
+    starts_at: datetime
+    ends_at: datetime
+
+
+class CallOut(BaseModel):
+    id: uuid.UUID
+    status: CallStatus
+    starts_at: datetime
+    ends_at: datetime
+
+
+class BuddyThreadOut(BaseModel):
+    questions: list[QuestionOut]
+    calls: list[CallOut]
+    open_slots: list[SlotOut]
+
+
+class SurveyOut(BaseModel):
+    checkpoint_day: int
+    state: Literal["submitted", "open", "upcoming"]
+    opens_on: date
+    rating: int | None
+    blocker_tag: BlockerTag | None
+    comment: str | None
+
+
+class MentoredJoinerOut(BaseModel):
+    """All a buddy may see: no progress figures, ratings, feedback or alerts."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    designation: str
+    current_day: int
+    tasks: list[TaskOut]
+    questions: list[QuestionOut]
+    calls: list[CallOut]
+
+
+class MentoringOut(BaseModel):
+    joiners: list[MentoredJoinerOut]
+    slots: list[SlotOut]
+
+
+class TaskActionIn(RequestModel):
+    """`text` is feedback when requesting changes, otherwise the reason."""
+
+    text: LongText | None = None
+    link: str | None = Field(default=None, max_length=2048)
+    due_date: date | None = None
+    status: TaskStatus | None = None
+
+
+class QuestionIn(RequestModel):
+    question: LongText
+
+
+class AnswerIn(RequestModel):
+    answer: LongText
+
+
+class CallIn(RequestModel):
+    slot_id: uuid.UUID
+
+
+class SlotIn(RequestModel):
+    starts_at: AwareDatetime
+    minutes: Literal[15, 30, 45, 60] = 30
+
+
+class SurveyIn(RequestModel):
+    checkpoint_day: Literal[7, 14, 30, 60, 90]
+    rating: int = Field(ge=1, le=5, strict=True)
+    blocker_tag: BlockerTag = BlockerTag.NONE
+    comment: LongText | None = None

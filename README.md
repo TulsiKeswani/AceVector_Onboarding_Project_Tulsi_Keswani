@@ -1,1 +1,114 @@
-# AceVector_Onboarding_Project_Tulsi_Keswani
+# AceVector Onboarding
+
+[![CI](https://github.com/TulsiKeswani/AceVector_Onboarding_Project_Tulsi_Keswani/actions/workflows/ci.yml/badge.svg)](https://github.com/TulsiKeswani/AceVector_Onboarding_Project_Tulsi_Keswani/actions/workflows/ci.yml)
+
+A 90-day onboarding platform for new joiners, hiring managers and HR, built on one shared database.
+
+All three dashboards are complete: New Joiner (including the buddy tools), Hiring Manager and HR. [WALKTHROUGH.md](WALKTHROUGH.md) explains the product, the main decisions and a demo script.
+
+## Run it locally
+
+First, copy `.env.example` to `.env`. Set `JWT_SECRET` using the command shown there, and choose a `DEMO_PASSWORD`. AI keys are optional.
+
+### With Docker
+
+This starts the database, the API and the website, with sample data. Open http://localhost:8080 when it finishes.
+
+```
+docker compose up -d --build --wait
+```
+
+### Without Docker, or to change the code
+
+You need Python 3.13, Node.js 22 or newer, and PostgreSQL 17. For the database, either run `docker compose up -d db`, or create an empty database of your own and set `DATABASE_URL` in `.env`. Then, from the project folder:
+
+```
+npm run setup
+npm run seed
+npm run dev
+```
+
+Open http://localhost:5173. If you have `make`, then `make setup`, `make seed` and so on do the same.
+
+Sign in with your `DEMO_PASSWORD` and one of these sample people:
+
+| Email | What to look at |
+| :--- | :--- |
+| `meera.nair@example.com` | HR: the whole company, late work, notes to managers and new joiners |
+| `sneha.iyer@example.com` | Overdue POSH training and business orientation |
+| `aarav.mehta@example.com` | Work waiting on the manager |
+| `priya.nair@example.com` | Training in progress and a requested link |
+| `divya.rao@example.com` | The buddy's view of Rohan and Sneha |
+| `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
+| `neha.kapoor@example.com` | A manager with a link request from Priya |
+
+To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
+
+Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates and resources without demo people.
+
+## Check your changes
+
+Tests need a second, empty database, set as `TEST_DATABASE_URL` in `.env`. With the Docker database, create it once:
+
+```
+docker compose exec db createdb -U acevector onboarding_test
+```
+
+Then run:
+
+```
+npm run lint
+npm test
+```
+
+GitHub runs the same checks on every push. It also starts the Docker setup and signs in as each role.
+
+## Where things are
+
+| Path | What it holds |
+| :--- | :--- |
+| `backend/app/core/access.py` | Who can see and do what |
+| `backend/app/services/tasks.py` | Task changes, with locking and audit entries |
+| `backend/app/services/risk.py` | Readiness rules, and the reduced view for HR |
+| `backend/app/services/team.py` | What a manager sees about their own team |
+| `backend/app/services/coaching.py` | Feedback, support, buddies and alerts |
+| `backend/app/services/organisation.py` | What HR sees across everyone |
+| `backend/app/services/people_ops.py` | New joiners, sign-up links and HR notes |
+| `backend/app/services/survey_insights.py` | Group averages that protect small teams |
+| `backend/app/ai/` | AI services, grounding checks and rule-based answers |
+| `frontend/src/features/joiner/` | New Joiner and buddy screens |
+| `frontend/src/features/manager/` | Hiring Manager screens |
+| `frontend/src/features/hr/` | HR screens |
+| `frontend/src/features/staff/` | Parts shared by the manager and HR screens |
+| `backend/tests/test_full_journey.py` | The whole brief, end to end, across all three roles |
+| `backend/app/data/` | Onboarding templates, resources and demo people |
+
+Policy and resource text in `backend/app/data/` is sample wording. Replace it with approved AceVector content before real use.
+
+## How the assistant stays trustworthy
+
+- It answers only from the person's own plan and approved documents, a manager's own team, or figures HR may see, and shows its sources.
+- For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
+- Answers with an unknown source, an invented link or number, or the wrong person named as the blocker are thrown away.
+- Known names and email addresses are removed before a question is sent to an AI service.
+- If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
+
+## New joiners and sign-up links
+
+HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends the link themselves, because no email service is connected. Only a hash of the link is stored.
+
+## Deploying
+
+The website runs on Vercel, the API on Render and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs.
+
+1. **API:** in Render, choose **New > Blueprint** and pick this repository. [render.yaml](render.yaml) holds the settings, and Render asks for `DATABASE_URL`, `CORS_ORIGINS` and the two AI keys. The database tables are updated each time the API starts.
+2. **Website:** in Vercel, import this repository. Set **Root Directory** to `frontend`, and `API_UPSTREAM` to the API's address on Render.
+3. **Connect them:** in Render, set `CORS_ORIGINS` to the website's address on Vercel.
+
+New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
+
+Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `npm run seed` on your own computer with `DATABASE_URL` set to the Neon database. Choose a `DEMO_PASSWORD` you are happy to share.
+
+## Design documents
+
+[Product requirements](PRD.md) · [Architecture, access and privacy](architecture.md) · [Engineering practices](best_practices.md) · Roles: [New joiner](role_employee.md), [Manager](role_manager.md), [HR](role_hr.md)

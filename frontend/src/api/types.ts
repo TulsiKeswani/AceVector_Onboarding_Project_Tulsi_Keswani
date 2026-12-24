@@ -1,0 +1,419 @@
+// Mirrors backend/app/schemas. Change both together.
+
+export type Phase = "pre_joining" | "onboarding" | "post_onboarding";
+export type TaskStatus = "not_started" | "in_progress" | "submitted" | "completed";
+export type Party = "joiner" | "manager" | "buddy" | "hr" | "it";
+export type TaskAction =
+  | "start"
+  | "complete"
+  | "submit"
+  | "approve"
+  | "request_changes"
+  | "request_link"
+  | "attach_link"
+  | "extend"
+  | "override";
+export type Blocker =
+  | "none"
+  | "access_delay"
+  | "unclear_expectations"
+  | "workload"
+  | "missing_support";
+export type CallStatus = "pending" | "confirmed" | "rescheduled" | "declined";
+export type Source = "groq" | "gemini" | "fallback";
+
+export interface Me {
+  id: string;
+  full_name: string;
+  role: "employee" | "manager" | "hr";
+  designation: string;
+  has_onboarding: boolean;
+  is_buddy: boolean;
+  demo_controls: boolean;
+}
+
+export interface Resource {
+  id: string;
+  title: string;
+  kind: "policy" | "document" | "learning";
+  content: string;
+  url: string | null;
+}
+
+export interface Feedback {
+  id: string;
+  task_id: string | null;
+  author_name: string;
+  body: string;
+  rating: number | null;
+  created_at: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  summary: string;
+  phase: Phase;
+  status: TaskStatus;
+  due_date: string;
+  due_day: number;
+  is_overdue: boolean;
+  is_compliance: boolean;
+  requires_review: boolean;
+  survey_checkpoint: number | null;
+  responsible: Party;
+  waiting_on: Party | null;
+  needs_link: boolean;
+  external_link: string | null;
+  link_requested: boolean;
+  contacts: { relation: "manager" | "buddy" | "hr" | "it"; name: string }[];
+  resource: Resource | null;
+  feedback: Feedback[];
+  actions: TaskAction[];
+}
+
+export interface Journey {
+  full_name: string;
+  designation: string;
+  department: string;
+  joining_date: string;
+  current_day: number;
+  phase: Phase;
+  completion_percent: number;
+  expected_percent: number;
+  pace: "on_pace" | "catch_up" | "waiting";
+  phases: { phase: Phase; completed: number; total: number }[];
+  focus: { title: string; message: string; task_id: string | null };
+  tasks: Task[];
+}
+
+export interface PersonCard {
+  full_name: string;
+  designation: string;
+  email: string;
+}
+
+export interface Intervention {
+  id: string;
+  type: "one_on_one" | "resource" | "buddy_pairing" | "escalation";
+  status: "open" | "acknowledged" | "completed";
+  message: string;
+  resource_url: string | null;
+  scheduled_at: string | null;
+  created_at: string;
+}
+
+export interface Support {
+  manager: PersonCard;
+  buddy: PersonCard | null;
+  interventions: Intervention[];
+  feedback: Feedback[];
+  hr_notes: { id: string; body: string; created_at: string; acknowledged: boolean }[];
+}
+
+export interface Question {
+  id: string;
+  question: string;
+  answer: string | null;
+  created_at: string;
+}
+
+export interface Slot {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface Call extends Slot {
+  status: CallStatus;
+}
+
+export interface BuddyThread {
+  questions: Question[];
+  calls: Call[];
+  open_slots: Slot[];
+}
+
+export interface Survey {
+  checkpoint_day: number;
+  state: "submitted" | "open" | "upcoming";
+  opens_on: string;
+  rating: number | null;
+  blocker_tag: Blocker | null;
+  comment: string | null;
+}
+
+export interface MentoredJoiner {
+  assignment_id: string;
+  full_name: string;
+  designation: string;
+  current_day: number;
+  tasks: Task[];
+  questions: Question[];
+  calls: Call[];
+}
+
+export interface Mentoring {
+  joiners: MentoredJoiner[];
+  slots: Slot[];
+}
+
+export interface Answer {
+  answer: string;
+  citations: { kind: "task" | "resource"; id: string; title: string }[];
+  suggested_tasks: { id: string; title: string }[];
+  confidence_band: "low" | "medium" | "high";
+  source: Source;
+  degraded: boolean;
+}
+
+export interface Explanation {
+  steps: string[];
+  source: Source;
+  degraded: boolean;
+}
+
+export interface Saved {
+  id: string;
+  status: string;
+}
+
+// Manager dashboard
+
+export type Band = "on_track" | "at_risk" | "delayed";
+export type AlertStatus = "open" | "support_sent" | "resolved";
+
+export interface Signal {
+  code: string;
+  detail: string;
+  tasks: string[];
+}
+
+export interface JoinerCard {
+  assignment_id: string;
+  full_name: string;
+  designation: string;
+  joining_date: string;
+  current_day: number;
+  phase: Phase;
+  completion_percent: number;
+  expected_percent: number;
+  band: Band;
+  signals: Signal[];
+  overdue_joiner: number;
+  overdue_others: number;
+  buddy_name: string | null;
+  alert_status: AlertStatus | null;
+}
+
+export interface ActionItem {
+  kind: "review" | "link" | "task" | "assign_buddy";
+  assignment_id: string;
+  joiner_name: string;
+  task_id: string | null;
+  title: string;
+  due_date: string | null;
+  is_overdue: boolean;
+}
+
+export interface Alert {
+  id: string;
+  assignment_id: string;
+  joiner_name: string;
+  band: Band;
+  status: AlertStatus;
+  signals: Signal[];
+  created_at: string;
+  resolution_note: string | null;
+  resolved_at: string | null;
+}
+
+export interface HistoryEvent {
+  id: string;
+  at: string;
+  who: string;
+  action: string;
+  task_title: string;
+  status_before: TaskStatus | null;
+  status_after: TaskStatus | null;
+  reason: string | null;
+}
+
+export interface JoinerDetail extends JoinerCard {
+  email: string;
+  department: string;
+  tasks: Task[];
+  alert: Alert | null;
+  surveys: {
+    checkpoint_day: number;
+    rating: number;
+    blocker_tag: Blocker;
+    comment: string | null;
+    created_at: string;
+  }[];
+  feedback: (Feedback & { shared_with_joiner: boolean })[];
+  interventions: Intervention[];
+  history: HistoryEvent[];
+}
+
+export interface BuddyOption {
+  id: string;
+  full_name: string;
+  designation: string;
+  department: string;
+  supporting: number;
+}
+
+export interface ManagerNote {
+  id: string;
+  author_name: string;
+  joiner_name: string | null;
+  body: string;
+  shared_with_joiner: boolean;
+  created_at: string;
+  read: boolean;
+}
+
+export interface TeamAnswer {
+  answer: string;
+  citations: { assignment_id: string; name: string }[];
+  source: Source;
+  degraded: boolean;
+}
+
+export interface SupportDraft {
+  type: Intervention["type"];
+  message: string;
+  reason: string;
+  evidence: string[];
+  source: Source;
+  degraded: boolean;
+}
+
+// HR dashboard
+
+export interface PhaseProgress {
+  phase: Phase;
+  completed: number;
+  total: number;
+}
+
+export interface Overview {
+  active_joiners: number;
+  completion_percent: number;
+  expected_percent: number;
+  bands: Record<Band, number>;
+  overdue: number;
+  overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
+  without_buddy: number;
+  phases: PhaseProgress[];
+  departments: {
+    id: string;
+    name: string;
+    joiners: number;
+    completion_percent: number;
+    expected_percent: number;
+    overdue: number;
+    bands: Record<Band, number>;
+    slowest_phase: Phase | null;
+    completed_last_7_days: number;
+    completed_previous_7_days: number;
+    survey_average: number | null;
+  }[];
+  surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
+  feedback: { given: number; joiners: number; joiners_without: number };
+}
+
+export interface HrJoiner {
+  assignment_id: string;
+  full_name: string;
+  designation: string;
+  department: string;
+  manager_id: string;
+  manager_name: string;
+  buddy_name: string | null;
+  joining_date: string;
+  current_day: number;
+  phase: Phase;
+  completion_percent: number;
+  expected_percent: number;
+  band: Band;
+  phases: PhaseProgress[];
+  signals: Signal[];
+  overdue: number;
+  alert_status: AlertStatus | null;
+}
+
+export interface SentNote {
+  id: string;
+  author_name: string;
+  manager_name: string;
+  joiner_name: string | null;
+  body: string;
+  shared_with_joiner: boolean;
+  created_at: string;
+  read: boolean;
+}
+
+export interface HrJoinerDetail extends HrJoiner {
+  email: string;
+  can_sign_in: boolean;
+  tasks: Task[];
+  feedback_count: number;
+  support: Pick<Intervention, "id" | "type" | "status" | "created_at">[];
+  notes: SentNote[];
+  history: HistoryEvent[];
+}
+
+export interface WorkItem {
+  task_id: string;
+  assignment_id: string;
+  joiner_name: string;
+  department: string;
+  title: string;
+  owner: Party;
+  owner_name: string;
+  is_compliance: boolean;
+  due_date: string;
+  is_overdue: boolean;
+  for_hr: boolean;
+}
+
+export interface SuggestedNote {
+  assignment_id: string;
+  joiner_name: string;
+  manager_id: string;
+  manager_name: string;
+  reasons: string[];
+  draft: string;
+  last_note_at: string | null;
+}
+
+export interface HrOptions {
+  departments: { id: string; name: string }[];
+  managers: { id: string; name: string; department_id: string }[];
+  templates: { key: string; designation: string }[];
+}
+
+export interface Invite {
+  token: string;
+  expires_at: string;
+}
+
+export interface HrAnswer {
+  answer: string;
+  citations: { text: string; assignment_id: string | null }[];
+  source: Source;
+  degraded: boolean;
+}
+
+export interface HrSummary extends HrAnswer {
+  actions: string[];
+  generated_at: string;
+}
+
+export interface DemoOptions {
+  ai_off: boolean;
+  missed_training: { assignment_id: string; full_name: string }[];
+  low_day_30: { assignment_id: string; full_name: string }[];
+}

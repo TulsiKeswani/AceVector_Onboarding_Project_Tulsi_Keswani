@@ -1,0 +1,55 @@
+import type { HistoryEvent } from "../../api/types";
+import { dateAndTime, statusName } from "../../components/format";
+import { Empty } from "../../components/ui";
+
+const eventText: Record<string, string> = {
+  // Tasks
+  start: "started",
+  complete: "completed",
+  submit: "sent for review",
+  approve: "approved",
+  request_changes: "asked for changes to",
+  request_link: "asked for a link for",
+  attach_link: "added a link to",
+  extend: "moved the due date of",
+  override: "corrected the status of",
+  survey: "sent the check-in for",
+  demo: "used a demo control on",
+  // The plan, alerts, support and notes
+  provision: "created the",
+  assign_buddy: "chose the buddy for the",
+  invite: "created a sign-up link for the",
+  open: "opened an",
+  support_sent: "answered an",
+  resolved: "resolved an",
+  offer: "offered",
+  acknowledge: "saw",
+  send: "sent a",
+  read: "read a",
+};
+
+/** Every recorded change, newest first. */
+export function History({ events }: { events: HistoryEvent[] }) {
+  if (events.length === 0) return <Empty>No changes yet. Every change will be listed here.</Empty>;
+  return (
+    <ul className="divide-y divide-line">
+      {events.map((event) => (
+        <li key={event.id} className="py-3">
+          <p>
+            <span className="font-medium">{event.who}</span>{" "}
+            {eventText[event.action] ?? "changed"}{" "}
+            <span className="font-medium">{event.task_title}</span>
+          </p>
+          <p className="text-sm text-muted">
+            {dateAndTime(event.at)}
+            {event.status_before !== event.status_after &&
+              event.status_before &&
+              event.status_after &&
+              ` · ${statusName[event.status_before]} to ${statusName[event.status_after]}`}
+          </p>
+          {event.reason && <p className="text-sm">Reason: {event.reason}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}

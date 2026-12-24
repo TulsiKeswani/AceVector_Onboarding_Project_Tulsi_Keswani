@@ -1,0 +1,424 @@
+"""What a manager sees: their joiners, what needs them, alerts and HR notes."""
+
+import uuid
+from collections.abc import Iterable, Sequence
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session, aliased
+
+from app.core.access import Actor
+from app.core.errors import ForbiddenError
+from app.core.settings import Settings
+from app.models import (
+    AuditLog,
+    Department,
+    Feedback,
+    HrManagerNote,
+    OnboardingAssignment,
+    RiskAlert,
+    SupportIntervention,
+    TaskInstance,
+    User,
+)
+from app.models.enums import (
+    AlertStatus,
+    AssignmentStatus,
+    ReadinessBand,
+    TaskParty,
+    TaskStatus,
+    UserRole,
+)
+from app.schemas.common import Pagination
+from app.schemas.manager import (
+    ActionItemOut,
+    AlertOut,
+    BuddyOptionOut,
+    HistoryOut,
+    JoinerCardOut,
+    JoinerDetailOut,
+    ManagerFeedbackOut,
+    ManagerNoteOut,
+    SignalOut,
+    SurveyAnswerOut,
+)
+from app.services.alerts import sync_alert
+from app.services.journey import assignment_details, phase_for, task_out
+from app.services.progress import (
+    completion_percent,
+    current_day,
+    expected_percent,
+    is_overdue,
+    waiting_on,
+)
+from app.services.risk import Readiness, assess
+from app.services.support import intervention_out
+
+COMING_UP = timedelta(days=7)
+HISTORY_ROWS = 50
+HISTORY_TYPES = ("task", "assignment", "risk_alert", "intervention", "hr_note")
+_BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
+
+
+def managed(actor: Actor) -> Select[OnboardingAssignment]:
+    return select(OnboardingAssignment).where(
+        OnboardingAssignment.manager_id == actor.id,
+        OnboardingAssignment.status == AssignmentStatus.ACTIVE,
+    )
+
+
+def managed_joiner(
+    session: Session, actor: Actor, assignment_id: uuid.UUID, *, lock: bool = False
+) -> OnboardingAssignment:
+    query = managed(actor).where(OnboardingAssignment.id == assignment_id)
+    # Locking first, then loading, avoids locking the joined rows as well.
+    if lock:
+        session.execute(query.with_only_columns(OnboardingAssignment.id).with_for_update())
+    found = session.scalar(
+        query.options(*assignment_details()).execution_options(populate_existing=lock)
+    )
+    if found is None:
+        # Same answer for "missing" and "not yours", so ids cannot be probed.
+        raise ForbiddenError("This joiner is not on your team.")
+    return found
+
+
+def team(session: Session, actor: Actor) -> Sequence[OnboardingAssignment]:
+    query = managed(actor).options(*assignment_details())
+    order = (OnboardingAssignment.joining_date.desc(), OnboardingAssignment.id)
+    return session.scalars(query.order_by(*order)).all()
+
+
+def readiness_of(assignment: OnboardingAssignment, settings: Settings) -> Readiness:
+    now = datetime.now(UTC)
+    return assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
+
+
+def active_alerts(session: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, RiskAlert]:
+    rows = session.scalars(
+        select(RiskAlert).where(
+            RiskAlert.assignment_id.in_(list(ids)), RiskAlert.status != AlertStatus.RESOLVED
+        )
+    )
+    return {alert.assignment_id: alert for alert in rows}
+
+
+def refresh_alerts(
+    session: Session, joiners: Sequence[OnboardingAssignment], settings: Settings
+) -> bool:
+    """Tasks become overdue as days pass, without anyone changing them.
+
+    So alerts are brought up to date when a manager or HR looks. Safe to repeat: it writes
+    only when something is different, and says whether it did.
+    """
+    updated = False
+    alerts = active_alerts(session, [a.id for a in joiners])
+    for assignment in joiners:
+        readiness = readiness_of(assignment, settings)
+        alert = alerts.get(assignment.id)
+        if alert is None:
+            changed = readiness.needs_alert
+        else:
+            signals = [s.as_json() for s in readiness.signals]
+            changed = (alert.band, alert.signals) != (readiness.band, signals)
+        if changed:
+            sync_alert(session, assignment, readiness, datetime.now(UTC))
+            updated = True
+    if updated:
+        session.commit()
+    return updated
+
+
+def _signals(assignment: OnboardingAssignment, readiness: Readiness) -> list[SignalOut]:
+    titles = {str(t.id): t.definition.title for t in assignment.tasks}
+    return [
+        SignalOut(
+            code=s.code,
+            detail=s.detail,
+            tasks=[titles[x] for x in s.evidence_ids if x in titles],
+        )
+        for s in readiness.signals
+    ]
+
+
+def joiner_card(
+    assignment: OnboardingAssignment, alert: RiskAlert | None, settings: Settings
+) -> JoinerCardOut:
+    today = settings.today()
+    readiness = readiness_of(assignment, settings)
+    late = [waiting_on(t) for t in assignment.tasks if is_overdue(t, today)]
+    mine = late.count(TaskParty.JOINER)
+    day = current_day(assignment.joining_date, today)
+    return JoinerCardOut(
+        assignment_id=assignment.id,
+        full_name=assignment.employee.full_name,
+        designation=assignment.employee.designation,
+        joining_date=assignment.joining_date,
+        current_day=day,
+        phase=phase_for(day),
+        completion_percent=completion_percent(assignment.tasks),
+        expected_percent=expected_percent(assignment.tasks, today),
+        band=readiness.band,
+        signals=_signals(assignment, readiness),
+        overdue_joiner=mine,
+        overdue_others=len(late) - mine,
+        buddy_name=assignment.buddy.full_name if assignment.buddy else None,
+        alert_status=alert.status if alert else None,
+    )
+
+
+def list_joiners(
+    session: Session, actor: Actor, settings: Settings, limit: int, offset: int
+) -> tuple[list[JoinerCardOut], Pagination]:
+    """Those who most need attention come first."""
+    joiners = team(session, actor)
+    alerts = active_alerts(session, [a.id for a in joiners])
+    cards = [joiner_card(a, alerts.get(a.id), settings) for a in joiners]
+    cards.sort(key=lambda c: (_BAND_ORDER[c.band], -c.overdue_joiner - c.overdue_others))
+    page = Pagination(limit=limit, offset=offset, total=len(cards))
+    return cards[offset : offset + limit], page
+
+
+def needs_manager_now(task: TaskInstance, today: date) -> bool:
+    """Waiting on the manager, and not just a later step that has yet to come up."""
+    if waiting_on(task) != TaskParty.MANAGER:
+        return False
+    if task.link_requested_at is not None and task.external_link is None:
+        return True
+    return task.status != TaskStatus.NOT_STARTED or task.due_date <= today + COMING_UP
+
+
+def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
+    if not needs_manager_now(task, today):
+        return None
+    kind: str = "task"
+    if task.status == TaskStatus.SUBMITTED:
+        kind = "review"
+    elif task.link_requested_at is not None and task.external_link is None:
+        kind = "link"
+    return ActionItemOut.model_validate(
+        {
+            "kind": kind,
+            "assignment_id": task.assignment_id,
+            "joiner_name": task.assignment.employee.full_name,
+            "task_id": task.id,
+            "title": task.definition.title,
+            "due_date": task.due_date,
+            "is_overdue": is_overdue(task, today),
+        }
+    )
+
+
+def list_actions(session: Session, actor: Actor, today: date) -> list[ActionItemOut]:
+    """Everything waiting on this manager, oldest first."""
+    items = []
+    for assignment in team(session, actor):
+        if assignment.buddy_id is None:
+            items.append(
+                ActionItemOut(
+                    kind="assign_buddy",
+                    assignment_id=assignment.id,
+                    joiner_name=assignment.employee.full_name,
+                    task_id=None,
+                    title="Choose a buddy",
+                    due_date=None,
+                    is_overdue=False,
+                )
+            )
+        items += [item for t in assignment.tasks if (item := _action(t, today))]
+    return sorted(items, key=lambda i: (i.due_date is not None, i.due_date or today))
+
+
+def _alert_out(alert: RiskAlert, assignment: OnboardingAssignment) -> AlertOut:
+    titles = {str(t.id): t.definition.title for t in assignment.tasks}
+    return AlertOut(
+        id=alert.id,
+        assignment_id=assignment.id,
+        joiner_name=assignment.employee.full_name,
+        band=alert.band,
+        status=alert.status,
+        signals=[
+            SignalOut(
+                code=s["code"],
+                detail=s["detail"],
+                tasks=[titles[x] for x in s["evidence_ids"] if x in titles],
+            )
+            for s in alert.signals
+        ],
+        created_at=alert.created_at,
+        resolution_note=alert.resolution_note,
+        resolved_at=alert.resolved_at,
+    )
+
+
+def list_alerts(
+    session: Session, actor: Actor, limit: int, offset: int
+) -> tuple[list[AlertOut], Pagination]:
+    """Active alerts first, then resolved ones, newest first."""
+    joiners = {a.id: a for a in team(session, actor)}
+    query = select(RiskAlert).where(RiskAlert.assignment_id.in_(list(joiners)))
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = session.scalars(
+        query.order_by(
+            RiskAlert.status == AlertStatus.RESOLVED, RiskAlert.created_at.desc(), RiskAlert.id
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    alerts = [_alert_out(alert, joiners[alert.assignment_id]) for alert in rows]
+    return alerts, Pagination(limit=limit, offset=offset, total=total)
+
+
+def history(session: Session, titles: dict[uuid.UUID, str]) -> list[HistoryOut]:
+    """Audit entries about these records, newest first. `titles` names each one."""
+    rows = session.execute(
+        select(AuditLog, User.full_name)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(AuditLog.entity_type.in_(HISTORY_TYPES), AuditLog.entity_id.in_(list(titles)))
+        .order_by(AuditLog.created_at.desc())
+        .limit(HISTORY_ROWS)
+    )
+    return [
+        HistoryOut(
+            id=log.id,
+            at=log.created_at,
+            who=name or "System",
+            action=log.action,
+            task_title=titles[log.entity_id],
+            status_before=(log.before or {}).get("status"),
+            status_after=(log.after or {}).get("status"),
+            reason=log.reason,
+        )
+        for log, name in rows
+    ]
+
+
+def _feedback(session: Session, assignment: OnboardingAssignment) -> list[ManagerFeedbackOut]:
+    rows = session.execute(
+        select(Feedback, User.full_name)
+        .join(User, User.id == Feedback.author_id)
+        .where(Feedback.assignment_id == assignment.id)
+        .order_by(Feedback.created_at.desc())
+    )
+    return [
+        ManagerFeedbackOut(
+            id=f.id,
+            task_id=f.task_id,
+            author_name=name,
+            body=f.body,
+            rating=f.rating,
+            created_at=f.created_at,
+            shared_with_joiner=f.shared_with_joiner,
+        )
+        for f, name in rows
+    ]
+
+
+def joiner_detail(
+    session: Session, actor: Actor, assignment_id: uuid.UUID, settings: Settings
+) -> JoinerDetailOut:
+    assignment = managed_joiner(session, actor, assignment_id)
+    alert = active_alerts(session, [assignment.id]).get(assignment.id)
+    interventions = session.scalars(
+        select(SupportIntervention)
+        .where(SupportIntervention.assignment_id == assignment.id)
+        .order_by(SupportIntervention.created_at.desc())
+    )
+    feedback = _feedback(session, assignment)
+    tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
+    return JoinerDetailOut(
+        **joiner_card(assignment, alert, settings).model_dump(),
+        email=assignment.employee.email,
+        department=assignment.employee.department.name,
+        tasks=[task_out(t, actor, settings.today(), feedback, exceptions=True) for t in tasks],
+        alert=_alert_out(alert, assignment) if alert else None,
+        surveys=[
+            SurveyAnswerOut(
+                checkpoint_day=s.checkpoint_day,
+                rating=s.rating,
+                blocker_tag=s.blocker_tag,
+                comment=s.comment,
+                created_at=s.created_at,
+            )
+            for s in reversed(assignment.surveys)
+        ],
+        feedback=feedback,
+        interventions=[intervention_out(i) for i in interventions],
+        # Task events only; the full audit log belongs to HR.
+        history=history(session, {t.id: t.definition.title for t in assignment.tasks}),
+    )
+
+
+def buddy_candidates() -> Select[User]:
+    """Active employees who are not being onboarded themselves."""
+    onboarding = select(OnboardingAssignment.employee_id).where(
+        OnboardingAssignment.status == AssignmentStatus.ACTIVE
+    )
+    return select(User).where(
+        User.is_active, User.role == UserRole.EMPLOYEE, User.id.not_in(onboarding)
+    )
+
+
+def buddy_options(
+    session: Session, actor: Actor, assignment_id: uuid.UUID, limit: int, offset: int
+) -> tuple[list[BuddyOptionOut], Pagination]:
+    """People from the joiner's own department come first."""
+    assignment = managed_joiner(session, actor, assignment_id)
+    supported = aliased(OnboardingAssignment)
+    supporting = (
+        select(func.count())
+        .where(supported.buddy_id == User.id, supported.status == AssignmentStatus.ACTIVE)
+        .correlate(User)
+        .scalar_subquery()
+    )
+    candidates = buddy_candidates()
+    total = session.scalar(select(func.count()).select_from(candidates.subquery())) or 0
+    rows = session.execute(
+        candidates.join(Department, Department.id == User.department_id)
+        .add_columns(Department.name, supporting)
+        .order_by(User.department_id != assignment.employee.department_id, User.full_name, User.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    options = [
+        BuddyOptionOut(
+            id=user.id,
+            full_name=user.full_name,
+            designation=user.designation,
+            department=department,
+            supporting=count,
+        )
+        for user, department, count in rows
+    ]
+    return options, Pagination(limit=limit, offset=offset, total=total)
+
+
+def list_notes(
+    session: Session, actor: Actor, limit: int, offset: int
+) -> tuple[list[ManagerNoteOut], Pagination]:
+    author, joiner = aliased(User), aliased(User)
+    mine = HrManagerNote.manager_id == actor.id
+    total = session.scalar(select(func.count()).select_from(HrManagerNote).where(mine)) or 0
+    rows = session.execute(
+        select(HrManagerNote, author.full_name, joiner.full_name)
+        .join(author, author.id == HrManagerNote.author_id)
+        .outerjoin(OnboardingAssignment, OnboardingAssignment.id == HrManagerNote.assignment_id)
+        .outerjoin(joiner, joiner.id == OnboardingAssignment.employee_id)
+        .where(mine)
+        .order_by(HrManagerNote.created_at.desc(), HrManagerNote.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    notes = [
+        ManagerNoteOut(
+            id=note.id,
+            author_name=author_name,
+            joiner_name=joiner_name,
+            body=note.body,
+            shared_with_joiner=note.shared_with_joiner,
+            created_at=note.created_at,
+            read=note.manager_read_at is not None,
+        )
+        for note, author_name, joiner_name in rows
+    ]
+    return notes, Pagination(limit=limit, offset=offset, total=total)

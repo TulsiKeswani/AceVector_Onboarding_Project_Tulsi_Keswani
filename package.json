@@ -1,0 +1,14 @@
+{
+  "name": "acevector-onboarding",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/run.mjs setup",
+    "seed": "node scripts/run.mjs seed",
+    "dev": "node scripts/run.mjs dev",
+    "test": "node scripts/run.mjs test",
+    "lint": "node scripts/run.mjs lint"
+  }
+}

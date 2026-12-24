@@ -1,0 +1,40 @@
+# Runs the API on Render. In Render choose New > Blueprint and pick this repository.
+# Render then asks for each value marked "sync: false".
+services:
+  - type: web
+    name: acevector-onboarding-api
+    runtime: docker
+    plan: free
+    region: singapore # Close to the Neon database.
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass # Only code that passed every check goes live.
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      # The website's address on Vercel, for example https://your-project.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Vercel passes on each visitor's address. Rate limits use it.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta
+      # Shows HR the walkthrough controls, which change the sample data.
+      - key: DEMO_CONTROLS
+        value: "false"

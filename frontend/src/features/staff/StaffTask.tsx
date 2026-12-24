@@ -1,0 +1,205 @@
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { useChange } from "../../api/hooks";
+import type { Party, Task, TaskAction } from "../../api/types";
+import { shortDate, statusName } from "../../components/format";
+import { Badge, Button, inputStyle } from "../../components/ui";
+
+interface ActionText {
+  label: string;
+  success: string;
+  /** What to fill in before saving. No fields means one click. */
+  text?: string;
+  fields?: ("text" | "link" | "due_date" | "status")[];
+}
+
+const actionText: Partial<Record<TaskAction, ActionText>> = {
+  approve: { label: "Approve", success: "Work approved" },
+  request_changes: {
+    label: "Ask for changes",
+    success: "Sent back with your feedback",
+    text: "What should they change? They will see this.",
+    fields: ["text"],
+  },
+  start: { label: "Start", success: "Task started" },
+  complete: { label: "Mark as complete", success: "Task completed" },
+  submit: { label: "Send for review", success: "Sent for review" },
+  attach_link: { label: "Add link", success: "Link added", fields: ["link"] },
+  extend: {
+    label: "Move due date",
+    success: "Due date moved",
+    text: "Why? This is kept on record.",
+    fields: ["due_date", "text"],
+  },
+  override: {
+    label: "Correct the status",
+    success: "Status corrected",
+    text: "Why? This is kept on record.",
+    fields: ["status", "text"],
+  },
+};
+// The most useful action first.
+const order = Object.keys(actionText) as TaskAction[];
+const rare: TaskAction[] = ["extend", "override"];
+
+function ActionForm({ task, action, onDone }: {
+  task: Task;
+  action: TaskAction;
+  onDone: () => void;
+}) {
+  const change = useChange();
+  const { label, success, text: textLabel, fields = [] } = actionText[action]!;
+  const [values, setValues] = useState<Record<string, string>>({});
+  const input = (name: string) => ({
+    required: true,
+    value: values[name] ?? "",
+    className: inputStyle,
+    onChange: (event: { target: { value: string } }) =>
+      setValues({ ...values, [name]: event.target.value }),
+  });
+  return (
+    <form
+      className="mt-3 space-y-3 rounded-lg bg-canvas p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        change.save({ path: `/tasks/${task.id}/${action}`, body: values, success }, onDone);
+      }}
+    >
+      {fields.includes("link") && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Link</span>
+          <input type="url" placeholder="https://" maxLength={2048} {...input("link")} />
+        </label>
+      )}
+      {fields.includes("due_date") && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">New due date</span>
+          <input type="date" {...input("due_date")} />
+          <span className="mt-1 block text-sm text-muted">Only this task moves.</span>
+        </label>
+      )}
+      {fields.includes("status") && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Correct status</span>
+          <select {...input("status")}>
+            <option value="">Choose one</option>
+            {(["not_started", "in_progress", "completed"] as const)
+              .filter((status) => status !== task.status)
+              .map((status) => (
+                <option key={status} value={status}>
+                  {statusName[status]}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {textLabel && (
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{textLabel}</span>
+          <textarea rows={2} maxLength={action === "request_changes" ? 2000 : 500} {...input("text")} />
+        </label>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" busy={change.isPending}>
+          {label}
+        </Button>
+        <Button look="quiet" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function waitingName(party: Party, viewer: "manager" | "hr", joinerName: string): string {
+  if (party === viewer) return "you";
+  if (party === "joiner") return joinerName;
+  if (party === "it" && viewer === "hr") return "IT, and you mark it as done";
+  return { manager: "their manager", buddy: "their buddy", hr: "HR", it: "IT" }[party];
+}
+
+/** One task as the manager or HR sees it, with what they can do about it. */
+export function StaffTask({ task, viewer, joinerName, open }: {
+  task: Task;
+  viewer: "manager" | "hr";
+  joinerName: string;
+  open: boolean;
+}) {
+  const change = useChange();
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [form, setForm] = useState<TaskAction | null>(null);
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView?.({ block: "center" });
+  }, [open]);
+
+  const waiting = task.waiting_on && waitingName(task.waiting_on, viewer, joinerName);
+  const actions = order.filter((name) => task.actions.includes(name));
+  const labelOf = (name: TaskAction) =>
+    name === "attach_link" && task.external_link ? "Change link" : actionText[name]!.label;
+
+  return (
+    <details ref={ref} open={open} className="group py-1">
+      <summary className="flex cursor-pointer list-none items-center gap-3 py-2">
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{task.title}</span>
+          <span className="block text-sm text-muted">
+            {statusName[task.status]} · Due {shortDate(task.due_date)}
+            {waiting && ` · Waiting on ${waiting}`}
+          </span>
+        </span>
+        {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
+        <ChevronDown size={18} aria-hidden className="shrink-0 text-muted group-open:rotate-180" />
+      </summary>
+      <div className="pb-3">
+        <p className="text-muted">
+          {joinerName} sees: {task.summary}
+        </p>
+        {task.link_requested && !task.external_link && (
+          <p className="mt-2 font-medium">{joinerName} has asked {viewer === "manager" ? "you" : "their manager"} for the link.</p>
+        )}
+        {task.external_link && (
+          <a
+            href={task.external_link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1 font-medium break-all text-brand underline"
+          >
+            Open link <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
+        {task.is_compliance && task.status !== "completed" && (
+          <p className="mt-2 text-sm text-muted">
+            {viewer === "hr" ? "You check and approve" : "HR checks and approves"} this mandatory
+            training.
+          </p>
+        )}
+        {form ? (
+          <ActionForm task={task} action={form} onDone={() => setForm(null)} />
+        ) : (
+          actions.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {actions.map((name, index) => (
+                <Button
+                  key={name}
+                  look={rare.includes(name) ? "quiet" : index === 0 ? "primary" : "secondary"}
+                  busy={change.isPending}
+                  onClick={() =>
+                    actionText[name]!.fields
+                      ? setForm(name)
+                      : change.save({
+                          path: `/tasks/${task.id}/${name}`,
+                          success: actionText[name]!.success,
+                        })
+                  }
+                >
+                  {labelOf(name)}
+                </Button>
+              ))}
+            </div>
+          )
+        )}
+      </div>
+    </details>
+  );
+}
