@@ -1,0 +1,43 @@
+import uuid
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+
+from app.core.middleware import request_id_var
+
+
+class RequestModel(BaseModel):
+    """Base for request bodies: unknown fields are rejected."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class Pagination(BaseModel):
+    limit: int
+    offset: int
+    total: int
+
+
+class Meta(BaseModel):
+    request_id: str
+    pagination: Pagination | None = None
+
+
+class Envelope[T](BaseModel):
+    data: T
+    meta: Meta
+
+
+def ok[T](data: T, pagination: Pagination | None = None) -> Envelope[T]:
+    return Envelope(data=data, meta=Meta(request_id=request_id_var.get(), pagination=pagination))
+
+
+class Saved(BaseModel):
+    """Result of any change. Screens reload what they show."""
+
+    id: uuid.UUID
+    status: str
