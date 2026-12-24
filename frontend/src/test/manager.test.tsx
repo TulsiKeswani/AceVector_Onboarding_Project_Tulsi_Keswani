@@ -11,6 +11,7 @@ const me: Me = {
   designation: "HR Manager",
   has_onboarding: false,
   is_buddy: false,
+  demo_controls: false,
 };
 
 const card: JoinerCard = {

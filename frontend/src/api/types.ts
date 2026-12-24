@@ -29,6 +29,7 @@ export interface Me {
   designation: string;
   has_onboarding: boolean;
   is_buddy: boolean;
+  demo_controls: boolean;
 }
 
 export interface Resource {
@@ -227,6 +228,17 @@ export interface Alert {
   resolved_at: string | null;
 }
 
+export interface HistoryEvent {
+  id: string;
+  at: string;
+  who: string;
+  action: string;
+  task_title: string;
+  status_before: TaskStatus | null;
+  status_after: TaskStatus | null;
+  reason: string | null;
+}
+
 export interface JoinerDetail extends JoinerCard {
   email: string;
   department: string;
@@ -241,16 +253,7 @@ export interface JoinerDetail extends JoinerCard {
   }[];
   feedback: (Feedback & { shared_with_joiner: boolean })[];
   interventions: Intervention[];
-  history: {
-    id: string;
-    at: string;
-    who: string;
-    action: TaskAction | "survey";
-    task_title: string;
-    status_before: TaskStatus | null;
-    status_after: TaskStatus | null;
-    reason: string | null;
-  }[];
+  history: HistoryEvent[];
 }
 
 export interface BuddyOption {

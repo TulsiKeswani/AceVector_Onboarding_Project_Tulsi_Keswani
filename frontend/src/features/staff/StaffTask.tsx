@@ -2,8 +2,8 @@ import { ChevronDown, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useChange } from "../../api/hooks";
-import type { Task, TaskAction } from "../../api/types";
-import { partyName, shortDate, statusName } from "../../components/format";
+import type { Party, Task, TaskAction } from "../../api/types";
+import { shortDate, statusName } from "../../components/format";
 import { Badge, Button, inputStyle } from "../../components/ui";
 
 interface ActionText {
@@ -112,8 +112,17 @@ function ActionForm({ task, action, onDone }: {
   );
 }
 
-export function ManagerTask({ task, joinerName, open }: {
+function waitingName(party: Party, viewer: "manager" | "hr", joinerName: string): string {
+  if (party === viewer) return "you";
+  if (party === "joiner") return joinerName;
+  if (party === "it" && viewer === "hr") return "IT, and you mark it as done";
+  return { manager: "their manager", buddy: "their buddy", hr: "HR", it: "IT" }[party];
+}
+
+/** One task as the manager or HR sees it, with what they can do about it. */
+export function StaffTask({ task, viewer, joinerName, open }: {
   task: Task;
+  viewer: "manager" | "hr";
   joinerName: string;
   open: boolean;
 }) {
@@ -124,14 +133,7 @@ export function ManagerTask({ task, joinerName, open }: {
     if (open) ref.current?.scrollIntoView?.({ block: "center" });
   }, [open]);
 
-  const waiting =
-    task.waiting_on === "manager"
-      ? "you"
-      : task.waiting_on === "joiner"
-        ? joinerName
-        : task.waiting_on === "buddy"
-          ? "their buddy"
-          : task.waiting_on && partyName[task.waiting_on];
+  const waiting = task.waiting_on && waitingName(task.waiting_on, viewer, joinerName);
   const actions = order.filter((name) => task.actions.includes(name));
   const labelOf = (name: TaskAction) =>
     name === "attach_link" && task.external_link ? "Change link" : actionText[name]!.label;
@@ -154,7 +156,7 @@ export function ManagerTask({ task, joinerName, open }: {
           {joinerName} sees: {task.summary}
         </p>
         {task.link_requested && !task.external_link && (
-          <p className="mt-2 font-medium">{joinerName} has asked you for the link.</p>
+          <p className="mt-2 font-medium">{joinerName} has asked {viewer === "manager" ? "you" : "their manager"} for the link.</p>
         )}
         {task.external_link && (
           <a
@@ -167,7 +169,10 @@ export function ManagerTask({ task, joinerName, open }: {
           </a>
         )}
         {task.is_compliance && task.status !== "completed" && (
-          <p className="mt-2 text-sm text-muted">HR checks and approves this mandatory training.</p>
+          <p className="mt-2 text-sm text-muted">
+            {viewer === "hr" ? "You check and approve" : "HR checks and approves"} this mandatory
+            training.
+          </p>
         )}
         {form ? (
           <ActionForm task={task} action={form} onDone={() => setForm(null)} />

@@ -11,6 +11,7 @@ const me: Me = {
   designation: "People Operations Associate",
   has_onboarding: true,
   is_buddy: false,
+  demo_controls: false,
 };
 
 const task: Task = {

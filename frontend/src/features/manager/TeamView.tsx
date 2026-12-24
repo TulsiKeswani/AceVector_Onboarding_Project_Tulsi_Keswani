@@ -5,6 +5,7 @@ import type { ActionItem, JoinerCard } from "../../api/types";
 import { bandName, bandTone, shortDate } from "../../components/format";
 import { Badge, Button, Card, Empty, Loaded } from "../../components/ui";
 import type { OpenJoiner } from "../../pages/ManagerDashboard";
+import { Progress } from "../staff/Progress";
 
 const actionText: Record<ActionItem["kind"], { label: string; icon: typeof Link2 }> = {
   review: { label: "Review work", icon: FileCheck2 },
@@ -74,26 +75,13 @@ function JoinerRow({ joiner, onOpen }: { joiner: JoinerCard; onOpen: OpenJoiner 
         </div>
         <Badge tone={bandTone[joiner.band]}>{bandName[joiner.band]}</Badge>
       </div>
-      <div className="relative mt-4 h-2.5 rounded-full bg-line">
-        <div
-          role="progressbar"
-          aria-label={`${joiner.full_name}'s progress`}
-          aria-valuenow={joiner.completion_percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="h-full rounded-full bg-brand"
-          style={{ width: `${joiner.completion_percent}%` }}
-        />
-        <span
-          aria-hidden
-          className="absolute -top-1 h-4.5 w-0.5 bg-ink"
-          style={{ left: `${joiner.expected_percent}%` }}
+      <div className="mt-4">
+        <Progress
+          label={`${joiner.full_name}'s progress`}
+          percent={joiner.completion_percent}
+          expected={joiner.expected_percent}
         />
       </div>
-      <p className="mt-2 text-sm">
-        <span className="font-semibold">{joiner.completion_percent}% complete</span>
-        <span className="text-muted"> · {joiner.expected_percent}% planned by today</span>
-      </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
           {lateText(joiner)} · Buddy: {joiner.buddy_name ?? "not chosen yet"}

@@ -3,7 +3,7 @@ import type { AlertStatus } from "../../api/types";
 import { bandName, bandTone, dayOf } from "../../components/format";
 import { Badge, Button, Card, Empty, Loaded, type Tone } from "../../components/ui";
 import type { OpenJoiner } from "../../pages/ManagerDashboard";
-import { Signals } from "./Signals";
+import { Signals } from "../staff/Signals";
 
 const statusText: Record<AlertStatus, { label: string; tone: Tone }> = {
   open: { label: "Needs a response", tone: "bad" },

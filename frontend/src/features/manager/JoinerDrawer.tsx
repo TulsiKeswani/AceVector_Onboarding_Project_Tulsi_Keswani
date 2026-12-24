@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { useBuddyOptions, useChange, useJoiner } from "../../api/hooks";
 import type { JoinerDetail, Task } from "../../api/types";
@@ -10,25 +10,16 @@ import {
   dayOf,
   firstName,
   ratingName,
-  statusName,
   supportName,
 } from "../../components/format";
-import { Badge, Button, Drawer, Empty, Loaded, inputStyle } from "../../components/ui";
-import { ManagerTask } from "./ManagerTask";
-import { Signals } from "./Signals";
+import { Badge, Button, Drawer, Empty, Loaded, Section, Tabs, inputStyle } from "../../components/ui";
+import { History } from "../staff/History";
+import { Signals } from "../staff/Signals";
+import { StaffTask } from "../staff/StaffTask";
 import { SupportForm } from "./SupportForm";
 
 const tabs = { overview: "Overview", tasks: "Tasks", feedback: "Feedback", history: "History" };
 type Tab = keyof typeof tabs;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 function ResolveAlert({ alertId }: { alertId: string }) {
   const change = useChange();
@@ -215,8 +206,9 @@ function Tasks({ joiner, taskId }: { joiner: JoinerDetail; taskId: string | null
         <Section key={title} title={`${title} (${tasks.length})`}>
           <div className="divide-y divide-line">
             {tasks.map((task) => (
-              <ManagerTask
+              <StaffTask
                 key={task.id}
+                viewer="manager"
                 task={task}
                 joinerName={firstName(joiner.full_name)}
                 open={task.id === taskId}
@@ -340,45 +332,6 @@ function CheckInsAndFeedback({ joiner }: { joiner: JoinerDetail }) {
   );
 }
 
-const eventText: Record<JoinerDetail["history"][number]["action"], string> = {
-  start: "started",
-  complete: "completed",
-  submit: "sent for review",
-  approve: "approved",
-  request_changes: "asked for changes to",
-  request_link: "asked for a link for",
-  attach_link: "added a link to",
-  extend: "moved the due date of",
-  override: "corrected the status of",
-  survey: "sent the check-in for",
-};
-
-function History({ joiner }: { joiner: JoinerDetail }) {
-  if (joiner.history.length === 0) {
-    return <Empty>No changes yet. Every task change will be listed here.</Empty>;
-  }
-  return (
-    <ul className="divide-y divide-line">
-      {joiner.history.map((event) => (
-        <li key={event.id} className="py-3">
-          <p>
-            <span className="font-medium">{event.who}</span> {eventText[event.action]}{" "}
-            <span className="font-medium">{event.task_title}</span>
-          </p>
-          <p className="text-sm text-muted">
-            {dateAndTime(event.at)}
-            {event.status_before !== event.status_after &&
-              event.status_before &&
-              event.status_after &&
-              ` · ${statusName[event.status_before]} to ${statusName[event.status_after]}`}
-          </p>
-          {event.reason && <p className="text-sm">Reason: {event.reason}</p>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function JoinerDrawer({ assignmentId, taskId, onClose }: {
   assignmentId: string;
   taskId: string | null;
@@ -398,25 +351,12 @@ export function JoinerDrawer({ assignmentId, taskId, onClose }: {
                 Send an email
               </a>
             </div>
-            <div role="tablist" aria-label="Joiner details" className="flex flex-wrap gap-1 border-b border-line">
-              {(Object.keys(tabs) as Tab[]).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === name}
-                  onClick={() => setTab(name)}
-                  className={`border-b-2 px-2 py-2 text-sm font-semibold sm:px-3 ${tab === name ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}
-                >
-                  {tabs[name]}
-                </button>
-              ))}
-            </div>
+            <Tabs label="Joiner details" names={tabs} current={tab} onChange={setTab} />
             <div role="tabpanel" aria-label={tabs[tab]} className="space-y-6">
               {tab === "overview" && <Overview joiner={joiner} />}
               {tab === "tasks" && <Tasks joiner={joiner} taskId={taskId} />}
               {tab === "feedback" && <CheckInsAndFeedback joiner={joiner} />}
-              {tab === "history" && <History joiner={joiner} />}
+              {tab === "history" && <History events={joiner.history} />}
             </div>
           </>
         )}

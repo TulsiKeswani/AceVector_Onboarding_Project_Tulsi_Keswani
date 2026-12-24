@@ -57,6 +57,41 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
+/** A titled part of a side panel. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-2 font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** Switches between the parts of a side panel. */
+export function Tabs<T extends string>({ label, names, current, onChange }: {
+  label: string;
+  names: Record<T, string>;
+  current: T;
+  onChange: (name: T) => void;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1 border-b border-line">
+      {(Object.keys(names) as T[]).map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="tab"
+          aria-selected={current === name}
+          onClick={() => onChange(name)}
+          className={`border-b-2 px-2 py-2 text-sm font-semibold sm:px-3 ${current === name ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}
+        >
+          {names[name]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-canvas px-4 py-5 text-sm text-muted">{children}</p>;
 }
