@@ -74,8 +74,16 @@ def test_no_names_or_survey_comments_leave_the_platform(ai):
         _answer(answer="J7 needs help."),
         _answer(answer="J1 is 99% complete."),
         _answer(answer="See https://invented.example"),
+        _answer(answer="J1 is waiting on its buddy."),
     ],
-    ids=["unknown source", "no source", "unknown person", "made-up number", "link"],
+    ids=[
+        "unknown source",
+        "no source",
+        "unknown person",
+        "made-up number",
+        "link",
+        "called a thing",
+    ],
 )
 def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
     manager, _ = ai("Ananya Sharma", lambda r: _groq(draft))

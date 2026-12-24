@@ -27,6 +27,7 @@ from app.services.team import needs_manager_now
 ASK_SYSTEM = """You help a manager see which of their new joiners need attention and why.
 Use only the JOINERS facts provided. Never invent a fact, number, date, link or person.
 Joiners are named only by labels such as J1. Always write the label and never guess a name.
+Joiners are people: call them "they", never "it", "he" or "she".
 Reply in plain English in at most 90 words, without markdown or numbered lists.
 Start with the joiner who most needs help. Say what is late and who it is waiting on.
 Never blame a joiner for a task that waits on someone else. Never compare or rank people.
@@ -45,6 +46,7 @@ tasks in the PLAN. Never mention risk, scores, alerts or their check-in rating.
 List the signals used in "evidence"."""
 
 _JOINER = re.compile(r"\bJ\d{1,3}\b")
+_WRONG_PRONOUN = re.compile(r"\b(its|he|she|his|her|him)\b", re.IGNORECASE)
 _LONG_NUMBER = re.compile(r"\d{2,}")
 _MUST_NOT_SAY = re.compile(r"\b(at risk|alerts?|scores?|rating|rated|signals?)\b", re.IGNORECASE)
 _BAND = {
@@ -157,6 +159,7 @@ def _grounded(draft: TeamDraft, known: TeamFacts, prompt: str) -> bool:
         bool(draft.answer.strip())
         and len(draft.answer) <= 1200
         and not LINK.search(draft.answer)
+        and not _WRONG_PRONOUN.search(draft.answer)
         and bool(draft.evidence)
         and set(draft.evidence) <= labels
         and set(_JOINER.findall(draft.answer)) <= labels
