@@ -324,6 +324,21 @@ class IdempotencyKey(RecordMixin, Base):
     response: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
+class TaskExplanation(RecordMixin, Base):
+    """AI explanation of a template task, saved so it is only generated once.
+
+    Built from template text alone, so it holds nothing about any person.
+    """
+
+    __tablename__ = "task_explanations"
+
+    template_task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("template_tasks.id"), unique=True
+    )
+    source: Mapped[str] = mapped_column(String(32))
+    steps: Mapped[list[str]] = mapped_column(JSONB)
+
+
 class RateLimit(Base):
     """One counter per hashed key, shared by every server process."""
 
