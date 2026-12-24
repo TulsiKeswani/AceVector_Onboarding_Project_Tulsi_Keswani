@@ -135,7 +135,7 @@ def _signals(assignment: OnboardingAssignment, readiness: Readiness) -> list[Sig
     ]
 
 
-def _card(
+def joiner_card(
     assignment: OnboardingAssignment, alert: RiskAlert | None, settings: Settings
 ) -> JoinerCardOut:
     today = settings.today()
@@ -167,7 +167,7 @@ def list_joiners(
     """Those who most need attention come first."""
     joiners = team(session, actor)
     alerts = active_alerts(session, [a.id for a in joiners])
-    cards = [_card(a, alerts.get(a.id), settings) for a in joiners]
+    cards = [joiner_card(a, alerts.get(a.id), settings) for a in joiners]
     cards.sort(key=lambda c: (_BAND_ORDER[c.band], -c.overdue_joiner - c.overdue_others))
     page = Pagination(limit=limit, offset=offset, total=len(cards))
     return cards[offset : offset + limit], page
@@ -315,7 +315,7 @@ def joiner_detail(
     feedback = _feedback(session, assignment)
     tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
     return JoinerDetailOut(
-        **_card(assignment, alert, settings).model_dump(),
+        **joiner_card(assignment, alert, settings).model_dump(),
         email=assignment.employee.email,
         department=assignment.employee.department.name,
         tasks=[task_out(t, actor, settings.today(), feedback, exceptions=True) for t in tasks],

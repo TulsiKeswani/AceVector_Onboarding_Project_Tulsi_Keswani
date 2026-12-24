@@ -13,6 +13,7 @@ from app.models.enums import (
     Phase,
     ReadinessBand,
 )
+from app.schemas.assistant import Source
 from app.schemas.common import LongText, RequestModel
 from app.schemas.joiner import InterventionOut, SharedFeedbackOut, TaskOut
 from app.services.risk import SignalCode
@@ -139,3 +140,28 @@ class InterventionIn(RequestModel):
 
 class ResolveIn(RequestModel):
     note: LongText
+
+
+class JoinerCitationOut(BaseModel):
+    assignment_id: uuid.UUID
+    name: str
+
+
+class TeamAnswerOut(BaseModel):
+    answer: str
+    citations: list[JoinerCitationOut]
+    source: Source
+    degraded: bool
+    requires_human_approval: Literal[True] = True
+
+
+class SupportDraftOut(BaseModel):
+    """A suggestion only. Nothing is saved until the manager sends it."""
+
+    type: InterventionType
+    message: str
+    reason: str
+    evidence: list[str]
+    source: Source
+    degraded: bool
+    requires_human_approval: Literal[True] = True

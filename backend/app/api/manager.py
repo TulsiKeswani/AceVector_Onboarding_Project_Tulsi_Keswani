@@ -3,9 +3,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.ai.manager_assistant import (
+    answer_team_question,
+    draft_support,
+    gather_support,
+    gather_team,
+)
+from app.api.assistant import Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession
 from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
+from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.manager import (
     ActionItemOut,
@@ -18,6 +26,8 @@ from app.schemas.manager import (
     JoinerDetailOut,
     ManagerNoteOut,
     ResolveIn,
+    SupportDraftOut,
+    TeamAnswerOut,
 )
 from app.services import coaching, team
 from app.services.readiness import refresh_readiness
@@ -31,6 +41,9 @@ def require_manager(actor: CurrentActor) -> None:
 router = APIRouter(
     prefix="/manager", tags=["hiring manager"], dependencies=[Depends(require_manager)]
 )
+
+# Those who most need attention come first, so the rest are safe to leave out.
+MAX_ASKED_ABOUT = 25
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
@@ -148,3 +161,36 @@ def notes(
 @router.post("/notes/{note_id}/read")
 def read_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(change.run(None, lambda: coaching.read_note(change.session, change.actor, note_id)))
+
+
+@router.post("/ask")
+def ask(
+    body: QuestionIn,
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    providers: Providers,
+) -> Envelope[TeamAnswerOut]:
+    count_ai_use(actor)
+    assignments = team.team(session, actor)
+    cards, _ = team.list_joiners(session, actor, settings, limit=MAX_ASKED_ABOUT, offset=0)
+    known = gather_team(assignments, cards, settings.today())
+    session.close()  # Do not hold a database connection while waiting for the AI.
+    return ok(answer_team_question(body.question, known, providers))
+
+
+@router.post("/joiners/{assignment_id}/suggest-support")
+def suggest_support(
+    assignment_id: uuid.UUID,
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    providers: Providers,
+) -> Envelope[SupportDraftOut]:
+    """Drafts a message for the manager to edit and send. Saves nothing."""
+    assignment = team.managed_joiner(session, actor, assignment_id)
+    count_ai_use(actor)
+    card = team.joiner_card(assignment, None, settings)
+    known = gather_support(assignment, card, settings.today())
+    session.close()
+    return ok(draft_support(known, providers))

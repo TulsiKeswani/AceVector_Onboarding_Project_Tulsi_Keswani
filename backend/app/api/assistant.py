@@ -12,7 +12,7 @@ from app.ai.client import Provider, configured_providers
 from app.ai.joiner_assistant import answer_question, gather
 from app.ai.task_explainer import TaskFacts, explain
 from app.api.deps import AppSettings, CurrentActor, DbSession
-from app.core.access import can_view_task
+from app.core.access import Actor, can_view_task
 from app.core.errors import ForbiddenError
 from app.core.rate_limit import check_rate
 from app.models import Resource, TaskExplanation, TaskInstance
@@ -23,6 +23,10 @@ from app.services.journey import own_assignment
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 HOURLY_LIMIT = 30
+
+
+def count_ai_use(actor: Actor) -> None:
+    check_rate("assistant", str(actor.id), HOURLY_LIMIT, timedelta(hours=1))
 
 
 def get_providers(settings: AppSettings) -> Iterator[list[Provider]]:
@@ -41,7 +45,7 @@ def ask(
     settings: AppSettings,
     providers: Providers,
 ) -> Envelope[AnswerOut]:
-    check_rate("assistant", str(actor.id), HOURLY_LIMIT, timedelta(hours=1))
+    count_ai_use(actor)
     assignment = own_assignment(session, actor)
     resources = session.scalars(
         select(Resource)
@@ -68,7 +72,7 @@ def explain_task(
     if saved is not None:
         return ok(ExplanationOut.model_validate(saved, from_attributes=True))
 
-    check_rate("assistant", str(actor.id), HOURLY_LIMIT, timedelta(hours=1))
+    count_ai_use(actor)
     facts = TaskFacts.from_definition(task.definition)
     session.close()
     steps, source = explain(facts, providers)
