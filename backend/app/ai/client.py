@@ -98,7 +98,8 @@ def configured_providers(settings: Settings, http: httpx.Client) -> list[Provide
 
 def _is_temporary(exc: Exception) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code >= 500
+        # Groq answers 400 with this code when its model ignored the JSON format once.
+        return exc.response.status_code >= 500 or "json_validate_failed" in exc.response.text
     # A timeout has already used up the wait, so move on instead of retrying.
     return isinstance(exc, httpx.TransportError) and not isinstance(exc, httpx.TimeoutException)
 
@@ -112,6 +113,7 @@ def generate[T: BaseModel](
 ) -> tuple[T, Source] | None:
     """First answer that matches the shape and passes the caller's checks, with its source."""
     schema = shape.model_json_schema()
+    system += f"\nReply only with a JSON object with the keys: {', '.join(shape.model_fields)}."
     for provider in providers:
         for attempt in range(2):
             try:

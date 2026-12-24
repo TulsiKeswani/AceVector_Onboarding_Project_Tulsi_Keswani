@@ -212,3 +212,11 @@ def test_assistant_use_is_limited(ai):
         for _ in range(31)
     ]
     assert codes == [200] * 30 + [429]
+
+
+def test_groq_gets_a_second_try_when_it_ignores_the_format(ai):
+    refusal = httpx.Response(400, json={"error": {"code": "json_validate_failed"}})
+    replies = iter([refusal, _groq(_draft())])
+    person, sent = ai("Sneha Iyer", lambda r: next(replies))
+    assert _ask(person)["source"] == "groq"
+    assert len(sent) == 2
