@@ -203,3 +203,12 @@ def test_a_source_written_out_in_full_still_counts(ai):
     answer = _ask(person)
     assert (answer["source"], len(sent)) == ("groq", 1)
     assert [c["title"] for c in answer["citations"]] == ["POSH & PII Training"]
+
+
+def test_the_model_may_only_choose_known_sources(ai):
+    person, sent = ai("Sneha Iyer", lambda r: _groq(_draft()))
+    _ask(person)
+    body = json.loads(sent[0].content)
+    fields = body["response_format"]["json_schema"]["schema"]["properties"]
+    assert "T12" in fields["evidence"]["items"]["enum"]
+    assert "T9" not in fields["suggested_tasks"]["items"]["enum"]

@@ -197,7 +197,12 @@ def answer_team_question(
     facts = "\n".join(f"{f.label}: {f.text}" for f in known.joiners.values())
     prompt = f"JOINERS\n{facts}\n\nQUESTION\n{redact(question, known.private_names)}"
     result = generate(
-        providers, ASK_SYSTEM, prompt, TeamDraft, lambda draft: _grounded(draft, known, prompt)
+        providers,
+        ASK_SYSTEM,
+        prompt,
+        TeamDraft,
+        lambda draft: _grounded(draft, known, prompt),
+        {"evidence": list(known.joiners)},
     )
     if result is None:
         return answer_by_rules(question, known)
@@ -284,7 +289,12 @@ def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraf
         f"Has a buddy: {'yes' if known.has_buddy else 'no'}."
     )
     result = generate(
-        providers, DRAFT_SYSTEM, prompt, SupportDraft, lambda draft: _usable(draft, known, prompt)
+        providers,
+        DRAFT_SYSTEM,
+        prompt,
+        SupportDraft,
+        lambda draft: _usable(draft, known, prompt),
+        {"evidence": list(known.signals)},
     )
     if result is None:
         return support_by_rules(known)

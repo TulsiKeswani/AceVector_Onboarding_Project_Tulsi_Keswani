@@ -97,7 +97,7 @@ def explain(task: TaskFacts, providers: list[Provider]) -> tuple[list[str], Sour
         prompt += " It is sent for review when finished."
     if task.document:
         prompt += f"\n\nDOCUMENT\n{task.document_title}. {task.document}"
-    result = generate(providers, SYSTEM, prompt, StepsDraft, lambda d: _usable(d, prompt))
+    result = generate(providers, SYSTEM, prompt, StepsDraft, lambda d: _usable(d, prompt), {})
     if result is None:
         return steps_by_rules(task), "fallback"
     draft, source = result

@@ -120,9 +120,16 @@ def generate[T: BaseModel](
     prompt: str,
     shape: type[T],
     is_valid: Callable[[T], bool],
+    labels: dict[str, list[str]],
 ) -> tuple[T, Source] | None:
-    """First answer that matches the shape and passes the caller's checks, with its source."""
+    """First answer that matches the shape and passes the caller's checks, with its source.
+
+    `labels` names the list fields that may only hold certain values, and those values.
+    """
     schema = shape.model_json_schema()
+    for name, allowed in labels.items():
+        if allowed:
+            schema["properties"][name]["items"] = {"type": "string", "enum": allowed}
     system += f"\nReply only with a JSON object with the keys: {', '.join(shape.model_fields)}."
     for provider in providers:
         for attempt in range(2):

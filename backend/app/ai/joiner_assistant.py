@@ -228,6 +228,7 @@ def answer_question(question: str, known: JoinerFacts, providers: list[Provider]
         _prompt(question, known),
         AssistantDraft,
         lambda draft: _grounded(draft, known),
+        {"evidence": list(known.facts), "suggested_tasks": known.ready},
     )
     if result is None:
         return answer_by_rules(question, known)
