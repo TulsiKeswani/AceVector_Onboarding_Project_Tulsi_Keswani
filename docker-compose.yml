@@ -1,3 +1,5 @@
+# Everything:         docker compose up -d --build   (then open http://localhost:8080)
+# Only the database:  docker compose up -d db
 services:
   db:
     image: postgres:17-alpine
@@ -11,6 +13,46 @@ services:
       - db_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U acevector -d onboarding"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: backend
+    env_file: .env
+    environment:
+      # Always the database above, even when .env points to a cloud database.
+      DATABASE_URL: postgresql+psycopg://acevector:${POSTGRES_PASSWORD}@db:5432/onboarding
+      CORS_ORIGINS: http://localhost:8080
+      # Only the website container can reach the API, so its word on addresses is trusted.
+      FORWARDED_ALLOW_IPS: "*"
+    command: >-
+      sh -c "alembic upgrade head && python -m app.seed &&
+      exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: frontend
+    environment:
+      API_UPSTREAM: http://api:8000
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s
       timeout: 3s
       retries: 10
