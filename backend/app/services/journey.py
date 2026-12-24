@@ -1,0 +1,223 @@
+"""Builds what the joiner sees. Every field here is allowed by the access matrix."""
+
+from collections.abc import Sequence
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.sql.base import ExecutableOption
+
+from app.core.access import Actor, TaskAction, allowed_task_actions, can_view_task
+from app.core.errors import NotFoundError
+from app.models import Feedback, OnboardingAssignment, Resource, TaskInstance, TemplateTask, User
+from app.models.enums import Phase, TaskParty, TaskStatus
+from app.schemas.joiner import (
+    ContactOut,
+    FocusOut,
+    JourneyOut,
+    Pace,
+    PhaseProgressOut,
+    ResourceOut,
+    SharedFeedbackOut,
+    TaskOut,
+)
+from app.services.progress import (
+    completion_percent,
+    current_day,
+    due_date_for,
+    expected_percent,
+    is_overdue,
+    waiting_on,
+)
+
+# Shown to managers and HR only; joiners never need them.
+EXCEPTION_ACTIONS = {TaskAction.OVERRIDE, TaskAction.EXTEND}
+
+
+def assignment_details() -> tuple[ExecutableOption, ...]:
+    """Loads a joiner with everything the screens need in a fixed number of queries."""
+    task = selectinload(OnboardingAssignment.tasks).joinedload(TaskInstance.definition)
+    return (
+        task.joinedload(TemplateTask.resource),
+        joinedload(OnboardingAssignment.employee).joinedload(User.department),
+        joinedload(OnboardingAssignment.manager),
+        joinedload(OnboardingAssignment.buddy),
+        selectinload(OnboardingAssignment.surveys),
+    )
+
+
+def own_assignment(session: Session, actor: Actor) -> OnboardingAssignment:
+    assignment = session.scalar(
+        select(OnboardingAssignment)
+        .where(OnboardingAssignment.employee_id == actor.id)
+        .order_by(OnboardingAssignment.created_at.desc())
+        .limit(1)
+        .options(*assignment_details())
+    )
+    if assignment is None:
+        raise NotFoundError("You do not have an onboarding plan.")
+    return assignment
+
+
+def shared_feedback(session: Session, assignment: OnboardingAssignment) -> list[SharedFeedbackOut]:
+    """Only feedback the manager chose to share."""
+    rows = session.execute(
+        select(Feedback, User.full_name)
+        .join(User, User.id == Feedback.author_id)
+        .where(Feedback.assignment_id == assignment.id, Feedback.shared_with_joiner)
+        .order_by(Feedback.created_at.desc())
+    )
+    return [
+        SharedFeedbackOut(
+            id=f.id,
+            task_id=f.task_id,
+            author_name=name,
+            body=f.body,
+            rating=f.rating,
+            created_at=f.created_at,
+        )
+        for f, name in rows
+    ]
+
+
+def resource_out(resource: Resource) -> ResourceOut:
+    return ResourceOut(
+        id=resource.id,
+        title=resource.title,
+        kind=resource.kind,
+        content=resource.content,
+        url=resource.url,
+    )
+
+
+def _contacts(task: TaskInstance) -> list[ContactOut]:
+    """Who can help, most useful first."""
+    assignment, definition = task.assignment, task.definition
+    contacts = []
+    if TaskParty.IT == definition.responsible:
+        contacts.append(ContactOut(relation="it", name="IT support"))
+    if TaskParty.HR in {definition.responsible, definition.accountable}:
+        contacts.append(ContactOut(relation="hr", name="HR team"))
+    else:
+        if assignment.buddy is not None:
+            contacts.append(ContactOut(relation="buddy", name=assignment.buddy.full_name))
+        contacts.append(ContactOut(relation="manager", name=assignment.manager.full_name))
+    return contacts
+
+
+def task_out(
+    task: TaskInstance, actor: Actor, today: date, feedback: Sequence[SharedFeedbackOut] = ()
+) -> TaskOut:
+    definition = task.definition
+    return TaskOut(
+        id=task.id,
+        title=definition.title,
+        summary=definition.summary,
+        phase=definition.phase,
+        status=task.status,
+        due_date=task.due_date,
+        due_day=definition.due_day,
+        is_overdue=is_overdue(task, today),
+        is_compliance=definition.is_compliance,
+        requires_review=definition.requires_review,
+        survey_checkpoint=definition.survey_checkpoint,
+        responsible=definition.responsible,
+        waiting_on=waiting_on(task),
+        needs_link=definition.is_dynamic_slot,
+        external_link=task.external_link,
+        link_requested=task.link_requested_at is not None,
+        contacts=_contacts(task),
+        resource=resource_out(definition.resource) if definition.resource else None,
+        feedback=[f for f in feedback if f.task_id == task.id],
+        actions=sorted(allowed_task_actions(actor, task) - EXCEPTION_ACTIONS),
+    )
+
+
+def survey_is_open(assignment: OnboardingAssignment, checkpoint_day: int, today: date) -> bool:
+    return today >= due_date_for(assignment.joining_date, checkpoint_day)
+
+
+def joiner_next_tasks(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
+    """What the joiner can act on now: overdue mandatory first, then by due date."""
+    ready = [
+        t
+        for t in assignment.tasks
+        if waiting_on(t) == TaskParty.JOINER
+        and (
+            t.definition.survey_checkpoint is None
+            or survey_is_open(assignment, t.definition.survey_checkpoint, today)
+        )
+    ]
+    return sorted(
+        ready,
+        key=lambda t: (
+            not (is_overdue(t, today) and t.definition.is_compliance),
+            t.due_date,
+            t.definition.position,
+        ),
+    )
+
+
+def _focus(assignment: OnboardingAssignment, today: date) -> FocusOut:
+    ready = joiner_next_tasks(assignment, today)
+    overdue = [t for t in ready if is_overdue(t, today)]
+    if overdue:
+        first = overdue[0]
+        why = "This training is mandatory and past its due date."
+        if not first.definition.is_compliance:
+            why = "This is your oldest overdue task."
+        more = len(overdue) - 1
+        if more:
+            why += f" After this, {more} more overdue task{'s' if more > 1 else ''} to clear."
+        return FocusOut(title=first.definition.title, message=why, task_id=first.id)
+    if ready:
+        first = ready[0]
+        days = (first.due_date - today).days
+        when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
+        return FocusOut(
+            title=first.definition.title, message=f"This is due {when}.", task_id=first.id
+        )
+    if any(is_overdue(t, today) for t in assignment.tasks):
+        message = "Nothing is needed from you. The overdue items are waiting on other people."
+        return FocusOut(title="You have done your part", message=message, task_id=None)
+    message = "Nothing is needed from you right now. New steps appear here when they are ready."
+    return FocusOut(title="You are all caught up", message=message, task_id=None)
+
+
+def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
+    late = [waiting_on(t) for t in tasks if is_overdue(t, today)]
+    if TaskParty.JOINER in late:
+        return Pace.CATCH_UP
+    return Pace.WAITING if late else Pace.ON_PACE
+
+
+def _phase(day: int) -> Phase:
+    if day < 1:
+        return Phase.PRE_JOINING
+    return Phase.ONBOARDING if day <= 30 else Phase.POST_ONBOARDING
+
+
+def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
+    assignment = own_assignment(session, actor)
+    tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
+    feedback = shared_feedback(session, assignment)
+    day = current_day(assignment.joining_date, today)
+    phases = []
+    for phase in Phase:
+        group = [t for t in tasks if t.definition.phase == phase]
+        done = sum(t.status == TaskStatus.COMPLETED for t in group)
+        phases.append(PhaseProgressOut(phase=phase, completed=done, total=len(group)))
+    return JourneyOut(
+        full_name=assignment.employee.full_name,
+        designation=assignment.employee.designation,
+        department=assignment.employee.department.name,
+        joining_date=assignment.joining_date,
+        current_day=day,
+        phase=_phase(day),
+        completion_percent=completion_percent(tasks),
+        expected_percent=expected_percent(tasks, today),
+        pace=_pace(tasks, today),
+        phases=phases,
+        focus=_focus(assignment, today),
+        tasks=[task_out(t, actor, today, feedback) for t in tasks if can_view_task(actor, t)],
+    )
