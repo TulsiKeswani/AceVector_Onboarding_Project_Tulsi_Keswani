@@ -1,0 +1,260 @@
+{
+  "departments": [
+    "Technology",
+    "HR",
+    "Customer Success",
+    "Product"
+  ],
+  "people": [
+    {
+      "full_name": "Meera Nair",
+      "email": "meera.nair@example.com",
+      "department": "HR",
+      "designation": "HR Partner",
+      "role": "hr"
+    },
+    {
+      "full_name": "Rahul Verma",
+      "email": "rahul.verma@example.com",
+      "department": "Technology",
+      "designation": "Engineering Manager",
+      "role": "manager"
+    },
+    {
+      "full_name": "Neha Kapoor",
+      "email": "neha.kapoor@example.com",
+      "department": "Technology",
+      "designation": "Product Engineering Manager",
+      "role": "manager"
+    },
+    {
+      "full_name": "Ananya Sharma",
+      "email": "ananya.sharma@example.com",
+      "department": "HR",
+      "designation": "HR Manager",
+      "role": "manager"
+    },
+    {
+      "full_name": "Vikram Singh",
+      "email": "vikram.singh@example.com",
+      "department": "Customer Success",
+      "designation": "Customer Success Manager",
+      "role": "manager"
+    },
+    {
+      "full_name": "Tara Bose",
+      "email": "tara.bose@example.com",
+      "department": "Product",
+      "designation": "Product Manager",
+      "role": "manager"
+    },
+    {
+      "full_name": "Karan Joshi",
+      "email": "karan.joshi@example.com",
+      "department": "Technology",
+      "designation": "Senior Software Engineer",
+      "role": "employee"
+    },
+    {
+      "full_name": "Isha Menon",
+      "email": "isha.menon@example.com",
+      "department": "Technology",
+      "designation": "Senior Product Engineer",
+      "role": "employee"
+    },
+    {
+      "full_name": "Divya Rao",
+      "email": "divya.rao@example.com",
+      "department": "HR",
+      "designation": "Senior HR Associate",
+      "role": "employee"
+    },
+    {
+      "full_name": "Arjun Das",
+      "email": "arjun.das@example.com",
+      "department": "Customer Success",
+      "designation": "Senior Customer Success Associate",
+      "role": "employee"
+    }
+  ],
+  "joiners": [
+    {
+      "full_name": "Aarav Mehta",
+      "email": "aarav.mehta@example.com",
+      "department": "Technology",
+      "template": "software_engineer",
+      "manager": "rahul.verma@example.com",
+      "buddy": "karan.joshi@example.com",
+      "current_day": 33,
+      "completed": [
+        "joining_documentation",
+        "welcome_email",
+        "manager_brief",
+        "success_measures",
+        "manager_buddy_calls",
+        "joining_readiness",
+        "joining_essentials",
+        "business_orientation",
+        "workspace_setup",
+        "meet_buddy_team",
+        "job_training",
+        "posh_pii_training",
+        "kra_alignment",
+        "business_overview",
+        "survey_30"
+      ],
+      "submitted": [
+        "role_shadowing"
+      ],
+      "links": {
+        "role_shadowing": "https://example.com/sample-code-review"
+      },
+      "surveys": [
+        {
+          "day": 14,
+          "rating": 4
+        },
+        {
+          "day": 30,
+          "rating": 3,
+          "blocker": "unclear_expectations",
+          "comment": "I would like feedback on my shadowing work."
+        }
+      ]
+    },
+    {
+      "full_name": "Priya Nair",
+      "email": "priya.nair@example.com",
+      "department": "Technology",
+      "template": "product_engineer",
+      "manager": "neha.kapoor@example.com",
+      "buddy": "isha.menon@example.com",
+      "current_day": 5,
+      "completed": [
+        "joining_documentation",
+        "welcome_email",
+        "manager_brief",
+        "success_measures",
+        "manager_buddy_calls",
+        "joining_readiness",
+        "joining_essentials",
+        "business_orientation",
+        "workspace_setup"
+      ],
+      "in_progress": [
+        "job_training",
+        "role_shadowing"
+      ],
+      "link_requested_days_ago": {
+        "role_shadowing": 3
+      }
+    },
+    {
+      "full_name": "Rohan Gupta",
+      "email": "rohan.gupta@example.com",
+      "department": "HR",
+      "template": "talent_acquisition_associate",
+      "manager": "ananya.sharma@example.com",
+      "buddy": "divya.rao@example.com",
+      "current_day": 84,
+      "completed": [
+        "joining_documentation",
+        "welcome_email",
+        "manager_brief",
+        "success_measures",
+        "manager_buddy_calls",
+        "joining_readiness",
+        "joining_essentials",
+        "business_orientation",
+        "workspace_setup",
+        "meet_buddy_team",
+        "job_training",
+        "posh_pii_training",
+        "kra_alignment",
+        "role_shadowing",
+        "business_overview",
+        "go_live",
+        "survey_30",
+        "skip_level"
+      ],
+      "links": {
+        "role_shadowing": "https://example.com/sample-interview-panel"
+      },
+      "surveys": [
+        {
+          "day": 30,
+          "rating": 4
+        },
+        {
+          "day": 60,
+          "rating": 5
+        }
+      ],
+      "feedback": [
+        {
+          "body": "Runs interviews confidently and writes clear notes.",
+          "rating": 5,
+          "shared": true
+        }
+      ]
+    },
+    {
+      "full_name": "Sneha Iyer",
+      "email": "sneha.iyer@example.com",
+      "department": "HR",
+      "template": "people_operations_associate",
+      "manager": "ananya.sharma@example.com",
+      "buddy": "divya.rao@example.com",
+      "current_day": 9,
+      "completed": [
+        "joining_documentation",
+        "welcome_email",
+        "manager_brief",
+        "success_measures",
+        "manager_buddy_calls",
+        "joining_readiness",
+        "joining_essentials"
+      ],
+      "surveys": [
+        {
+          "day": 7,
+          "rating": 2,
+          "blocker": "access_delay",
+          "comment": "I am still waiting for system access, so my training is on hold."
+        }
+      ]
+    },
+    {
+      "full_name": "Kabir Malhotra",
+      "email": "kabir.malhotra@example.com",
+      "department": "Customer Success",
+      "template": "customer_success_associate",
+      "manager": "vikram.singh@example.com",
+      "buddy": "arjun.das@example.com",
+      "current_day": 14,
+      "completed": [
+        "joining_documentation",
+        "welcome_email",
+        "manager_brief",
+        "success_measures",
+        "manager_buddy_calls",
+        "joining_readiness",
+        "joining_essentials",
+        "business_orientation",
+        "workspace_setup",
+        "meet_buddy_team",
+        "job_training",
+        "posh_pii_training"
+      ],
+      "in_progress": [
+        "business_overview"
+      ],
+      "surveys": [
+        {
+          "day": 7,
+          "rating": 4
+        }
+      ]
+    }
+  ]
+}
