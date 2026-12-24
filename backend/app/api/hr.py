@@ -3,15 +3,20 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
+from app.ai.hr_assistant import HrFacts, answer_hr_question, gather, write_summary
+from app.api.assistant import Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment
 from app.models.enums import Phase, ReadinessBand, TaskParty, UserRole
+from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.hr import (
+    HrAnswerOut,
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
+    HrSummaryOut,
     InviteOut,
     NewJoinerIn,
     NoteIn,
@@ -146,3 +151,30 @@ def send_note(body: NoteIn, change: Change) -> Envelope[Saved]:
 @router.get("/options")
 def options(session: DbSession) -> Envelope[OptionsOut]:
     return ok(organisation.options(session))
+
+
+def _ai_facts(
+    session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
+) -> HrFacts:
+    count_ai_use(actor)
+    known = gather(
+        organisation.overview(session, joiners, settings),
+        organisation.joiner_rows(session, joiners, settings),
+        joiners,
+        settings.today(),
+    )
+    session.close()  # Do not hold a database connection while waiting for the AI.
+    return known
+
+
+AiFacts = Annotated[HrFacts, Depends(_ai_facts)]
+
+
+@router.post("/ask")
+def ask(body: QuestionIn, known: AiFacts, providers: Providers) -> Envelope[HrAnswerOut]:
+    return ok(answer_hr_question(body.question, known, providers))
+
+
+@router.post("/summary")
+def summary(known: AiFacts, providers: Providers) -> Envelope[HrSummaryOut]:
+    return ok(write_summary(known, providers))

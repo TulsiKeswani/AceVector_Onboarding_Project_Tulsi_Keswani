@@ -97,7 +97,7 @@ class TeamFacts:
     private_names: dict[str, str] = field(repr=False)
 
 
-def _late_tasks(assignment: OnboardingAssignment, today: date) -> dict[TaskParty, list[str]]:
+def late_tasks(assignment: OnboardingAssignment, today: date) -> dict[TaskParty, list[str]]:
     late: dict[TaskParty, list[str]] = {}
     for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
         party = waiting_on(task)
@@ -124,7 +124,7 @@ def gather_team(
     for number, card in enumerate(cards, start=1):
         assignment, label = by_id[card.assignment_id], f"J{number}"
         signals = "; ".join(s.detail for s in card.signals)
-        late = _late_text(_late_tasks(assignment, today))
+        late = _late_text(late_tasks(assignment, today))
         to_do = _manager_tasks(assignment, today)
         text = (
             f"{card.designation}, day {card.current_day} of 90. Status: {_BAND[card.band]}. "
@@ -280,7 +280,7 @@ def gather_support(
     assignment: OnboardingAssignment, card: JoinerCardOut, today: date
 ) -> SupportFacts:
     kind, plan, message = choose_support(
-        _late_tasks(assignment, today), _manager_tasks(assignment, today)
+        late_tasks(assignment, today), _manager_tasks(assignment, today)
     )
     signals = {f"S{n}": s.detail for n, s in enumerate(card.signals, start=1)}
     return SupportFacts(signals, kind, plan, message)
