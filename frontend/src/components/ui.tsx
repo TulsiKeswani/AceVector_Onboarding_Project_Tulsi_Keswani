@@ -1,0 +1,137 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+import { LoaderCircle, RefreshCw, X } from "lucide-react";
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+
+const buttonStyles = {
+  primary: "bg-brand text-white hover:bg-brand-dark",
+  secondary: "border border-line bg-white text-ink hover:bg-canvas",
+  quiet: "text-brand hover:bg-brand-soft",
+};
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  look?: keyof typeof buttonStyles;
+  busy?: boolean;
+}
+
+export function Button({ look = "primary", busy, className = "", children, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      disabled={busy || rest.disabled}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${buttonStyles[look]} ${className}`}
+    >
+      {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+export function Card({ title, children, className = "" }: {
+  title?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`rounded-xl border border-line bg-white p-5 ${className}`}>
+      {title && <h2 className="mb-3 text-lg font-semibold">{title}</h2>}
+      {children}
+    </section>
+  );
+}
+
+const badgeStyles = {
+  neutral: "bg-canvas text-muted",
+  brand: "bg-brand-soft text-brand-dark",
+  good: "bg-good-soft text-good",
+  warn: "bg-warn-soft text-warn",
+  bad: "bg-bad-soft text-bad",
+};
+export type Tone = keyof typeof badgeStyles;
+
+export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+  return (
+    <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${badgeStyles[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg bg-canvas px-4 py-5 text-sm text-muted">{children}</p>;
+}
+
+/** Shows loading and error states, so each screen only describes its content. */
+export function Loaded<T>({ query, children }: {
+  query: UseQueryResult<T>;
+  children: (data: T) => ReactNode;
+}) {
+  if (query.data !== undefined) return children(query.data);
+  if (query.isError) {
+    return (
+      <div role="alert" className="rounded-xl border border-line bg-white p-6 text-center">
+        <p className="font-semibold">We could not load this.</p>
+        <p className="mt-1 mb-4 text-sm text-muted">{query.error.message}</p>
+        <Button look="secondary" busy={query.isFetching} onClick={() => query.refetch()}>
+          <RefreshCw size={16} aria-hidden /> Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div role="status" aria-label="Loading" className="animate-pulse space-y-4">
+      <div className="h-28 rounded-xl bg-line" />
+      <div className="h-48 rounded-xl bg-line" />
+    </div>
+  );
+}
+
+/** A side panel. The browser's own dialog keeps keyboard focus inside and closes on Escape. */
+export function Drawer({ title, onClose, children, footer }: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => event.target === ref.current && onClose()}
+      className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-lg bg-white text-ink shadow-xl"
+    >
+      <div className="flex h-full flex-col">
+        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+          <h2 id={titleId} className="text-xl font-semibold">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-m-1 rounded-lg p-2 text-muted hover:bg-canvas"
+          >
+            <X size={20} aria-hidden />
+          </button>
+        </header>
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">{children}</div>
+        {footer && <footer className="border-t border-line px-5 py-4">{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+export const inputStyle =
+  "w-full rounded-lg border border-line bg-white px-3 py-2 text-base placeholder:text-muted";
