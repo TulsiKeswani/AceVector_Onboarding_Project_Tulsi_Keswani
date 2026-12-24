@@ -47,6 +47,14 @@ _NUMBER = re.compile(r"\d+")
 _WRONG_PRONOUN = re.compile(r"\b(he|she|his|her|him)\b", re.IGNORECASE)
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _WAITING = re.compile(r"\b(?:waiting|waits?|depends?|depending) (?:on|for)\b(.*)", re.IGNORECASE)
+_COUNT_WORDS = {
+    word: str(number)
+    for number, word in enumerate("one two three four five six seven eight nine ten".split(), 1)
+}
+_LATE_COUNT = re.compile(
+    rf"\b(\d+|{'|'.join(_COUNT_WORDS)}) (?:other |more )?(?:overdue|late) (?:steps?|tasks?)\b",
+    re.IGNORECASE,
+)
 _OWNER_WORDS = {
     TaskParty.MANAGER: re.compile(r"\bmanagers?\b|\bM\d{1,3}\b"),
     TaskParty.BUDDY: re.compile(r"\bbudd(?:y|ies)\b"),
@@ -91,8 +99,8 @@ class HrFacts:
     joiners: dict[str, HrCitationOut]
     joiner_lines: dict[str, str]
     managers: dict[str, str]
-    # Who each joiner's late steps are really waiting on.
-    waits: dict[str, set[TaskParty]]
+    # How many of each joiner's late steps are waiting on whom.
+    waits: dict[str, dict[TaskParty, int]]
     actions: list[str]
     private_names: dict[str, str] = field(repr=False)
 
@@ -203,7 +211,7 @@ def gather(
 
     by_id = {a.id: a for a in assignments}
     waiting: dict[TaskParty, list[str]] = {}
-    waits: dict[str, set[TaskParty]] = {}
+    waits: dict[str, dict[TaskParty, int]] = {}
     managers: dict[uuid.UUID, str] = {}
     citations: dict[str, HrCitationOut] = {}
     lines: dict[str, str] = {}
@@ -213,7 +221,7 @@ def gather(
         hide(row.full_name, label)
         hide(row.manager_name, manager)
         late = late_tasks(by_id[row.assignment_id], today)
-        waits[label] = set(late)
+        waits[label] = {owner: len(titles) for owner, titles in late.items()}
         if number > MAX_JOINERS:
             for owner in late:
                 waiting.setdefault(owner, []).append("others")
@@ -222,7 +230,9 @@ def gather(
         party[TaskParty.BUDDY] = "their buddy"
         for owner in late:
             waiting.setdefault(owner, []).append(label)
-        stuck = "; ".join(f"waiting on {party[o]}: {', '.join(t)}" for o, t in late.items())
+        stuck = "; ".join(
+            f"{len(t)} waiting on {party[o]}: {', '.join(t)}" for o, t in late.items()
+        )
         notes = "; ".join(s.detail for s in row.signals if s.code not in _SHOWN_AS_LATE)
         citations[label] = HrCitationOut(text=row.full_name, assignment_id=row.assignment_id)
         lines[label] = (
@@ -246,14 +256,19 @@ def gather(
 
 
 def _right_owners(text: str, known: HrFacts) -> bool:
-    """A sentence about one joiner may only name people that joiner is really waiting on."""
+    """A sentence about one joiner must fit that joiner: who they wait on, and how many steps."""
     for sentence in _SENTENCE.split(text):
         joiners = {p for p in _PERSON.findall(sentence) if p in known.joiners}
-        waiting = _WAITING.search(sentence)
-        if len(joiners) != 1 or waiting is None:
+        if len(joiners) != 1:
             continue
-        named = {party for party, words in _OWNER_WORDS.items() if words.search(waiting[1])}
-        if not named <= known.waits[joiners.pop()]:
+        waits = known.waits[joiners.pop()]
+        waiting = _WAITING.search(sentence)
+        named = {
+            party for party, words in _OWNER_WORDS.items() if waiting and words.search(waiting[1])
+        }
+        counts = {_COUNT_WORDS.get(n.lower(), n) for n in _LATE_COUNT.findall(sentence)}
+        allowed = {str(n) for n in (*waits.values(), sum(waits.values()))}
+        if not (named <= waits.keys() and counts <= allowed):
             return False
     return True
 
