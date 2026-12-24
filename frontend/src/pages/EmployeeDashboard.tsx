@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ClipboardCheck, LifeBuoy, LogOut, Map, Sparkles, Users } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import { api } from "../api/client";
 import type { Me } from "../api/types";
@@ -28,6 +28,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const [params, setParams] = useSearchParams();
+  const { search } = useLocation();
   const taskId = params.get("task");
   const tabs = [...(me.has_onboarding ? joinerTabs : []), ...(me.is_buddy ? [buddyTab] : [])];
 
@@ -95,7 +96,10 @@ export function EmployeeDashboard({ me }: { me: Me }) {
               </>
             )}
             {me.is_buddy && <Route path="/my-buddies" element={<MyBuddies />} />}
-            <Route path="*" element={<Navigate to={tabs[0]!.to} replace />} />
+            <Route
+              path="*"
+              element={<Navigate to={{ pathname: tabs[0]!.to, search }} replace />}
+            />
           </Routes>
         )}
       </main>

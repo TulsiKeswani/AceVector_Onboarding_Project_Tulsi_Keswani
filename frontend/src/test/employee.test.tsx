@@ -127,6 +127,15 @@ test("starting a task sends one keyed request, and a retry reuses the key", asyn
   expect(keys[0]).toBe(keys[1]);
 });
 
+test("a refused change shows the reason", async () => {
+  const { user } = open("/?task=t1", {
+    ...signedIn,
+    "POST /tasks/t1/request_link": () => reply("You cannot do this right now.", 403),
+  });
+  await user.click(await screen.findByRole("button", { name: "Ask manager for the link" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("You cannot do this right now.");
+});
+
 test("a failed page can be tried again", async () => {
   let broken = true;
   const { user } = open("/", {
