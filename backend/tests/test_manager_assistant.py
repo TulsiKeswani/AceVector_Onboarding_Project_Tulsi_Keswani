@@ -134,3 +134,9 @@ def test_only_the_joiners_manager_gets_help(ai, assignment):
         assert person.post(path).status_code == 403
         assert sent == []
     assert ai("Meera Nair", None)[0].post(ASK, json={"question": "Who?"}).status_code == 403
+
+
+def test_later_steps_are_not_described_as_waiting_on_the_manager(ai):
+    manager, sent = ai("Neha Kapoor", lambda r: _groq(_answer()))
+    _ask(manager)
+    assert "Skip-Level" not in sent[0].content.decode()  # Months away.

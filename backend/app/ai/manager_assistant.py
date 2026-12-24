@@ -23,6 +23,7 @@ from app.schemas.manager import (
     TeamAnswerOut,
 )
 from app.services.progress import is_overdue, waiting_on
+from app.services.team import needs_manager_now
 
 ASK_SYSTEM = """You help a manager see which of their new joiners need attention and why.
 Use only the JOINERS facts provided. Never invent a fact, number, date, link or person.
@@ -105,6 +106,10 @@ def _late_tasks(assignment: OnboardingAssignment, today: date) -> dict[TaskParty
     return late
 
 
+def _manager_tasks(assignment: OnboardingAssignment, today: date) -> list[str]:
+    return [t.definition.title for t in assignment.tasks if needs_manager_now(t, today)]
+
+
 def _late_text(late: dict[TaskParty, list[str]]) -> str:
     return "; ".join(f"waiting on {_PARTY[p]}: {', '.join(t)}" for p, t in late.items())
 
@@ -120,7 +125,7 @@ def gather_team(
         assignment, label = by_id[card.assignment_id], f"J{number}"
         signals = "; ".join(s.detail for s in card.signals)
         late = _late_text(_late_tasks(assignment, today))
-        to_do = [t.definition.title for t in assignment.tasks if waiting_on(t) == TaskParty.MANAGER]
+        to_do = _manager_tasks(assignment, today)
         text = (
             f"{card.designation}, day {card.current_day} of 90. Status: {_BAND[card.band]}. "
             f"{card.completion_percent}% complete, {card.expected_percent}% expected by now. "

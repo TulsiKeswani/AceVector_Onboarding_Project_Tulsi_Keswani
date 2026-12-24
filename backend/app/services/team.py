@@ -173,16 +173,23 @@ def list_joiners(
     return cards[offset : offset + limit], page
 
 
-def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
+def needs_manager_now(task: TaskInstance, today: date) -> bool:
+    """Waiting on the manager, and not just a later step that has yet to come up."""
     if waiting_on(task) != TaskParty.MANAGER:
+        return False
+    if task.link_requested_at is not None and task.external_link is None:
+        return True
+    return task.status != TaskStatus.NOT_STARTED or task.due_date <= today + COMING_UP
+
+
+def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
+    if not needs_manager_now(task, today):
         return None
     kind: str = "task"
     if task.status == TaskStatus.SUBMITTED:
         kind = "review"
     elif task.link_requested_at is not None and task.external_link is None:
         kind = "link"
-    elif task.status == TaskStatus.NOT_STARTED and task.due_date > today + COMING_UP:
-        return None
     return ActionItemOut.model_validate(
         {
             "kind": kind,
