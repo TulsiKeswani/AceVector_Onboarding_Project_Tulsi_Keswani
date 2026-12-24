@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import Select, exists, select
+from sqlalchemy import Select, exists, select, true
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor, can_view_task
@@ -29,10 +29,16 @@ BOOKING_WINDOW = timedelta(days=30)
 MAX_ROWS = 50
 
 
-def _questions(session: Session, assignment_id: uuid.UUID) -> list[QuestionOut]:
+def _questions(
+    session: Session, assignment_id: uuid.UUID, buddy_id: uuid.UUID | None = None
+) -> list[QuestionOut]:
+    """Pass `buddy_id` for a buddy's view, so they see only what was sent to them."""
     rows = session.scalars(
         select(BuddyQuestion)
-        .where(BuddyQuestion.assignment_id == assignment_id)
+        .where(
+            BuddyQuestion.assignment_id == assignment_id,
+            true() if buddy_id is None else BuddyQuestion.buddy_id == buddy_id,
+        )
         .order_by(BuddyQuestion.created_at.desc())
         .limit(MAX_ROWS)
     )
@@ -42,11 +48,17 @@ def _questions(session: Session, assignment_id: uuid.UUID) -> list[QuestionOut]:
     ]
 
 
-def _calls(session: Session, assignment_id: uuid.UUID) -> list[CallOut]:
+def _calls(
+    session: Session, assignment_id: uuid.UUID, buddy_id: uuid.UUID | None = None
+) -> list[CallOut]:
     rows = session.execute(
         select(BuddyCall, BuddySlot)
         .join(BuddySlot, BuddySlot.id == BuddyCall.slot_id)
-        .where(BuddyCall.assignment_id == assignment_id, BuddySlot.ends_at > datetime.now(UTC))
+        .where(
+            BuddyCall.assignment_id == assignment_id,
+            BuddySlot.ends_at > datetime.now(UTC),
+            true() if buddy_id is None else BuddySlot.buddy_id == buddy_id,
+        )
         .order_by(BuddySlot.starts_at)
         .limit(MAX_ROWS)
     )
@@ -90,8 +102,8 @@ def _own_buddy(assignment: OnboardingAssignment) -> uuid.UUID:
 
 def ask(session: Session, actor: Actor, question: str) -> Saved:
     assignment = own_assignment(session, actor)
-    _own_buddy(assignment)
-    item = BuddyQuestion(assignment_id=assignment.id, question=question)
+    buddy_id = _own_buddy(assignment)
+    item = BuddyQuestion(assignment_id=assignment.id, buddy_id=buddy_id, question=question)
     session.add(item)
     session.flush()
     audit.record(session, actor, "buddy_question", item.id, "ask")
@@ -142,8 +154,8 @@ def mentoring(session: Session, actor: Actor, today: date) -> MentoringOut:
                     for t in sorted(a.tasks, key=lambda t: t.definition.position)
                     if can_view_task(actor, t)
                 ],
-                questions=_questions(session, a.id),
-                calls=_calls(session, a.id),
+                questions=_questions(session, a.id, actor.id),
+                calls=_calls(session, a.id, actor.id),
             )
             for a in assignments
         ],
@@ -156,6 +168,7 @@ def answer(session: Session, actor: Actor, question_id: uuid.UUID, text: str) ->
         select(BuddyQuestion)
         .where(
             BuddyQuestion.id == question_id,
+            BuddyQuestion.buddy_id == actor.id,
             BuddyQuestion.assignment_id.in_(
                 _mentored(actor).with_only_columns(OnboardingAssignment.id)
             ),

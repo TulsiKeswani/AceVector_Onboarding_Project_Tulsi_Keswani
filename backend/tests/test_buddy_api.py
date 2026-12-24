@@ -112,3 +112,17 @@ def test_requested_times_cannot_be_removed(browser):
 def test_only_buddies_can_offer_times(browser):
     response = browser("Aarav Mehta").change("/mentoring/slots", {"starts_at": _soon()})
     assert response.status_code == 404
+
+
+def test_a_new_buddy_never_sees_earlier_questions(browser, session, assignment, actor):
+    joiner, before, after = browser("Priya Nair"), browser("Isha Menon"), browser("Karan Joshi")
+    question = before.data("/mentoring")["joiners"][0]["questions"][0]["id"]
+    assignment("Priya Nair").buddy_id = actor("Karan Joshi").id
+    session.flush()
+
+    moved = after.data("/mentoring")["joiners"]
+    assert next(j for j in moved if j["full_name"] == "Priya Nair")["questions"] == []
+    path = f"/mentoring/questions/{question}/answer"
+    assert after.change(path, {"answer": "Hi"}).status_code == 404
+    assert before.data("/mentoring")["joiners"] == []
+    assert len(joiner.data("/me/buddy")["questions"]) == 1

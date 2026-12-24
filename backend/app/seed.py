@@ -153,7 +153,11 @@ def _apply_history(
             )
         )
     for question in spec.questions:
-        session.add(BuddyQuestion(assignment_id=assignment.id, question=question))
+        session.add(
+            BuddyQuestion(
+                assignment_id=assignment.id, buddy_id=assignment.buddy_id, question=question
+            )
+        )
     session.flush()
 
 

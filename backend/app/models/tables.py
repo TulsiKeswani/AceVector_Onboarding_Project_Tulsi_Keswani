@@ -237,6 +237,8 @@ class BuddyQuestion(RecordMixin, Base):
     assignment_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("onboarding_assignments.id"), index=True
     )
+    # The buddy it was sent to. A later buddy never sees it.
+    buddy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     question: Mapped[str] = mapped_column(String(2000))
     answer: Mapped[str | None] = mapped_column(String(2000))
     answered_at: Mapped[datetime | None]
