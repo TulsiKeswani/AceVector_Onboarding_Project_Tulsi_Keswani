@@ -83,7 +83,9 @@ export function EmployeeDashboard({ me }: { me: Me }) {
       <main className="mx-auto max-w-5xl px-4 py-6">
         {tabs.length === 0 ? (
           <p className="rounded-xl border border-line bg-white p-6">
-            You do not have an onboarding plan or anyone to support right now.
+            {me.role === "employee"
+              ? "You do not have an onboarding plan or anyone to support right now."
+              : "Your dashboard is not ready yet. It is being built next."}
           </p>
         ) : (
           <Routes>
