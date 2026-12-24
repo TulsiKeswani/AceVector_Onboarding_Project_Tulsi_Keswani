@@ -1,6 +1,6 @@
 // The project's everyday commands, the same on Windows, macOS and Linux.
 // Use them as "npm run dev" or "make dev". It needs nothing installed beyond Node and Python.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -23,6 +23,12 @@ function run(folder, command, ...args) {
       else failed(new Error(`Stopped: ${[command, ...args].join(" ")}`));
     });
   });
+}
+
+function stop(child) {
+  // Windows leaves the programs a program started running, unless the whole tree is stopped.
+  if (windows) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  else child.kill();
 }
 
 const py = (...args) => {
@@ -73,5 +79,5 @@ try {
   console.error(`\n${error.message}`);
   process.exitCode = 1;
 } finally {
-  for (const child of running) child.kill();
+  for (const child of running) stop(child);
 }
