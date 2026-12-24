@@ -1,0 +1,109 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, ClipboardCheck, LifeBuoy, LogOut, Map, Sparkles, Users } from "lucide-react";
+import { useState } from "react";
+import { NavLink, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
+
+import { api } from "../api/client";
+import type { Me } from "../api/types";
+import { useToast } from "../components/Toast";
+import { Button } from "../components/ui";
+import { Assistant } from "../features/joiner/Assistant";
+import { CheckIns } from "../features/joiner/CheckIns";
+import { Documents } from "../features/joiner/Documents";
+import { JourneyView } from "../features/joiner/JourneyView";
+import { MyBuddies } from "../features/joiner/MyBuddies";
+import { SupportView } from "../features/joiner/SupportView";
+import { TaskDrawer } from "../features/joiner/TaskDrawer";
+
+const joinerTabs = [
+  { to: "/journey", label: "My journey", icon: Map },
+  { to: "/support", label: "Support & buddy", icon: LifeBuoy },
+  { to: "/documents", label: "Documents", icon: BookOpen },
+  { to: "/check-ins", label: "Check-ins", icon: ClipboardCheck },
+];
+const buddyTab = { to: "/my-buddies", label: "My buddies", icon: Users };
+
+export function EmployeeDashboard({ me }: { me: Me }) {
+  const queries = useQueryClient();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const taskId = params.get("task");
+  const tabs = [...(me.has_onboarding ? joinerTabs : []), ...(me.is_buddy ? [buddyTab] : [])];
+
+  const openTask = (id: string) => {
+    setAsking(false);
+    setParams({ task: id });
+  };
+  const signOut = async () => {
+    try {
+      await api.post("/auth/logout");
+      queries.clear();
+      queries.setQueryData(["me"], null);
+    } catch {
+      toast("We could not sign you out. Please try again.", "error");
+    }
+  };
+
+  return (
+    <div className="min-h-dvh">
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+          <p className="font-bold">
+            AceVector <span className="text-brand">Onboarding</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <span className="hidden text-sm text-muted sm:inline">{me.full_name}</span>
+            {me.has_onboarding && (
+              <Button onClick={() => setAsking(true)}>
+                <Sparkles size={16} aria-hidden /> Ask a question
+              </Button>
+            )}
+            <Button look="secondary" onClick={signOut} aria-label="Sign out" title="Sign out">
+              <LogOut size={16} aria-hidden />
+            </Button>
+          </div>
+        </div>
+        <nav aria-label="Main" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2">
+          {tabs.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                `flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold whitespace-nowrap ${isActive ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`
+              }
+            >
+              <Icon size={16} aria-hidden /> {label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 py-6">
+        {tabs.length === 0 ? (
+          <p className="rounded-xl border border-line bg-white p-6">
+            You do not have an onboarding plan or anyone to support right now.
+          </p>
+        ) : (
+          <Routes>
+            {me.has_onboarding && (
+              <>
+                <Route path="/journey" element={<JourneyView onOpenTask={openTask} />} />
+                <Route path="/support" element={<SupportView />} />
+                <Route path="/documents" element={<Documents />} />
+                <Route path="/check-ins" element={<CheckIns />} />
+              </>
+            )}
+            {me.is_buddy && <Route path="/my-buddies" element={<MyBuddies />} />}
+            <Route path="*" element={<Navigate to={tabs[0]!.to} replace />} />
+          </Routes>
+        )}
+      </main>
+
+      {taskId && me.has_onboarding && (
+        <TaskDrawer key={taskId} taskId={taskId} onClose={() => setParams({})} />
+      )}
+      {asking && <Assistant onClose={() => setAsking(false)} onOpenTask={openTask} />}
+    </div>
+  );
+}
