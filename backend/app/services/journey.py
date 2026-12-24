@@ -138,7 +138,7 @@ def survey_is_open(assignment: OnboardingAssignment, checkpoint_day: int, today:
 
 
 def joiner_next_tasks(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
-    """What the joiner can act on now: overdue mandatory first, then by due date."""
+    """What the joiner can act on now: overdue mandatory, then by due date, started first."""
     ready = [
         t
         for t in assignment.tasks
@@ -153,6 +153,7 @@ def joiner_next_tasks(assignment: OnboardingAssignment, today: date) -> list[Tas
         key=lambda t: (
             not (is_overdue(t, today) and t.definition.is_compliance),
             t.due_date,
+            t.status != TaskStatus.IN_PROGRESS,
             t.definition.position,
         ),
     )

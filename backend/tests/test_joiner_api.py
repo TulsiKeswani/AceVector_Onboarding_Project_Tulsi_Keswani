@@ -45,6 +45,7 @@ def test_people_without_a_plan_get_a_clear_answer(browser):
         ("Priya Nair", 45, "waiting", "Product Engineering Training"),
         ("Rohan Gupta", 90, "on_pace", "You are all caught up"),
         ("Sneha Iyer", 35, "catch_up", "POSH & PII Training"),
+        ("Kabir Malhotra", 60, "on_pace", "Functional Business Overview"),
     ],
 )
 def test_journey_for_each_joiner(browser, name, percent, pace, focus):
