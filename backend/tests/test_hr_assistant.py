@@ -42,6 +42,12 @@ def test_answers_use_real_names_and_cite_their_sources(ai):
     assert joiner["text"] == "Sneha Iyer" and joiner["assignment_id"]
 
 
+def test_a_correct_owner_is_accepted(ai):
+    text = "J1 is waiting on IT support, their buddy and J1 themselves."
+    hr, _ = ai("Meera Nair", lambda r: _groq(_answer(answer=text)))
+    assert _ask(hr)["source"] == "groq"
+
+
 def test_names_and_private_answers_are_never_sent_to_the_ai(ai):
     hr, sent = ai("Meera Nair", lambda r: _groq(_answer()))
     _ask(hr, "Is Sneha Iyer blocked by Ananya or Divya Rao?")
@@ -60,8 +66,9 @@ def test_names_and_private_answers_are_never_sent_to_the_ai(ai):
         _answer(answer="There are 777 late steps."),
         _answer(answer="See https://invented.example"),
         _answer(answer="J1 is late and she needs help."),
+        _answer(answer="J1 is waiting on IT support and on a manager."),
     ],
-    ids=["source", "no source", "joiner", "manager", "number", "link", "pronoun"],
+    ids=["source", "no source", "joiner", "manager", "number", "link", "pronoun", "wrong owner"],
 )
 def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
     hr, _ = ai("Meera Nair", lambda r: _groq(draft))

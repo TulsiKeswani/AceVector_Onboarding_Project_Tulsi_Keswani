@@ -45,6 +45,13 @@ _PERSON = re.compile(r"\b[JM]\d{1,3}\b")
 _FACT = re.compile(r"\s*[(\[]?\bF\d{1,3}\b(?:\s*,\s*F\d{1,3})*[)\]]?")
 _NUMBER = re.compile(r"\d+")
 _WRONG_PRONOUN = re.compile(r"\b(he|she|his|her|him)\b", re.IGNORECASE)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_WAITING = re.compile(r"\b(?:waiting|waits?|depends?|depending) (?:on|for)\b(.*)", re.IGNORECASE)
+_OWNER_WORDS = {
+    TaskParty.MANAGER: re.compile(r"\bmanagers?\b|\bM\d{1,3}\b"),
+    TaskParty.BUDDY: re.compile(r"\bbudd(?:y|ies)\b"),
+    TaskParty.IT: re.compile(r"\bIT\b"),
+}
 MAX_JOINERS = 25
 # These signals repeat the late steps, which already name who each one waits on.
 _SHOWN_AS_LATE = {SignalCode.JOINER_OVERDUE, SignalCode.OTHERS_OVERDUE}
@@ -84,6 +91,8 @@ class HrFacts:
     joiners: dict[str, HrCitationOut]
     joiner_lines: dict[str, str]
     managers: dict[str, str]
+    # Who each joiner's late steps are really waiting on.
+    waits: dict[str, set[TaskParty]]
     actions: list[str]
     private_names: dict[str, str] = field(repr=False)
 
@@ -194,6 +203,7 @@ def gather(
 
     by_id = {a.id: a for a in assignments}
     waiting: dict[TaskParty, list[str]] = {}
+    waits: dict[str, set[TaskParty]] = {}
     managers: dict[uuid.UUID, str] = {}
     citations: dict[str, HrCitationOut] = {}
     lines: dict[str, str] = {}
@@ -203,6 +213,7 @@ def gather(
         hide(row.full_name, label)
         hide(row.manager_name, manager)
         late = late_tasks(by_id[row.assignment_id], today)
+        waits[label] = set(late)
         if number > MAX_JOINERS:
             for owner in late:
                 waiting.setdefault(owner, []).append("others")
@@ -228,9 +239,23 @@ def gather(
         joiners=citations,
         joiner_lines=lines,
         managers={managers[r.manager_id]: r.manager_name for r in rows},
+        waits=waits,
         actions=recommended_actions(data, rows),
         private_names=names,
     )
+
+
+def _right_owners(text: str, known: HrFacts) -> bool:
+    """A sentence about one joiner may only name people that joiner is really waiting on."""
+    for sentence in _SENTENCE.split(text):
+        joiners = {p for p in _PERSON.findall(sentence) if p in known.joiners}
+        waiting = _WAITING.search(sentence)
+        if len(joiners) != 1 or waiting is None:
+            continue
+        named = {party for party, words in _OWNER_WORDS.items() if words.search(waiting[1])}
+        if not named <= known.waits[joiners.pop()]:
+            return False
+    return True
 
 
 def _grounded(draft: HrDraft, known: HrFacts, prompt: str) -> bool:
@@ -243,6 +268,7 @@ def _grounded(draft: HrDraft, known: HrFacts, prompt: str) -> bool:
         and len(text) <= 1200
         and not LINK.search(text)
         and not _WRONG_PRONOUN.search(text)
+        and _right_owners(text, known)
         and bool(draft.evidence)
         and set(draft.evidence) <= known.facts.keys() | known.joiners.keys()
         and set(_PERSON.findall(text)) <= known.joiners.keys() | known.managers.keys()
