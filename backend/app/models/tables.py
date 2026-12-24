@@ -1,0 +1,322 @@
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, RecordMixin, enum_type
+from app.models.enums import (
+    AlertStatus,
+    AssignmentStatus,
+    BlockerTag,
+    CallStatus,
+    InterventionStatus,
+    InterventionType,
+    Phase,
+    ReadinessBand,
+    ResourceKind,
+    TaskParty,
+    TaskStatus,
+    UserRole,
+)
+
+
+class Department(RecordMixin, Base):
+    __tablename__ = "departments"
+
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+
+
+class User(RecordMixin, Base):
+    """A person. `role` grants access; `department` is only where they work."""
+
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("email = lower(email)", name="email_lowercase"),)
+
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    full_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[UserRole] = mapped_column(enum_type(UserRole, "role"))
+    department_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("departments.id"), index=True)
+    designation: Mapped[str] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(default=True)
+
+    department: Mapped[Department] = relationship()
+
+
+class RaciTemplate(RecordMixin, Base):
+    __tablename__ = "raci_templates"
+
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    designation: Mapped[str] = mapped_column(String(120))
+
+    tasks: Mapped[list["TemplateTask"]] = relationship(
+        back_populates="template", order_by="TemplateTask.position"
+    )
+
+
+class Resource(RecordMixin, Base):
+    """Approved material. `content` is the only text the AI may cite."""
+
+    __tablename__ = "resources"
+
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[ResourceKind] = mapped_column(enum_type(ResourceKind, "kind"))
+    content: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(String(2048))
+    # Empty means the resource is for everyone.
+    template_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("raci_templates.id"), index=True
+    )
+
+
+class TemplateTask(RecordMixin, Base):
+    __tablename__ = "template_tasks"
+    __table_args__ = (
+        UniqueConstraint("template_id", "key"),
+        UniqueConstraint("template_id", "position"),
+        CheckConstraint("accountable IN ('manager', 'hr')", name="accountable_party"),
+        CheckConstraint("NOT requires_review OR responsible <> accountable", name="no_self_review"),
+        CheckConstraint("due_day BETWEEN -60 AND 90 AND due_day <> 0", name="due_day_range"),
+    )
+
+    template_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("raci_templates.id"))
+    resource_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("resources.id"))
+    key: Mapped[str] = mapped_column(String(64))
+    position: Mapped[int]
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(Text)
+    phase: Mapped[Phase] = mapped_column(enum_type(Phase, "phase"))
+    responsible: Mapped[TaskParty] = mapped_column(enum_type(TaskParty, "responsible"))
+    accountable: Mapped[TaskParty] = mapped_column(enum_type(TaskParty, "accountable"))
+    due_day: Mapped[int]
+    requires_review: Mapped[bool] = mapped_column(default=False)
+    is_compliance: Mapped[bool] = mapped_column(default=False)
+    is_dynamic_slot: Mapped[bool] = mapped_column(default=False)
+    survey_checkpoint: Mapped[int | None]
+
+    template: Mapped[RaciTemplate] = relationship(back_populates="tasks")
+    resource: Mapped[Resource | None] = relationship()
+
+
+class OnboardingAssignment(RecordMixin, Base):
+    __tablename__ = "onboarding_assignments"
+    __table_args__ = (
+        CheckConstraint("employee_id <> manager_id", name="not_own_manager"),
+        CheckConstraint(
+            "buddy_id IS NULL OR (buddy_id <> employee_id AND buddy_id <> manager_id)",
+            name="separate_buddy",
+        ),
+        Index(
+            "uq_onboarding_assignments_active_employee",
+            "employee_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
+    )
+
+    employee_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    manager_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    buddy_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    template_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("raci_templates.id"))
+    joining_date: Mapped[date]
+    status: Mapped[AssignmentStatus] = mapped_column(
+        enum_type(AssignmentStatus, "status"), default=AssignmentStatus.ACTIVE
+    )
+
+    employee: Mapped[User] = relationship(foreign_keys=[employee_id])
+    manager: Mapped[User] = relationship(foreign_keys=[manager_id])
+    buddy: Mapped[User | None] = relationship(foreign_keys=[buddy_id])
+    template: Mapped[RaciTemplate] = relationship()
+    tasks: Mapped[list["TaskInstance"]] = relationship(back_populates="assignment")
+    surveys: Mapped[list["PulseSurvey"]] = relationship(order_by="PulseSurvey.checkpoint_day")
+
+
+class TaskInstance(RecordMixin, Base):
+    """A joiner's copy of a template task. Overdue is calculated, never stored."""
+
+    __tablename__ = "task_instances"
+    __table_args__ = (
+        UniqueConstraint("assignment_id", "template_task_id"),
+        CheckConstraint(
+            "(status = 'completed') = (completed_at IS NOT NULL)", name="completed_at_matches"
+        ),
+        CheckConstraint(
+            "external_link IS NULL OR external_link ~* '^https?://'", name="link_is_http"
+        ),
+        Index("ix_task_instances_status_due_date", "status", "due_date"),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("onboarding_assignments.id"))
+    template_task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("template_tasks.id"))
+    status: Mapped[TaskStatus] = mapped_column(
+        enum_type(TaskStatus, "status"), default=TaskStatus.NOT_STARTED
+    )
+    due_date: Mapped[date]
+    external_link: Mapped[str | None] = mapped_column(String(2048))
+    link_requested_at: Mapped[datetime | None]
+    submitted_at: Mapped[datetime | None]
+    completed_at: Mapped[datetime | None]
+    completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    rework_count: Mapped[int] = mapped_column(default=0)
+    override_reason: Mapped[str | None] = mapped_column(String(500))
+
+    assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
+    definition: Mapped[TemplateTask] = relationship()
+
+
+class Feedback(RecordMixin, Base):
+    __tablename__ = "feedback"
+    __table_args__ = (CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),)
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("task_instances.id"))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[int | None]
+    body: Mapped[str] = mapped_column(String(2000))
+    shared_with_joiner: Mapped[bool] = mapped_column(default=False)
+
+
+class SupportIntervention(RecordMixin, Base):
+    __tablename__ = "support_interventions"
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    type: Mapped[InterventionType] = mapped_column(enum_type(InterventionType, "type"))
+    status: Mapped[InterventionStatus] = mapped_column(
+        enum_type(InterventionStatus, "status"), default=InterventionStatus.OPEN
+    )
+    message: Mapped[str] = mapped_column(String(2000))
+    resource_url: Mapped[str | None] = mapped_column(String(2048))
+    scheduled_at: Mapped[datetime | None]
+
+
+class BuddySlot(RecordMixin, Base):
+    __tablename__ = "buddy_slots"
+    __table_args__ = (
+        UniqueConstraint("buddy_id", "starts_at"),
+        CheckConstraint("ends_at > starts_at", name="positive_length"),
+    )
+
+    buddy_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+
+
+class BuddyCall(RecordMixin, Base):
+    __tablename__ = "buddy_calls"
+    __table_args__ = (
+        Index(
+            "uq_buddy_calls_active_slot",
+            "slot_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'confirmed')"),
+        ),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    slot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("buddy_slots.id"))
+    status: Mapped[CallStatus] = mapped_column(
+        enum_type(CallStatus, "status"), default=CallStatus.PENDING
+    )
+
+
+class BuddyQuestion(RecordMixin, Base):
+    __tablename__ = "buddy_questions"
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    question: Mapped[str] = mapped_column(String(2000))
+    answer: Mapped[str | None] = mapped_column(String(2000))
+    answered_at: Mapped[datetime | None]
+
+
+class PulseSurvey(RecordMixin, Base):
+    __tablename__ = "pulse_surveys"
+    __table_args__ = (
+        UniqueConstraint("assignment_id", "checkpoint_day"),
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        CheckConstraint("checkpoint_day IN (7, 14, 30, 60, 90)", name="known_checkpoint"),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("onboarding_assignments.id"))
+    checkpoint_day: Mapped[int]
+    rating: Mapped[int]
+    blocker_tag: Mapped[BlockerTag] = mapped_column(
+        enum_type(BlockerTag, "blocker_tag"), default=BlockerTag.NONE
+    )
+    comment: Mapped[str | None] = mapped_column(String(2000))
+
+
+class RiskAlert(RecordMixin, Base):
+    __tablename__ = "risk_alerts"
+    __table_args__ = (
+        Index(
+            "uq_risk_alerts_active_assignment",
+            "assignment_id",
+            unique=True,
+            postgresql_where=text("status <> 'resolved'"),
+        ),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    band: Mapped[ReadinessBand] = mapped_column(enum_type(ReadinessBand, "band"))
+    signals: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    status: Mapped[AlertStatus] = mapped_column(
+        enum_type(AlertStatus, "status"), default=AlertStatus.OPEN
+    )
+    resolution_note: Mapped[str | None] = mapped_column(String(2000))
+    resolved_at: Mapped[datetime | None]
+
+
+class HrManagerNote(RecordMixin, Base):
+    __tablename__ = "hr_manager_notes"
+
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    manager_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    assignment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    body: Mapped[str] = mapped_column(String(2000))
+    shared_with_joiner: Mapped[bool] = mapped_column(default=False)
+    manager_read_at: Mapped[datetime | None]
+    joiner_acknowledged_at: Mapped[datetime | None]
+
+
+class AuditLog(RecordMixin, Base):
+    """Append-only; a database trigger rejects changes."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_entity", "entity_type", "entity_id"),)
+
+    # Empty when the system acted, for example the risk engine.
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    actor_role: Mapped[str] = mapped_column(String(32))
+    entity_type: Mapped[str] = mapped_column(String(64))
+    entity_id: Mapped[uuid.UUID]
+    action: Mapped[str] = mapped_column(String(64))
+    before: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    after: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    reason: Mapped[str | None] = mapped_column(String(500))
+
+
+class IdempotencyKey(RecordMixin, Base):
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (UniqueConstraint("actor_id", "key"),)
+
+    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status_code: Mapped[int]
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB)
