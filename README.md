@@ -4,7 +4,7 @@
 
 A 90-day onboarding platform for new joiners, hiring managers and HR, built on one shared database.
 
-**Status:** the New Joiner role is complete, including the buddy tools: API, AI assistant and dashboard. The Hiring Manager and HR dashboards come next.
+**Status:** the New Joiner role (including the buddy tools) and the Hiring Manager role are complete: API, AI help and dashboards. The HR dashboard comes next.
 
 ## Run it locally
 
@@ -39,6 +39,8 @@ Sign in with your `DEMO_PASSWORD` and one of these sample people:
 | `aarav.mehta@example.com` | Work waiting on the manager |
 | `priya.nair@example.com` | Training in progress and a requested link |
 | `divya.rao@example.com` | The buddy's view of Rohan and Sneha |
+| `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
+| `neha.kapoor@example.com` | A manager with a link request from Priya |
 
 Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, use `python -m app.seed --catalog-only`, which adds templates and resources without demo people.
 
@@ -69,16 +71,20 @@ npm run build
 | `backend/app/core/access.py` | Who can see and do what |
 | `backend/app/services/tasks.py` | Task changes, with locking and audit entries |
 | `backend/app/services/risk.py` | Readiness rules, and the reduced view for HR |
+| `backend/app/services/team.py` | What a manager sees about their own team |
+| `backend/app/services/coaching.py` | Feedback, support, buddies and alerts |
 | `backend/app/services/survey_insights.py` | Group averages that protect small teams |
 | `backend/app/ai/` | AI services, grounding checks and rule-based answers |
 | `frontend/src/features/joiner/` | New Joiner and buddy screens |
+| `frontend/src/features/manager/` | Hiring Manager screens |
 | `backend/app/data/` | Onboarding templates, resources and demo people |
 
 Policy and resource text in `backend/app/data/` is sample wording. Replace it with approved AceVector content before real use.
 
 ## How the assistant stays trustworthy
 
-- It answers only from the person's own plan and approved documents, and shows its sources.
+- It answers only from the person's own plan and approved documents, or a manager's own team, and shows its sources.
+- For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
 - Answers with an unknown source, an invented link or someone else's task are thrown away.
 - Known names and email addresses are removed before a question is sent to an AI service.
 - If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
