@@ -105,12 +105,13 @@ def active_alerts(session: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID,
 
 def refresh_alerts(
     session: Session, joiners: Sequence[OnboardingAssignment], settings: Settings
-) -> None:
+) -> bool:
     """Tasks become overdue as days pass, without anyone changing them.
 
     So alerts are brought up to date when a manager or HR looks. Safe to repeat: it writes
-    only when something is different.
+    only when something is different, and says whether it did.
     """
+    updated = False
     alerts = active_alerts(session, [a.id for a in joiners])
     for assignment in joiners:
         readiness = readiness_of(assignment, settings)
@@ -122,7 +123,10 @@ def refresh_alerts(
             changed = (alert.band, alert.signals) != (readiness.band, signals)
         if changed:
             sync_alert(session, assignment, readiness, datetime.now(UTC))
-    session.commit()
+            updated = True
+    if updated:
+        session.commit()
+    return updated
 
 
 def _signals(assignment: OnboardingAssignment, readiness: Readiness) -> list[SignalOut]:

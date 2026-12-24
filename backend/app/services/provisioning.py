@@ -24,6 +24,8 @@ class NewJoiner:
     manager_id: uuid.UUID
     joining_date: date
     buddy_id: uuid.UUID | None = None
+    # Steps that would already be late when the joiner is added are due on this day instead.
+    earliest_due: date | None = None
 
 
 def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAssignment:
@@ -66,8 +68,11 @@ def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAs
         template=template,
         joining_date=joiner.joining_date,
     )
+    earliest = joiner.earliest_due or date.min
     assignment.tasks = [
-        TaskInstance(definition=task, due_date=due_date_for(joiner.joining_date, task.due_day))
+        TaskInstance(
+            definition=task, due_date=max(earliest, due_date_for(joiner.joining_date, task.due_day))
+        )
         for task in template.tasks
     ]
     session.add(assignment)

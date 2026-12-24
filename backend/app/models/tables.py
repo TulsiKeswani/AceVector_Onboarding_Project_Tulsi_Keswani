@@ -43,6 +43,9 @@ class User(RecordMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # Empty until the person sets a password; they cannot sign in before that.
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    # The open invite link, stored as a hash like a password.
+    invite_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    invite_expires_at: Mapped[datetime | None]
 
     department: Mapped[Department] = relationship()
 

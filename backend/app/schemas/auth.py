@@ -11,6 +11,11 @@ class LoginIn(RequestModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class AcceptInviteIn(RequestModel):
+    token: str = Field(min_length=20, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
+
+
 class MeOut(BaseModel):
     id: uuid.UUID
     full_name: str
