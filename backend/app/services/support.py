@@ -26,6 +26,18 @@ def _card(user: User) -> PersonCardOut:
     return PersonCardOut(full_name=user.full_name, designation=user.designation, email=user.email)
 
 
+def intervention_out(item: SupportIntervention) -> InterventionOut:
+    return InterventionOut(
+        id=item.id,
+        type=item.type,
+        status=item.status,
+        message=item.message,
+        resource_url=item.resource_url,
+        scheduled_at=item.scheduled_at,
+        created_at=item.created_at,
+    )
+
+
 def _shared_notes(assignment: OnboardingAssignment) -> Select[HrManagerNote]:
     return select(HrManagerNote).where(
         HrManagerNote.assignment_id == assignment.id, HrManagerNote.shared_with_joiner
@@ -43,18 +55,7 @@ def build_support(session: Session, actor: Actor) -> SupportOut:
     return SupportOut(
         manager=_card(assignment.manager),
         buddy=_card(assignment.buddy) if assignment.buddy else None,
-        interventions=[
-            InterventionOut(
-                id=i.id,
-                type=i.type,
-                status=i.status,
-                message=i.message,
-                resource_url=i.resource_url,
-                scheduled_at=i.scheduled_at,
-                created_at=i.created_at,
-            )
-            for i in interventions
-        ],
+        interventions=[intervention_out(i) for i in interventions],
         feedback=shared_feedback(session, assignment),
         hr_notes=[
             HrNoteOut(

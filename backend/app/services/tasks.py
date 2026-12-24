@@ -40,7 +40,7 @@ def _require_text(value: str | None, what: str, limit: int) -> str:
     return cleaned
 
 
-def _require_url(value: str | None) -> str:
+def valid_link(value: str | None) -> str:
     cleaned = _require_text(value, "A link", 2048)
     try:
         parts = urlsplit(cleaned)
@@ -104,7 +104,7 @@ def perform(
         case TaskAction.REQUEST_LINK:
             task.link_requested_at = now
         case TaskAction.ATTACH_LINK:
-            task.external_link = _require_url(link)
+            task.external_link = valid_link(link)
         case TaskAction.EXTEND:
             reason = _require_text(text, "A reason", 500)
             if due_date is None or due_date <= task.due_date:

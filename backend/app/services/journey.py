@@ -106,7 +106,12 @@ def _contacts(task: TaskInstance) -> list[ContactOut]:
 
 
 def task_out(
-    task: TaskInstance, actor: Actor, today: date, feedback: Sequence[SharedFeedbackOut] = ()
+    task: TaskInstance,
+    actor: Actor,
+    today: date,
+    feedback: Sequence[SharedFeedbackOut] = (),
+    *,
+    exceptions: bool = False,
 ) -> TaskOut:
     definition = task.definition
     return TaskOut(
@@ -129,7 +134,9 @@ def task_out(
         contacts=_contacts(task),
         resource=resource_out(definition.resource) if definition.resource else None,
         feedback=[f for f in feedback if f.task_id == task.id],
-        actions=sorted(allowed_task_actions(actor, task) - EXCEPTION_ACTIONS),
+        actions=sorted(
+            allowed_task_actions(actor, task) - (set() if exceptions else EXCEPTION_ACTIONS)
+        ),
     )
 
 
@@ -192,7 +199,7 @@ def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
     return Pace.WAITING if late else Pace.ON_PACE
 
 
-def _phase(day: int) -> Phase:
+def phase_for(day: int) -> Phase:
     if day < 1:
         return Phase.PRE_JOINING
     return Phase.ONBOARDING if day <= 30 else Phase.POST_ONBOARDING
@@ -214,7 +221,7 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         department=assignment.employee.department.name,
         joining_date=assignment.joining_date,
         current_day=day,
-        phase=_phase(day),
+        phase=phase_for(day),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
         pace=_pace(tasks, today),
