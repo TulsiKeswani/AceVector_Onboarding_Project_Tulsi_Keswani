@@ -111,7 +111,7 @@ test("the team page shows who needs help and what waits on the manager", async (
   open("/", signedIn);
   expect(await screen.findByText("Delayed")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "35");
-  expect(screen.getByText(/3 late for them, 2 late with others/)).toBeInTheDocument();
+  expect(screen.getByText(/3 late on their side, 2 late with others/)).toBeInTheDocument();
   expect(await screen.findByText(/Review work · Sneha Iyer/)).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: /Alerts\s*1/ })).toBeInTheDocument();
 });
@@ -184,7 +184,7 @@ test("private feedback is clearly marked before saving", async () => {
     ...signedIn,
     "POST /manager/joiners/a1/feedback": { id: "f1", status: "saved" },
   });
-  await user.click(await screen.findByRole("tab", { name: "Check-ins & feedback" }));
+  await user.click(await screen.findByRole("tab", { name: "Feedback" }));
   expect(screen.getByText(/Day 7: Hard/)).toBeInTheDocument();
   await user.type(screen.getByLabelText("Your feedback"), "Quiet this week");
   await user.click(screen.getByLabelText("Share this with Sneha"));

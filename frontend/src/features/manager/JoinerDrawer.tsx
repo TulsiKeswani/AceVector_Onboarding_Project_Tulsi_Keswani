@@ -18,7 +18,7 @@ import { ManagerTask } from "./ManagerTask";
 import { Signals } from "./Signals";
 import { SupportForm } from "./SupportForm";
 
-const tabs = { overview: "Overview", tasks: "Tasks", feedback: "Check-ins & feedback", history: "History" };
+const tabs = { overview: "Overview", tasks: "Tasks", feedback: "Feedback", history: "History" };
 type Tab = keyof typeof tabs;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -201,8 +201,8 @@ function Overview({ joiner }: { joiner: JoinerDetail }) {
 function Tasks({ joiner, taskId }: { joiner: JoinerDetail; taskId: string | null }) {
   const isYours = (t: Task) => t.waiting_on === "manager";
   const groups = [
-    { title: "Waiting on you", tasks: joiner.tasks.filter(isYours) },
-    { title: "Overdue", tasks: joiner.tasks.filter((t) => t.is_overdue && !isYours(t)) },
+    { title: "Overdue", tasks: joiner.tasks.filter((t) => t.is_overdue) },
+    { title: "For you to do", tasks: joiner.tasks.filter((t) => isYours(t) && !t.is_overdue) },
     {
       title: "Coming up",
       tasks: joiner.tasks.filter((t) => t.status !== "completed" && !t.is_overdue && !isYours(t)),

@@ -55,7 +55,7 @@ function Actions({ onOpen }: { onOpen: OpenJoiner }) {
 /** Late tasks, saying plainly whose side they are on. */
 function lateText({ overdue_joiner: joiner, overdue_others: others }: JoinerCard): string {
   const parts = [];
-  if (joiner) parts.push(`${joiner} late for them`);
+  if (joiner) parts.push(`${joiner} late on their side`);
   if (others) parts.push(`${others} late with others`);
   return parts.join(", ") || "Nothing late";
 }

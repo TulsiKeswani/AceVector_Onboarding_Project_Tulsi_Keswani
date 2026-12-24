@@ -150,7 +150,9 @@ export function ManagerTask({ task, joinerName, open }: {
         <ChevronDown size={18} aria-hidden className="shrink-0 text-muted group-open:rotate-180" />
       </summary>
       <div className="pb-3">
-        <p className="text-muted">{task.summary}</p>
+        <p className="text-muted">
+          {joinerName} sees: {task.summary}
+        </p>
         {task.link_requested && !task.external_link && (
           <p className="mt-2 font-medium">{joinerName} has asked you for the link.</p>
         )}

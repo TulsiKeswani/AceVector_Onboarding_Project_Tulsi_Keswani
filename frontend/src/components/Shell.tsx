@@ -46,8 +46,10 @@ export function Shell({ me, tabs, onAsk, children }: {
             <span className="hidden text-sm text-muted sm:inline">{me.full_name}</span>
             {onAsk && (
               <Button onClick={onAsk}>
-                <Sparkles size={16} aria-hidden /> Ask{" "}
-                <span className="hidden sm:inline">a question</span>
+                <Sparkles size={16} aria-hidden />
+                <span>
+                  Ask <span className="hidden sm:inline">a question</span>
+                </span>
               </Button>
             )}
             <Button look="secondary" onClick={signOut} aria-label="Sign out" title="Sign out">
