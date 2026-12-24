@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.database import session_factory
+from app.core.security import hash_password
 from app.core.settings import Settings, get_settings
 from app.models import (
     Department,
@@ -182,6 +183,12 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
         _apply_history(session, assignment, spec, hr, now)
         readiness = assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
         sync_alert(session, assignment, readiness, now)
+
+    if settings.demo_password is not None:
+        emails = [p.email for p in data.people] + [j.email for j in data.joiners]
+        for user in session.scalars(select(User).where(User.email.in_(emails))):
+            if user.password_hash is None:
+                user.password_hash = hash_password(settings.demo_password.get_secret_value())
 
 
 def seed(session: Session, settings: Settings, *, catalog_only: bool = False) -> None:
