@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     session_hours: int = Field(default=8, ge=1, le=24)
     cors_origins: str = ""
     demo_password: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-20b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    ai_timeout_seconds: float = Field(default=8, gt=0, le=30)
 
     @field_validator("database_url")
     @classmethod
@@ -30,6 +37,13 @@ class Settings(BaseSettings):
         if not value.startswith("postgresql+psycopg://"):
             raise ValueError("DATABASE_URL must start with postgresql+psycopg://")
         return value
+
+    @field_validator("groq_base_url", "gemini_base_url")
+    @classmethod
+    def _https_only(cls, value: str) -> str:
+        if not value.startswith("https://"):
+            raise ValueError("AI addresses must use https")
+        return value.rstrip("/")
 
     @field_validator("app_timezone")
     @classmethod
@@ -40,7 +54,7 @@ class Settings(BaseSettings):
             raise ValueError(f"Unknown time zone: {value}") from exc
         return value
 
-    @field_validator("demo_password", mode="before")
+    @field_validator("demo_password", "groq_api_key", "gemini_api_key", mode="before")
     @classmethod
     def _blank_is_unset(cls, value: str | None) -> str | None:
         return value or None
