@@ -337,3 +337,12 @@ def test_hr_notes_reach_only_their_manager(browser, session, assignment, actor):
     assert manager.change(path).status_code == 200
     assert manager.data("/manager/notes")[0]["read"] is True
     assert browser("Sneha Iyer").data("/me/support")["hr_notes"] == []
+
+
+def test_waiting_work_comes_in_pages(browser):
+    manager = browser("Ananya Sharma")
+    everything = manager.data("/manager/actions?limit=100")
+    page = manager.get("/api/manager/actions?limit=1&offset=1").json()
+    assert page["data"] == everything[1:2]
+    assert page["meta"]["pagination"] == {"limit": 1, "offset": 1, "total": len(everything)}
+    assert manager.get("/api/manager/actions?limit=101").status_code == 422

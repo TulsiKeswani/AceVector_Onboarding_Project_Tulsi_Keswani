@@ -3,14 +3,14 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.errors import NotFoundError
 from app.models import HrManagerNote, OnboardingAssignment, Resource, SupportIntervention, User
 from app.models.enums import InterventionStatus
-from app.schemas.common import Saved
+from app.schemas.common import Pagination, Saved
 from app.schemas.joiner import (
     HrNoteOut,
     InterventionOut,
@@ -100,12 +100,17 @@ def acknowledge_note(session: Session, actor: Actor, note_id: uuid.UUID) -> Save
     return Saved(id=note.id, status="acknowledged")
 
 
-def list_resources(session: Session, actor: Actor) -> list[ResourceOut]:
+def list_resources(
+    session: Session, actor: Actor, limit: int, offset: int
+) -> tuple[list[ResourceOut], Pagination]:
     """Company-wide material plus what belongs to the joiner's own role."""
     assignment = own_assignment(session, actor)
-    rows = session.scalars(
-        select(Resource)
-        .where(or_(Resource.template_id.is_(None), Resource.template_id == assignment.template_id))
-        .order_by(Resource.kind, Resource.title)
+    query = select(Resource).where(
+        or_(Resource.template_id.is_(None), Resource.template_id == assignment.template_id)
     )
-    return [resource_out(r) for r in rows]
+    total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = session.scalars(
+        query.order_by(Resource.kind, Resource.title, Resource.id).limit(limit).offset(offset)
+    )
+    page = Pagination(limit=limit, offset=offset, total=total)
+    return [resource_out(r) for r in rows], page

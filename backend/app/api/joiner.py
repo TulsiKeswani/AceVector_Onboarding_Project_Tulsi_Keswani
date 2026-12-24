@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter
 
-from app.api.deps import AppSettings, Change, CurrentActor, DbSession
+from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.joiner import (
     BuddyThreadOut,
@@ -47,8 +47,10 @@ def acknowledge_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
 
 
 @router.get("/resources")
-def resources(session: DbSession, actor: CurrentActor) -> Envelope[list[ResourceOut]]:
-    return ok(support.list_resources(session, actor))
+def resources(
+    session: DbSession, actor: CurrentActor, limit: Limit = 20, offset: Offset = 0
+) -> Envelope[list[ResourceOut]]:
+    return ok(*support.list_resources(session, actor, limit, offset))
 
 
 @router.get("/surveys")

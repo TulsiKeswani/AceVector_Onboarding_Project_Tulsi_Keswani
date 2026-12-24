@@ -1,9 +1,10 @@
 import { ArrowRight, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
+import { useState } from "react";
 
-import { useActions, useTeam } from "../../api/hooks";
+import { PAGE_SIZE, useActions, useTeam } from "../../api/hooks";
 import type { ActionItem, JoinerCard } from "../../api/types";
 import { bandName, bandTone, shortDate } from "../../components/format";
-import { Badge, Button, Card, Empty, Loaded } from "../../components/ui";
+import { Badge, Button, Card, Empty, Loaded, Pager } from "../../components/ui";
 import type { OpenJoiner } from "../../pages/ManagerDashboard";
 import { Progress } from "../staff/Progress";
 
@@ -15,37 +16,41 @@ const actionText: Record<ActionItem["kind"], { label: string; icon: typeof Link2
 };
 
 function Actions({ onOpen }: { onOpen: OpenJoiner }) {
+  const [offset, setOffset] = useState(0);
   return (
     <Card title="Waiting on you">
-      <Loaded query={useActions()}>
-        {(items) =>
-          items.length === 0 ? (
+      <Loaded query={useActions(offset)}>
+        {({ items, total }) =>
+          total === 0 ? (
             <Empty>Nothing is waiting on you. Reviews and link requests appear here.</Empty>
           ) : (
-            <ul className="-mx-2 divide-y divide-line">
-              {items.map((item) => {
-                const { label, icon: Icon } = actionText[item.kind];
-                return (
-                  <li key={`${item.kind}-${item.task_id ?? item.assignment_id}`}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(item.assignment_id, item.task_id)}
-                      className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-canvas"
-                    >
-                      <Icon size={20} aria-hidden className="shrink-0 text-brand" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{item.title}</span>
-                        <span className="block text-sm text-muted">
-                          {label} · {item.joiner_name}
-                          {item.due_date && ` · Due ${shortDate(item.due_date)}`}
+            <>
+              <ul className="-mx-2 divide-y divide-line">
+                {items.map((item) => {
+                  const { label, icon: Icon } = actionText[item.kind];
+                  return (
+                    <li key={`${item.kind}-${item.task_id ?? item.assignment_id}`}>
+                      <button
+                        type="button"
+                        onClick={() => onOpen(item.assignment_id, item.task_id)}
+                        className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-canvas"
+                      >
+                        <Icon size={20} aria-hidden className="shrink-0 text-brand" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium">{item.title}</span>
+                          <span className="block text-sm text-muted">
+                            {label} · {item.joiner_name}
+                            {item.due_date && ` · Due ${shortDate(item.due_date)}`}
+                          </span>
                         </span>
-                      </span>
-                      {item.is_overdue && <Badge tone="bad">Overdue</Badge>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        {item.is_overdue && <Badge tone="bad">Overdue</Badge>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Pager total={total} size={PAGE_SIZE} offset={offset} onChange={setOffset} />
+            </>
           )
         }
       </Loaded>

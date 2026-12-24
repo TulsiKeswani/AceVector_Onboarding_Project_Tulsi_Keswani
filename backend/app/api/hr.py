@@ -5,12 +5,12 @@ from fastapi import APIRouter, Depends, Query
 
 from app.ai.hr_assistant import HrFacts, answer_hr_question, gather, write_summary
 from app.api.assistant import Providers, count_ai_use
-from app.api.deps import AppSettings, Change, CurrentActor, DbSession
+from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment
 from app.models.enums import Phase, ReadinessBand, TaskParty, UserRole
 from app.schemas.assistant import QuestionIn
-from app.schemas.common import Envelope, Saved, ok
+from app.schemas.common import Envelope, Saved, ok, page
 from app.schemas.hr import (
     HrAnswerOut,
     HrJoinerDetailOut,
@@ -35,9 +35,6 @@ def require_hr(actor: CurrentActor) -> None:
 
 
 router = APIRouter(prefix="/hr", tags=["hr"], dependencies=[Depends(require_hr)])
-
-Limit = Annotated[int, Query(ge=1, le=100)]
-Offset = Annotated[int, Query(ge=0)]
 
 
 def _joiners(
@@ -72,7 +69,7 @@ def joiners(
 ) -> Envelope[list[HrJoinerOut]]:
     rows = organisation.joiner_rows(session, joiners, settings)
     chosen = organisation.filter_rows(rows, search, department, phase, band)
-    return ok(*organisation.page(chosen, limit, offset))
+    return ok(*page(chosen, limit, offset))
 
 
 @router.post("/joiners")
@@ -121,7 +118,7 @@ def work(
         and department in (None, i.department)
         and for_hr in (None, i.for_hr)
     ]
-    return ok(*organisation.page(items, limit, offset))
+    return ok(*page(items, limit, offset))
 
 
 @router.get("/suggested-notes")
@@ -133,7 +130,7 @@ def suggested_notes(
     offset: Offset = 0,
 ) -> Envelope[list[SuggestedNoteOut]]:
     found = organisation.suggested_notes(session, joiners, settings.today())
-    return ok(*organisation.page(found, limit, offset))
+    return ok(*page(found, limit, offset))
 
 
 @router.get("/notes")

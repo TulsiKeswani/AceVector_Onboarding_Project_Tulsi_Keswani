@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -27,6 +28,13 @@ class Pagination(BaseModel):
     limit: int
     offset: int
     total: int
+
+
+def page[T](items: Sequence[T], limit: int, offset: int) -> tuple[list[T], Pagination]:
+    """One page of a list that is already in memory."""
+    return list(items[offset : offset + limit]), Pagination(
+        limit=limit, offset=offset, total=len(items)
+    )
 
 
 class Meta(BaseModel):

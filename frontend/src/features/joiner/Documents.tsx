@@ -1,8 +1,9 @@
 import { ExternalLink } from "lucide-react";
+import { useState } from "react";
 
-import { useResources, useSupport } from "../../api/hooks";
+import { PAGE_SIZE, useResources, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
-import { Badge, Card, Empty, Loaded } from "../../components/ui";
+import { Badge, Card, Empty, Loaded, Pager } from "../../components/ui";
 
 const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "learning", title: "Learning for your role" },
@@ -36,30 +37,34 @@ function FromManager() {
 }
 
 export function Documents() {
+  const [offset, setOffset] = useState(0);
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">Documents</h1>
       <FromManager />
-      <Loaded query={useResources()}>
-        {(resources) =>
-          resources.length === 0 ? (
+      <Loaded query={useResources(offset)}>
+        {({ items: resources, total }) =>
+          total === 0 ? (
             <Empty>No documents have been added yet.</Empty>
           ) : (
-            groups.map(({ kind, title }) => {
-              const items = resources.filter((r) => r.kind === kind);
-              return items.length === 0 ? null : (
-                <Card key={kind} title={title}>
-                  <div className="divide-y divide-line">
-                    {items.map((item) => (
-                      <details key={item.id} className="py-3">
-                        <summary className="cursor-pointer font-medium">{item.title}</summary>
-                        <p className="mt-2 text-muted">{item.content}</p>
-                      </details>
-                    ))}
-                  </div>
-                </Card>
-              );
-            })
+            <>
+              {groups.map(({ kind, title }) => {
+                const items = resources.filter((r) => r.kind === kind);
+                return items.length === 0 ? null : (
+                  <Card key={kind} title={title}>
+                    <div className="divide-y divide-line">
+                      {items.map((item) => (
+                        <details key={item.id} className="py-3">
+                          <summary className="cursor-pointer font-medium">{item.title}</summary>
+                          <p className="mt-2 text-muted">{item.content}</p>
+                        </details>
+                      ))}
+                    </div>
+                  </Card>
+                );
+              })}
+              <Pager total={total} size={PAGE_SIZE} offset={offset} onChange={setOffset} />
+            </>
           )
         }
       </Loaded>

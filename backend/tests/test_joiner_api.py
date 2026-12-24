@@ -225,3 +225,12 @@ def test_invalid_surveys_are_refused(browser, session, change):
     body = {"checkpoint_day": 7, "rating": 4} | change
     assert browser("Priya Nair").change("/me/surveys", body).status_code == 422
     assert len(session.scalars(select(PulseSurvey)).all()) == before
+
+
+def test_documents_come_in_pages(browser):
+    joiner = browser("Sneha Iyer")
+    everything = joiner.data("/me/resources?limit=100")
+    first = joiner.get("/api/me/resources?limit=2").json()
+    second = joiner.data("/me/resources?limit=2&offset=2")
+    assert first["data"] + second == everything[:4]
+    assert first["meta"]["pagination"]["total"] == len(everything)

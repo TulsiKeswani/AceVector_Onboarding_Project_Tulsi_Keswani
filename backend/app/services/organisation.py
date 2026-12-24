@@ -278,12 +278,6 @@ def filter_rows(
     ]
 
 
-def page[T](items: Sequence[T], limit: int, offset: int) -> tuple[list[T], Pagination]:
-    return list(items[offset : offset + limit]), Pagination(
-        limit=limit, offset=offset, total=len(items)
-    )
-
-
 def notes_query() -> Select[HrManagerNote, str, str, str]:
     author, manager, joiner = aliased(User), aliased(User), aliased(User)
     return (

@@ -1,7 +1,6 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 from app.ai.manager_assistant import (
     answer_team_question,
@@ -10,11 +9,11 @@ from app.ai.manager_assistant import (
     gather_team,
 )
 from app.api.assistant import Providers, count_ai_use
-from app.api.deps import AppSettings, Change, CurrentActor, DbSession
+from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
 from app.schemas.assistant import QuestionIn
-from app.schemas.common import Envelope, Saved, ok
+from app.schemas.common import Envelope, Saved, ok, page
 from app.schemas.manager import (
     ActionItemOut,
     AlertOut,
@@ -45,9 +44,6 @@ router = APIRouter(
 # Those who most need attention come first, so the rest are safe to leave out.
 MAX_ASKED_ABOUT = 25
 
-Limit = Annotated[int, Query(ge=1, le=100)]
-Offset = Annotated[int, Query(ge=0)]
-
 
 @router.get("/joiners")
 def joiners(
@@ -63,9 +59,13 @@ def joiners(
 
 @router.get("/actions")
 def actions(
-    session: DbSession, actor: CurrentActor, settings: AppSettings
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    limit: Limit = 20,
+    offset: Offset = 0,
 ) -> Envelope[list[ActionItemOut]]:
-    return ok(team.list_actions(session, actor, settings.today()))
+    return ok(*page(team.list_actions(session, actor, settings.today()), limit, offset))
 
 
 @router.get("/joiners/{assignment_id}")

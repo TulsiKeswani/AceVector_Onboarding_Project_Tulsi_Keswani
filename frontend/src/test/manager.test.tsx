@@ -99,7 +99,7 @@ const review: ActionItem = {
 const signedIn = {
   "GET /auth/me": me,
   "GET /manager/joiners?limit=100": [card],
-  "GET /manager/actions": [review],
+  "GET /manager/actions?limit=20&offset=0": [review],
   "GET /manager/alerts?limit=50": [alert],
   "GET /manager/notes?limit=50": [],
   "GET /manager/joiners/a1": joiner,
@@ -121,7 +121,7 @@ test("a manager with no joiners sees a helpful message", async () => {
   open("/", {
     ...signedIn,
     "GET /manager/joiners?limit=100": [],
-    "GET /manager/actions": [],
+    "GET /manager/actions?limit=20&offset=0": [],
   });
   expect(await screen.findByText(/You have no new joiners right now/)).toBeInTheDocument();
   expect(await screen.findByText(/Nothing is waiting on you/)).toBeInTheDocument();
@@ -204,4 +204,19 @@ test("a joiner from another team shows a clear message", async () => {
     "GET /manager/joiners/other": () => reply("This joiner is not on your team.", 403),
   });
   expect(await screen.findByText("This joiner is not on your team.")).toBeInTheDocument();
+});
+
+test("a long list of work is shown one page at a time", async () => {
+  const more = { ...review, task_id: "t2", title: "Second page work" };
+  const { user } = open("/team", {
+    ...signedIn,
+    "GET /manager/actions?limit=20&offset=0": () =>
+      new Response(JSON.stringify({ data: [review], meta: { pagination: { total: 21 } } })),
+    "GET /manager/actions?limit=20&offset=20": () =>
+      new Response(JSON.stringify({ data: [more], meta: { pagination: { total: 21 } } })),
+  });
+  await user.click(await screen.findByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Second page work")).toBeVisible();
+  expect(screen.getByText("21 to 21 of 21")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 });
