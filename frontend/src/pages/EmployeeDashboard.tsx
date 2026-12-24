@@ -4,6 +4,7 @@ import { useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import { api } from "../api/client";
+import { endSession } from "../api/session";
 import type { Me } from "../api/types";
 import { useToast } from "../components/Toast";
 import { Button } from "../components/ui";
@@ -39,8 +40,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
   const signOut = async () => {
     try {
       await api.post("/auth/logout");
-      queries.clear();
-      queries.setQueryData(["me"], null);
+      endSession(queries);
     } catch {
       toast("We could not sign you out. Please try again.", "error");
     }

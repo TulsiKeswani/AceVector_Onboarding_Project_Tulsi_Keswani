@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { expect, test, vi } from "vitest";
 
 import { App } from "../App";
+import { createQueryClient } from "../api/queryClient";
 import type { Journey, Me, Survey, Task } from "../api/types";
 import { ToastProvider } from "../components/Toast";
 
@@ -71,7 +72,7 @@ function open(path: string, routes: Record<string, Reply>) {
   });
   vi.stubGlobal("fetch", fetchMock);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={[path]}>
         <ToastProvider>
           <App />
@@ -205,4 +206,38 @@ test("a buddy without a plan goes straight to their buddies", async () => {
   });
   expect(await screen.findByRole("heading", { name: "My buddies" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "My journey" })).not.toBeInTheDocument();
+});
+
+test("signing out clears the screen", async () => {
+  const { user } = open("/", {
+    ...signedIn,
+    "POST /auth/logout": () => new Response(null, { status: 204 }),
+  });
+  await screen.findByText("Hi Sneha");
+  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  expect(screen.queryByText("Hi Sneha")).not.toBeInTheDocument();
+});
+
+test("when a session ends, the next person never sees the previous person's data", async () => {
+  const neverLoads = () => new Promise<Response>(() => undefined);
+  let expired = false;
+  const { user } = open("/", {
+    "GET /auth/me": me,
+    "GET /me/journey": () => (expired ? neverLoads() : reply(journey)),
+    "GET /me/support": () => {
+      if (expired) return neverLoads();
+      expired = true;
+      return reply("Please sign in again.", 401);
+    },
+    "POST /auth/login": { ...me, id: "u2", full_name: "Priya Nair" },
+  });
+  await screen.findByText("Hi Sneha");
+  await user.click(screen.getByRole("link", { name: "Support & buddy" }));
+  await user.type(await screen.findByLabelText("Work email"), "priya@example.com");
+  await user.type(screen.getByLabelText("Password"), "secret");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await user.click(await screen.findByRole("link", { name: "My journey" }));
+  expect(screen.getByText("Priya Nair")).toBeInTheDocument();
+  expect(screen.queryByText("Hi Sneha")).not.toBeInTheDocument();
 });
