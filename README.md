@@ -4,7 +4,7 @@
 
 A 90-day onboarding platform for new joiners, hiring managers and HR, built on one shared database.
 
-**Status:** the New Joiner role (including the buddy tools) and the Hiring Manager role are complete: API, AI help and dashboards. The HR dashboard comes next.
+All three dashboards are complete: New Joiner (including the buddy tools), Hiring Manager and HR. [WALKTHROUGH.md](WALKTHROUGH.md) explains the product, the main decisions and a demo script.
 
 ## Run it locally
 
@@ -35,12 +35,15 @@ Sign in with your `DEMO_PASSWORD` and one of these sample people:
 
 | Email | What to look at |
 | :--- | :--- |
+| `meera.nair@example.com` | HR: the whole company, late work, notes to managers and new joiners |
 | `sneha.iyer@example.com` | Overdue POSH training and business orientation |
 | `aarav.mehta@example.com` | Work waiting on the manager |
 | `priya.nair@example.com` | Training in progress and a requested link |
 | `divya.rao@example.com` | The buddy's view of Rohan and Sneha |
 | `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
 | `neha.kapoor@example.com` | A manager with a link request from Priya |
+
+To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 
 Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, use `python -m app.seed --catalog-only`, which adds templates and resources without demo people.
 
@@ -73,21 +76,30 @@ npm run build
 | `backend/app/services/risk.py` | Readiness rules, and the reduced view for HR |
 | `backend/app/services/team.py` | What a manager sees about their own team |
 | `backend/app/services/coaching.py` | Feedback, support, buddies and alerts |
+| `backend/app/services/organisation.py` | What HR sees across everyone |
+| `backend/app/services/people_ops.py` | New joiners, sign-up links and HR notes |
 | `backend/app/services/survey_insights.py` | Group averages that protect small teams |
 | `backend/app/ai/` | AI services, grounding checks and rule-based answers |
 | `frontend/src/features/joiner/` | New Joiner and buddy screens |
 | `frontend/src/features/manager/` | Hiring Manager screens |
+| `frontend/src/features/hr/` | HR screens |
+| `frontend/src/features/staff/` | Parts shared by the manager and HR screens |
+| `backend/tests/test_full_journey.py` | The whole brief, end to end, across all three roles |
 | `backend/app/data/` | Onboarding templates, resources and demo people |
 
 Policy and resource text in `backend/app/data/` is sample wording. Replace it with approved AceVector content before real use.
 
 ## How the assistant stays trustworthy
 
-- It answers only from the person's own plan and approved documents, or a manager's own team, and shows its sources.
+- It answers only from the person's own plan and approved documents, a manager's own team, or figures HR may see, and shows its sources.
 - For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
-- Answers with an unknown source, an invented link or someone else's task are thrown away.
+- Answers with an unknown source, an invented link or number, or the wrong person named as the blocker are thrown away.
 - Known names and email addresses are removed before a question is sent to an AI service.
 - If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
+
+## New joiners and sign-up links
+
+HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends the link themselves, because no email service is connected. Only a hash of the link is stored.
 
 ## Deploying
 
