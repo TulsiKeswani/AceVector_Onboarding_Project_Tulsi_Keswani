@@ -34,9 +34,11 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _postgres_only(cls, value: str) -> str:
-        if not value.startswith("postgresql+psycopg://"):
-            raise ValueError("DATABASE_URL must start with postgresql+psycopg://")
-        return value
+        scheme, separator, rest = value.strip().partition("://")
+        if not separator or scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
+            raise ValueError("DATABASE_URL must start with postgresql://")
+        # Hosting services leave out the driver name that SQLAlchemy needs.
+        return f"postgresql+psycopg://{rest}"
 
     @field_validator("groq_base_url", "gemini_base_url")
     @classmethod
