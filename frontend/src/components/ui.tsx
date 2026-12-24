@@ -127,7 +127,7 @@ export function Drawer({ title, onClose, children, footer }: {
           </button>
         </header>
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">{children}</div>
-        {footer && <footer className="border-t border-line px-5 py-4">{footer}</footer>}
+        {footer && <footer className="border-t border-line px-5 py-4 empty:hidden">{footer}</footer>}
       </div>
     </dialog>
   );
