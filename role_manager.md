@@ -14,6 +14,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 3. **Pending, Overdue & Manager-Owned (`R`/`A`) Queue:** Separates joiner overdue items from tasks where the Manager is `R` or `A` (e.g., *Day-15 1:1*, *Approve Starter Goal*).
 4. **Review Queue & Status Controls:**
    * **Verify / Rework:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
+   * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
    * **Exception Overrides:** `Not Started` / `In Progress` / `Completed` requiring an explicit `override_reason` and writing an immutable `audit_logs` record.
 5. **JIT Link Attachment & Optional Extension:** 1-click link attachment for `is_dynamic_slot` tasks; explicit, audit-logged due-date extension only for eligible non-compliance tasks.
 6. **Support / Intervention Modal:** Allocates `one_on_one`, `resource`, `buddy_pairing`, or `escalation` with optional link/slot and message—without rewriting the static RACI plan.

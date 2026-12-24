@@ -16,6 +16,10 @@
 5. **Department Trends & Risk Feed:** Completion/overdue comparisons by department, phase bottleneck bars, and escalation-worthy risks (unattended alerts, compliance misses like POSH, systemic blockers).
 6. **AI Executive Summary & Interventions:** Grounded org/dept summaries with `Refresh Summary`, timestamps, fallback indicators, recommended HR actions, and **Share Note with Manager** (persisted to `hr_manager_notes` and `audit_logs`).
 
+7. **HR & IT Task Completion:** HR completes HR-owned tasks, records completion of IT-owned tasks (there is no IT login), and verifies compliance tasks such as POSH.
+
+**Department is not a role.** Someone who works in the HR *department* (e.g., Rohan Gupta, Sneha Iyer, or manager Ananya Sharma) gets no HR *role* access. Only `users.role = hr` grants it, and nobody gets HR powers over their own onboarding.
+
 ## 3. Expected Outcomes
 
 * **Audit & compliance readiness:** Mandatory trainings (e.g., POSH) and owner-attributed delays are visible without timeline tampering.

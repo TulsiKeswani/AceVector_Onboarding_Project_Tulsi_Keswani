@@ -21,7 +21,7 @@
 
 ## 3. Product Guardrails (Explicit Non-Goals)
 
-1. **No YOE-based plan rewriting:** Plans are one-time, role-based static RACI templates assigned at Day 0 (e.g., `SDE-2`, `SDE-1`, `Product`).
+1. **No YOE-based plan rewriting:** Plans are one-time, role-based static RACI templates assigned at Day 0, one per designation (see `architecture.md` §4.1).
 2. **No silent calendar shifting:** Missed Day-1 tasks do not overwrite Day-2 tasks; they stay red/overdue in the backlog.
 3. **No 4th portal (Buddy Portal):** Buddies are existing employees; Q&A and availability slot booking live inside the Employee dashboard (`My Buddies`).
 4. **No autonomous escalations or auto-PIP:** AI proposes nudges, escalations, and interventions; humans approve consequential actions.
@@ -33,9 +33,9 @@
 
 ### A. New Joiner / Employee (+ Embedded Buddy Section)
 * **Top Pace & Phase Header:** Current day (`D1–90`), phase pills (`Pre-joining`, `Onboarding D1–30`, `Post-onboarding D31–90`), personal pace vs. baseline, and AI Backlog Guard.
-* **Onboarding Timeline & Tasks:** Actionable tasks (`not_started` / `in_progress` / `submitted`) + red overdue backlog banner + read-only `Waiting on Manager` badges for Manager-owned (`R`/`A`) milestones.
+* **Onboarding Timeline & Tasks:** Actionable tasks (`not_started` / `in_progress` / `submitted` / `completed`; only tasks marked `requires_review` pass through `submitted`) + red overdue backlog banner + read-only `Waiting on Manager` badges for Manager-owned (`R`/`A`) milestones.
 * **Contextual Task Drawer:** Plain-language task summary, required links, RACI owner tags, **AI Explain Steps**, and **Request Link from Manager** for missing JIT slots.
-* **Support, Buddy & Feedback Hub:** Manager interventions (`1:1`, extra KT/resources), HR Shared Notes (`Got it` acknowledgment), **Buddy Q&A**, and **Schedule Buddy Call** slot picker.
+* **Support, Buddy & Feedback Hub:** Manager interventions (`1:1`, extra KT/resources), HR notes **only when HR explicitly shares them with the joiner** (`Got it` acknowledgment), **Buddy Q&A**, and **Schedule Buddy Call** slot picker.
 * **Docs, Policies & Resources:** Role-scoped compliance docs + clearly tagged Manager-allocated support resources.
 * **Pulse Surveys:** Phase check-ins (`Day 7`, `Day 14`, `Day 30`, `Day 60`, `Day 90`) with `1..5` rating, blocker tag, and comment.
 * **Scoped AI Assistant:** Answers *"What should I complete this week?"* with task/doc citations and deep links.
@@ -58,6 +58,20 @@
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
 * **Department Health & Funnel Charts:** Avg completion, overdue count, and bottleneck phases across departments.
 * **AI Executive Summary & `Share Note with Manager`:** Evidence-backed org/dept summaries, systemic intervention proposals, and direct note push to managers.
+
+---
+
+### D. Required Demo Dataset (from the challenge brief)
+
+The seed data uses these five joiners. Ria's story in section 5 is illustrative only and is not seeded.
+
+| Joiner | Department | Designation | Manager | Progress | Scenario |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Aarav Mehta | Technology | Software Engineer | Rahul Verma | 75% | Technical training completed; manager feedback pending |
+| Priya Nair | Technology | Product Engineer | Neha Kapoor | 45% | Job training and role shadowing in progress |
+| Rohan Gupta | HR | Talent Acquisition Associate | Ananya Sharma | 90% | 90-day milestone review approaching |
+| Sneha Iyer | HR | People Operations Associate | Ananya Sharma | 35% | POSH training and business orientation pending |
+| Kabir Malhotra | Customer Success | Customer Success Associate | Vikram Singh | 60% | Training completed; functional business overview pending |
 
 ---
 
@@ -124,6 +138,6 @@ The prototype is considered demo-ready when:
 2. Hidden/Dev-only **Demo Controls** can trigger live change requests in seconds:
    * Flag a missed **POSH training** (overdue + proposed escalation).
    * Inject **negative Day-30 feedback** (Manager Risk Alert + HR dept rollup).
-   * Adapt/provision a **Product** employee (switches static RACI template & AI context).
+   * Provision a **Product** employee (new joiner on the static `Product` template; an existing joiner's template is never switched).
    * Simulate **AI outage/429** (proves deterministic rule-based fallback with zero blank screens).
 3. A fresh clone with `.env.example`, pinned dependencies, `docker-compose.yml`, and idempotent `seed.py` boots end-to-end without undocumented manual steps.
