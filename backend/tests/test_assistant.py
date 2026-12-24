@@ -195,3 +195,11 @@ def test_invented_activities_are_not_shown(ai, session):
     assert "video" not in " ".join(data["steps"]).lower()
     assert len(sent) == 2
     assert session.scalars(select(TaskExplanation)).all() == []
+
+
+def test_a_source_written_out_in_full_still_counts(ai):
+    draft = _draft(evidence=["T12: POSH & PII Training. Learn how we keep the workplace safe."])
+    person, sent = ai("Sneha Iyer", lambda r: _groq(draft))
+    answer = _ask(person)
+    assert (answer["source"], len(sent)) == ("groq", 1)
+    assert [c["title"] for c in answer["citations"]] == ["POSH & PII Training"]

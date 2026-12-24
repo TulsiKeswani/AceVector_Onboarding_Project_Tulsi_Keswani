@@ -1,13 +1,14 @@
 """Calls Groq, then Gemini. Returns None when neither gives a usable answer."""
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Annotated, Any, Protocol
 
 import httpx
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, BeforeValidator, ValidationError
 
 from app.core.settings import Settings
 from app.schemas.assistant import Source
@@ -16,6 +17,15 @@ logger = logging.getLogger("app.ai")
 
 MAX_OUTPUT_TOKENS = 1200
 RETRY_DELAY_SECONDS = 0.4
+
+
+def _label_only(value: object) -> object:
+    """Models sometimes return "T3: the whole line" when asked for the label T3."""
+    found = re.match(r"\W*([A-Z]\d{1,3})\b", value) if isinstance(value, str) else None
+    return found[1] if found else value
+
+
+Label = Annotated[str, BeforeValidator(_label_only)]
 
 
 class Provider(Protocol):

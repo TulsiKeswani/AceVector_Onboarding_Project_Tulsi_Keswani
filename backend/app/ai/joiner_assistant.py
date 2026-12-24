@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.ai.client import Provider, generate
+from app.ai.client import Label, Provider, generate
 from app.models import OnboardingAssignment, Resource
 from app.models.enums import TaskParty, TaskStatus
 from app.schemas.assistant import AnswerOut, CitationOut, SuggestedTaskOut
@@ -62,8 +62,8 @@ class AssistantDraft(BaseModel):
 
     can_answer: bool
     answer: str
-    evidence: list[str]
-    suggested_tasks: list[str]
+    evidence: list[Label]
+    suggested_tasks: list[Label]
     confidence: Literal["low", "medium", "high"]
 
 

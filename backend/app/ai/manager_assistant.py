@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.ai.client import Provider, generate
+from app.ai.client import Label, Provider, generate
 from app.ai.joiner_assistant import LINK, redact
 from app.models import OnboardingAssignment
 from app.models.enums import InterventionType, ReadinessBand, TaskParty
@@ -66,7 +66,7 @@ class TeamDraft(BaseModel):
 
     can_answer: bool
     answer: str
-    evidence: list[str]
+    evidence: list[Label]
 
 
 class SupportDraft(BaseModel):
@@ -75,7 +75,7 @@ class SupportDraft(BaseModel):
     type: Literal["one_on_one", "buddy_pairing", "escalation"]
     message: str
     reason: str
-    evidence: list[str]
+    evidence: list[Label]
 
 
 @dataclass(frozen=True)
