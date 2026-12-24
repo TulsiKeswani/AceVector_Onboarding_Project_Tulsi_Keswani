@@ -35,6 +35,7 @@ acevector-onboarding/
 ├── .env.example
 ├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
 ├── docker-compose.yml         # database, API and website
+├── render.yaml                # hosting for the API
 ├── .github/workflows/ci.yml
 ├── backend/
 │   ├── Dockerfile
@@ -52,6 +53,7 @@ acevector-onboarding/
 │   └── tests/
 └── frontend/
     ├── Dockerfile, nginx.conf.template
+    ├── vercel.mjs             # hosting for the website
     └── src/
         ├── api/               # client, hooks, types (mirrors the backend shapes)
         ├── components/        # shared parts: Shell, AskDrawer, Toast, ui, format

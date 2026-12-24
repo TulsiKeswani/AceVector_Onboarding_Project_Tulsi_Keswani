@@ -99,13 +99,15 @@ HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends t
 
 ## Deploying
 
-`backend/Dockerfile` and `frontend/Dockerfile` build the two parts. The website passes `/api` on to the API at `API_UPSTREAM`, so both share one address, which sign-in needs. For the API, set:
+The website runs on Vercel, the API on Render and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs.
 
-- `APP_ENV=production`, a new `JWT_SECRET`, and `DATABASE_URL`
-- `CORS_ORIGINS` to the website's address
-- `FORWARDED_ALLOW_IPS=*`, only if nothing except the website can reach the API. Rate limits then count each visitor separately
+1. **API:** in Render, choose **New > Blueprint** and pick this repository. [render.yaml](render.yaml) holds the settings, and Render asks for `DATABASE_URL`, `CORS_ORIGINS` and the two AI keys. The database tables are updated each time the API starts.
+2. **Website:** in Vercel, import this repository. Set **Root Directory** to `frontend`, and `API_UPSTREAM` to the API's address on Render.
+3. **Connect them:** in Render, set `CORS_ORIGINS` to the website's address on Vercel.
 
-Run `alembic upgrade head` before starting a new version.
+New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
+
+Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `npm run seed` on your own computer with `DATABASE_URL` set to the Neon database. Choose a `DEMO_PASSWORD` you are happy to share.
 
 ## Design documents
 
