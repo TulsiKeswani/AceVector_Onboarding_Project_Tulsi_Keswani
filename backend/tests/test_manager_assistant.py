@@ -1,0 +1,136 @@
+import json
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.models import SupportIntervention
+
+ASK = "/api/manager/ask"
+
+
+def _groq(content) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(content)}}]})
+
+
+def _answer(**changes):
+    draft = {
+        "can_answer": True,
+        "answer": "J1 needs help first. Workspace setup is waiting on IT support.",
+        "evidence": ["J1"],
+    }
+    return draft | changes
+
+
+def _draft(**changes):
+    draft = {
+        "type": "escalation",
+        "message": "Your system access is late, so I am raising it with IT for you.",
+        "reason": "Work is blocked by IT (S1).",
+        "evidence": ["S1"],
+    }
+    return draft | changes
+
+
+def _ask(person, question="Who needs attention?"):
+    response = person.post(ASK, json={"question": question})
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def _suggest(person, name="Sneha Iyer"):
+    joiners = person.data("/manager/joiners")
+    joiner = next(j["assignment_id"] for j in joiners if j["full_name"] == name)
+    response = person.post(f"/api/manager/joiners/{joiner}/suggest-support")
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def test_answer_names_the_right_people(ai):
+    manager, _ = ai("Ananya Sharma", lambda r: _groq(_answer()))
+    answer = _ask(manager)
+    assert answer["answer"].startswith("Sneha Iyer needs help first.")
+    assert [c["name"] for c in answer["citations"]] == ["Sneha Iyer"]
+    assert (answer["source"], answer["degraded"]) == ("groq", False)
+    assert answer["requires_human_approval"] is True
+
+
+def test_no_names_or_survey_comments_leave_the_platform(ai):
+    manager, sent = ai("Ananya Sharma", lambda r: _groq(_answer()))
+    _ask(manager, "Is sneha or Rohan Gupta behind? Ask divya at divya.rao@example.com")
+    ai_manager, drafts = ai("Ananya Sharma", lambda r: _groq(_draft()))
+    _suggest(ai_manager)
+    text = " ".join(r.content.decode().lower() for r in [*sent, *drafts])
+    for private in ("sneha", "iyer", "rohan", "gupta", "divya", "@example", "training is on hold"):
+        assert private not in text, private
+    # Other managers' joiners are never included.
+    assert "software engineer" not in text
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        _answer(evidence=["J9"]),
+        _answer(evidence=[]),
+        _answer(answer="J7 needs help."),
+        _answer(answer="J1 is 99% complete."),
+        _answer(answer="See https://invented.example"),
+    ],
+    ids=["unknown source", "no source", "unknown person", "made-up number", "link"],
+)
+def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
+    manager, _ = ai("Ananya Sharma", lambda r: _groq(draft))
+    answer = _ask(manager)
+    assert (answer["source"], answer["degraded"]) == ("fallback", True)
+    assert "Sneha Iyer" in answer["answer"] and "Mandatory training" in answer["answer"]
+
+
+@pytest.mark.parametrize(
+    ("name", "question", "expected"),
+    [
+        ("Ananya Sharma", "How is Rohan doing?", "Rohan Gupta is on track"),
+        ("Vikram Singh", "Who needs attention?", "Everyone on your team is on track"),
+        ("Tara Bose", "Who needs attention?", "do not have any new joiners"),
+    ],
+)
+def test_answers_without_any_ai_key(ai, name, question, expected):
+    manager, sent = ai(name, None)
+    assert expected in _ask(manager, question)["answer"]
+    assert sent == []
+
+
+def test_support_is_drafted_but_never_sent(ai, session):
+    manager, _ = ai("Ananya Sharma", lambda r: _groq(_draft()))
+    draft = _suggest(manager)
+    assert (draft["type"], draft["reason"]) == ("escalation", "Work is blocked by IT.")
+    assert draft["evidence"] == ["Mandatory training is overdue"]
+    assert draft["requires_human_approval"] is True
+    assert session.scalars(select(SupportIntervention)).all() == []
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        _draft(message="You are at risk, so let's talk."),
+        _draft(message="You gave a low rating."),
+        _draft(message="Meet me at 10:30."),
+        _draft(evidence=["S9"]),
+        _draft(type="resource"),
+    ],
+    ids=["risk label", "survey rating", "made-up time", "unknown reason", "not allowed"],
+)
+def test_unsuitable_drafts_are_replaced_by_rules(ai, draft):
+    manager, _ = ai("Ananya Sharma", lambda r: _groq(draft))
+    suggestion = _suggest(manager)
+    assert suggestion["degraded"] is True
+    assert suggestion["type"] == "escalation"
+    assert "IT support" in suggestion["message"]
+
+
+def test_only_the_joiners_manager_gets_help(ai, assignment):
+    path = f"/api/manager/joiners/{assignment('Sneha Iyer').id}/suggest-support"
+    for name in ("Rahul Verma", "Meera Nair", "Sneha Iyer"):
+        person, sent = ai(name, lambda r: _groq(_draft()))
+        assert person.post(path).status_code == 403
+        assert sent == []
+    assert ai("Meera Nair", None)[0].post(ASK, json={"question": "Who?"}).status_code == 403

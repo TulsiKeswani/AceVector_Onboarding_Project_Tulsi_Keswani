@@ -3,6 +3,7 @@ import secrets
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -14,6 +15,8 @@ os.environ.setdefault("JWT_SECRET", secrets.token_hex(32))
 os.environ.setdefault("DEMO_PASSWORD", secrets.token_urlsafe(16))
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 
+from app.ai import client as ai_client
+from app.api.assistant import get_providers
 from app.api.deps import SESSION_COOKIE, get_session
 from app.core.access import Actor
 from app.core.database import get_engine
@@ -124,3 +127,35 @@ def browser(session: Session, settings: Settings) -> Callable[[str | None], Brow
         return browser
 
     return sign_in
+
+
+@pytest.fixture
+def ai(browser, settings, monkeypatch):
+    """Replaces the AI services. Each handler gets the request and returns a response."""
+    monkeypatch.setattr(ai_client, "RETRY_DELAY_SECONDS", 0)
+    sent: list[httpx.Request] = []
+
+    def connect(name: str, handler: Callable[[httpx.Request], httpx.Response] | None):
+        def record(request: httpx.Request) -> httpx.Response:
+            sent.append(request)
+            return handler(request)
+
+        person = browser(name)
+        keys = {
+            "groq_api_key": "groq-test",
+            "groq_model": "groq-model",
+            "groq_base_url": "https://groq.example.com",
+            "gemini_api_key": "gemini-test",
+            "gemini_model": "gemini-model",
+            "gemini_base_url": "https://gemini.example.com",
+        }
+        if handler is None:
+            keys = dict.fromkeys(keys, "")
+        config = type(settings)(**(settings.model_dump() | keys))
+        http = httpx.Client(transport=httpx.MockTransport(record))
+        person.app.dependency_overrides[get_providers] = lambda: ai_client.configured_providers(
+            config, http
+        )
+        return person, sent
+
+    return connect

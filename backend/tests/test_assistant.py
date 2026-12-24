@@ -1,45 +1,10 @@
 import json
-from collections.abc import Callable
 
 import httpx
 import pytest
 from sqlalchemy import select
 
-from app.ai import client as ai_client
-from app.api.assistant import get_providers
 from app.models import TaskExplanation
-
-
-@pytest.fixture
-def ai(browser, settings, monkeypatch):
-    """Replaces the AI services. Each handler gets the request and returns a response."""
-    monkeypatch.setattr(ai_client, "RETRY_DELAY_SECONDS", 0)
-    sent: list[httpx.Request] = []
-
-    def connect(name: str, handler: Callable[[httpx.Request], httpx.Response] | None):
-        def record(request: httpx.Request) -> httpx.Response:
-            sent.append(request)
-            return handler(request)
-
-        person = browser(name)
-        keys = {
-            "groq_api_key": "groq-test",
-            "groq_model": "groq-model",
-            "groq_base_url": "https://groq.example.com",
-            "gemini_api_key": "gemini-test",
-            "gemini_model": "gemini-model",
-            "gemini_base_url": "https://gemini.example.com",
-        }
-        if handler is None:
-            keys = dict.fromkeys(keys, "")
-        config = type(settings)(**(settings.model_dump() | keys))
-        http = httpx.Client(transport=httpx.MockTransport(record))
-        person.app.dependency_overrides[get_providers] = lambda: ai_client.configured_providers(
-            config, http
-        )
-        return person, sent
-
-    return connect
 
 
 def _groq(content) -> httpx.Response:
