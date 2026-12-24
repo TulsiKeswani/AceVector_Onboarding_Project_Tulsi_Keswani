@@ -41,6 +41,8 @@ class User(RecordMixin, Base):
     department_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("departments.id"), index=True)
     designation: Mapped[str] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Empty until the person sets a password; they cannot sign in before that.
+    password_hash: Mapped[str | None] = mapped_column(String(255))
 
     department: Mapped[Department] = relationship()
 
@@ -320,3 +322,13 @@ class IdempotencyKey(RecordMixin, Base):
     request_hash: Mapped[str] = mapped_column(String(64))
     status_code: Mapped[int]
     response: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class RateLimit(Base):
+    """One counter per hashed key, shared by every server process."""
+
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window_started_at: Mapped[datetime]
+    count: Mapped[int]
