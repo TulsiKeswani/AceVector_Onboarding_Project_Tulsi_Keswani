@@ -28,6 +28,10 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
   dialog::backdrop {
     background: rgb(20 33 61 / 0.45);
   }
