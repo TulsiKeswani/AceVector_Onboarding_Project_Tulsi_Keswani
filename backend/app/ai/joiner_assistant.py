@@ -36,7 +36,6 @@ _COMMON = set(
 )
 _PLANNING = {
     "complete",
-    "do",
     "due",
     "focus",
     "next",
@@ -176,8 +175,12 @@ def _suggest(known: JoinerFacts, labels: Iterable[str]) -> list[SuggestedTaskOut
     return [SuggestedTaskOut(id=known.facts[x].id, title=known.facts[x].title) for x in unique]
 
 
+def _singular(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and word[-2] != "s" else word
+
+
 def _words(text: str) -> set[str]:
-    return set(_WORD.findall(text.lower())) - _COMMON
+    return {_singular(w) for w in _WORD.findall(text.lower()) if w not in _COMMON}
 
 
 def _best_match(question: str, known: JoinerFacts) -> Fact | None:
