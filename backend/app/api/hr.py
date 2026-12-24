@@ -25,7 +25,7 @@ from app.schemas.hr import (
     SuggestedNoteOut,
     WorkItemOut,
 )
-from app.services import organisation, people_ops
+from app.services import organisation, people_ops, samples
 from app.services.team import refresh_alerts
 
 
@@ -146,8 +146,11 @@ def send_note(body: NoteIn, change: Change) -> Envelope[Saved]:
 
 
 @router.get("/options")
-def options(session: DbSession) -> Envelope[OptionsOut]:
-    return ok(organisation.options(session))
+def options(session: DbSession, settings: AppSettings) -> Envelope[OptionsOut]:
+    choices = organisation.options(session)
+    if settings.demo_sign_in:
+        choices.sample = samples.sample_joiner(choices)
+    return ok(choices)
 
 
 def _ai_facts(

@@ -16,6 +16,19 @@ class AcceptInviteIn(RequestModel):
     password: str = Field(min_length=12, max_length=128)
 
 
+class SampleIn(RequestModel):
+    key: str = Field(min_length=1, max_length=32)
+
+
+class SampleOut(BaseModel):
+    """A sample account anyone may look around with."""
+
+    key: str
+    title: str
+    about: str
+    full_name: str
+
+
 class MeOut(BaseModel):
     id: uuid.UUID
     full_name: str

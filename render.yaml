@@ -35,6 +35,10 @@ services:
         value: gemini-3.5-flash-lite
       - key: GEMINI_BASE_URL
         value: https://generativelanguage.googleapis.com/v1beta
+      # Visitors may open the sample accounts without a password. This is a public demo with
+      # sample data only. Set to false before adding real people.
+      - key: DEMO_SIGN_IN
+        value: "true"
       # Shows HR the walkthrough controls, which change the sample data.
       - key: DEMO_CONTROLS
         value: "false"

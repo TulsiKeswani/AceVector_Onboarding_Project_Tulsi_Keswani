@@ -167,10 +167,20 @@ class TemplateChoiceOut(BaseModel):
     designation: str
 
 
+class SampleJoinerOut(BaseModel):
+    full_name: str
+    email: str
+    department_id: uuid.UUID
+    template_key: str
+    manager_id: uuid.UUID
+
+
 class OptionsOut(BaseModel):
     departments: list[ChoiceOut]
     managers: list[ManagerChoiceOut]
     templates: list[TemplateChoiceOut]
+    # Made-up details for trying the form. Only where sample sign-in is on.
+    sample: SampleJoinerOut | None = None
 
 
 class InviteOut(BaseModel):

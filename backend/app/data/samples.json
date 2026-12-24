@@ -1,0 +1,33 @@
+{
+  "sign_ins": [
+    {
+      "key": "joiner",
+      "email": "sneha.iyer@example.com",
+      "title": "New joiner",
+      "about": "See a 90-day plan, finish a task and ask the assistant what to do next."
+    },
+    {
+      "key": "manager",
+      "email": "ananya.sharma@example.com",
+      "title": "Hiring manager",
+      "about": "See who on the team needs help, review work and offer support."
+    },
+    {
+      "key": "hr",
+      "email": "meera.nair@example.com",
+      "title": "HR team",
+      "about": "See the whole company, find what is stuck and add a new joiner."
+    },
+    {
+      "key": "buddy",
+      "email": "divya.rao@example.com",
+      "title": "Buddy",
+      "about": "Answer a new joiner's questions and offer times for a call."
+    }
+  ],
+  "joiner": {
+    "names": ["Devika Shah", "Arnav Pillai", "Ritika Sen", "Farhan Qureshi", "Maya Thomas"],
+    "department": "Product",
+    "template_key": "product_associate"
+  }
+}

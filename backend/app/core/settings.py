@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     demo_password: SecretStr | None = None
     demo_controls: bool = False
+    demo_sign_in: bool = False
     groq_api_key: SecretStr | None = None
     groq_model: str = ""
     groq_base_url: str = ""

@@ -19,6 +19,7 @@ import type {
   Mentoring,
   Overview,
   Resource,
+  SampleAccount,
   Saved,
   SentNote,
   SuggestedNote,
@@ -47,6 +48,7 @@ export function useMe() {
   });
 }
 
+export const useSampleAccounts = () => useData<SampleAccount[]>("/auth/samples");
 export const useJourney = () => useData<Journey>("/me/journey");
 export const useSupport = () => useData<Support>("/me/support");
 export const useSurveys = () => useData<Survey[]>("/me/surveys");

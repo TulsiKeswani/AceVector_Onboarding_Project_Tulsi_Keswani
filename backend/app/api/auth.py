@@ -5,14 +5,15 @@ from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import SESSION_COOKIE, AppSettings, CurrentUser, DbSession
-from app.core.errors import UnauthenticatedError
+from app.core.errors import NotFoundError, UnauthenticatedError
 from app.core.rate_limit import check_rate
 from app.core.security import create_token, verify_password
 from app.core.settings import Settings
 from app.models import OnboardingAssignment, User
 from app.models.enums import AssignmentStatus, UserRole
-from app.schemas.auth import AcceptInviteIn, LoginIn, MeOut
+from app.schemas.auth import AcceptInviteIn, LoginIn, MeOut, SampleIn, SampleOut
 from app.schemas.common import Envelope, ok
+from app.services import samples
 from app.services.people_ops import accept_invite as accept_invite_link
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -80,6 +81,25 @@ def accept_invite(
     """A new joiner sets their first password and is signed in."""
     check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
     user = accept_invite_link(session, body.token, body.password)
+    _start_session(response, user, settings)
+    return ok(_describe(session, user, settings))
+
+
+@router.get("/samples")
+def list_samples(session: DbSession, settings: AppSettings) -> Envelope[list[SampleOut]]:
+    """Sample accounts to look around with. Empty unless DEMO_SIGN_IN is on."""
+    return ok(samples.list_samples(session) if settings.demo_sign_in else [])
+
+
+@router.post("/sample")
+def sample_sign_in(
+    body: SampleIn, request: Request, response: Response, session: DbSession, settings: AppSettings
+) -> Envelope[MeOut]:
+    """Signs in as a sample person without a password."""
+    if not settings.demo_sign_in:
+        raise NotFoundError("Sample accounts are off.")
+    check_rate("sample-address", _address(request), 50, LOGIN_WINDOW)
+    user = samples.sample_user(session, body.key)
     _start_session(response, user, settings)
     return ok(_describe(session, user, settings))
 

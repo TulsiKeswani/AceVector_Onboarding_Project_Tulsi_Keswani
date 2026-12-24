@@ -42,6 +42,8 @@ Sign in with your `DEMO_PASSWORD` and one of these sample people:
 | `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
 | `neha.kapoor@example.com` | A manager with a link request from Priya |
 
+For a public demo, set `DEMO_SIGN_IN=true`. The sign-in page then lets anyone open a sample new joiner, manager, HR or buddy account without a password, and HR can fill the new joiner form with made-up details. Keep it off wherever real people's data is stored.
+
 To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 
 Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates and resources without demo people.
@@ -106,6 +108,8 @@ The website runs on Vercel, the API on Render and the database on Neon. The webs
 3. **Connect them:** in Render, set `CORS_ORIGINS` to the website's address on Vercel.
 
 New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
+
+The live site has `DEMO_SIGN_IN` on in [render.yaml](render.yaml), so visitors can try every role. Set it to `false` there before adding real people.
 
 Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `npm run seed` on your own computer with `DATABASE_URL` set to the Neon database. Choose a `DEMO_PASSWORD` you are happy to share.
 

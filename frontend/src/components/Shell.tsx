@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, type LucideIcon, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { NavLink } from "react-router-dom";
 
 import { api } from "../api/client";
@@ -17,6 +17,13 @@ export interface Tab {
   count?: number;
 }
 
+/** Tells people which of the dashboards they are looking at. */
+function dashboardName(me: Me): string {
+  if (me.role === "hr") return "HR dashboard";
+  if (me.role === "manager") return "Hiring manager dashboard";
+  return me.has_onboarding ? "New joiner dashboard" : "Buddy dashboard";
+}
+
 /** The header, tabs and page area shared by every dashboard. */
 export function Shell({ me, tabs, onAsk, children }: {
   me: Me;
@@ -26,6 +33,10 @@ export function Shell({ me, tabs, onAsk, children }: {
 }) {
   const queries = useQueryClient();
   const toast = useToast();
+  const dashboard = dashboardName(me);
+  useEffect(() => {
+    document.title = `${dashboard} | AceVector Onboarding`;
+  }, [dashboard]);
   const signOut = async () => {
     try {
       await api.post("/auth/logout");
@@ -39,11 +50,19 @@ export function Shell({ me, tabs, onAsk, children }: {
     <div className="min-h-dvh">
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <p className="font-bold">
-            AceVector <span className="text-brand">Onboarding</span>
-          </p>
+          <div className="min-w-0">
+            <p className="font-bold">
+              AceVector <span className="text-brand">Onboarding</span>
+            </p>
+            <p className="mt-1 inline-block rounded-md bg-brand px-2 py-0.5 text-sm font-semibold text-white">
+              {dashboard}
+            </p>
+          </div>
           <div className="flex items-center gap-2">
-            <span className="hidden text-sm text-muted sm:inline">{me.full_name}</span>
+            <span className="hidden text-right text-sm sm:block">
+              <span className="block font-semibold">{me.full_name}</span>
+              <span className="block text-muted">{me.designation}</span>
+            </span>
             {onAsk && (
               <Button onClick={onAsk}>
                 <Sparkles size={16} aria-hidden />
@@ -54,6 +73,7 @@ export function Shell({ me, tabs, onAsk, children }: {
             )}
             <Button look="secondary" onClick={signOut} aria-label="Sign out" title="Sign out">
               <LogOut size={16} aria-hidden />
+              <span className="hidden md:inline">Sign out</span>
             </Button>
           </div>
         </div>
