@@ -57,7 +57,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
             <span className="hidden text-sm text-muted sm:inline">{me.full_name}</span>
             {me.has_onboarding && (
               <Button onClick={() => setAsking(true)}>
-                <Sparkles size={16} aria-hidden /> Ask a question
+                <Sparkles size={16} aria-hidden /> Ask <span className="hidden sm:inline">a question</span>
               </Button>
             )}
             <Button look="secondary" onClick={signOut} aria-label="Sign out" title="Sign out">
@@ -65,13 +65,13 @@ export function EmployeeDashboard({ me }: { me: Me }) {
             </Button>
           </div>
         </div>
-        <nav aria-label="Main" className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2">
+        <nav aria-label="Main" className="mx-auto flex max-w-5xl px-1 sm:gap-1 sm:px-2">
           {tabs.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               className={({ isActive }) =>
-                `flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold whitespace-nowrap ${isActive ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`
+                `flex flex-1 flex-col items-center gap-1 border-b-2 px-1 py-2 text-center text-xs font-semibold sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-3 sm:text-sm ${isActive ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`
               }
             >
               <Icon size={16} aria-hidden /> {label}
