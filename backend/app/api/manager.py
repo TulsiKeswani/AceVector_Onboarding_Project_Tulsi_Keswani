@@ -57,7 +57,7 @@ def joiners(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[JoinerCardOut]]:
-    team.refresh_alerts(session, actor, settings)
+    team.refresh_alerts(session, team.team(session, actor), settings)
     return ok(*team.list_joiners(session, actor, settings, limit, offset))
 
 
@@ -137,7 +137,7 @@ def alerts(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[AlertOut]]:
-    team.refresh_alerts(session, actor, settings)
+    team.refresh_alerts(session, team.team(session, actor), settings)
     return ok(*team.list_alerts(session, actor, limit, offset))
 
 

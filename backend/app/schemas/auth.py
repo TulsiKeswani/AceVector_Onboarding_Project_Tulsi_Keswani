@@ -1,19 +1,13 @@
 import uuid
-from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 
 from app.models.enums import UserRole
-from app.schemas.common import RequestModel
+from app.schemas.common import Email, RequestModel
 
 
 class LoginIn(RequestModel):
-    email: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$"
-        ),
-    ]
+    email: Email
     password: str = Field(min_length=1, max_length=128)
 
 

@@ -56,6 +56,7 @@ from app.services.support import intervention_out
 
 COMING_UP = timedelta(days=7)
 HISTORY_ROWS = 50
+HISTORY_TYPES = ("task", "assignment", "risk_alert", "intervention", "hr_note")
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
 
@@ -102,13 +103,14 @@ def active_alerts(session: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID,
     return {alert.assignment_id: alert for alert in rows}
 
 
-def refresh_alerts(session: Session, actor: Actor, settings: Settings) -> None:
+def refresh_alerts(
+    session: Session, joiners: Sequence[OnboardingAssignment], settings: Settings
+) -> None:
     """Tasks become overdue as days pass, without anyone changing them.
 
-    So alerts are brought up to date when a manager looks. Safe to repeat: it writes only
-    when something is different.
+    So alerts are brought up to date when a manager or HR looks. Safe to repeat: it writes
+    only when something is different.
     """
-    joiners = team(session, actor)
     alerts = active_alerts(session, [a.id for a in joiners])
     for assignment in joiners:
         readiness = readiness_of(assignment, settings)
@@ -263,13 +265,12 @@ def list_alerts(
     return alerts, Pagination(limit=limit, offset=offset, total=total)
 
 
-def _history(session: Session, assignment: OnboardingAssignment) -> list[HistoryOut]:
-    """Task events only; the full audit log belongs to HR."""
-    titles = {t.id: t.definition.title for t in assignment.tasks}
+def history(session: Session, titles: dict[uuid.UUID, str]) -> list[HistoryOut]:
+    """Audit entries about these records, newest first. `titles` names each one."""
     rows = session.execute(
         select(AuditLog, User.full_name)
         .outerjoin(User, User.id == AuditLog.actor_id)
-        .where(AuditLog.entity_type == "task", AuditLog.entity_id.in_(list(titles)))
+        .where(AuditLog.entity_type.in_(HISTORY_TYPES), AuditLog.entity_id.in_(list(titles)))
         .order_by(AuditLog.created_at.desc())
         .limit(HISTORY_ROWS)
     )
@@ -339,7 +340,8 @@ def joiner_detail(
         ],
         feedback=feedback,
         interventions=[intervention_out(i) for i in interventions],
-        history=_history(session, assignment),
+        # Task events only; the full audit log belongs to HR.
+        history=history(session, {t.id: t.definition.title for t in assignment.tasks}),
     )
 
 
