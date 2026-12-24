@@ -68,3 +68,31 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEMO_PASSWORD: only-used-by-this-workflow
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill in .env the way the README says
+        run: |
+          sed -e "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" \
+              -e "s|^DEMO_PASSWORD=.*|DEMO_PASSWORD=$DEMO_PASSWORD|" .env.example > .env
+      - name: Every make command points to a real script
+        run: make --dry-run setup seed dev test lint down
+      - name: Start everything
+        run: make up
+      - name: The website loads and each role can sign in through it
+        run: |
+          curl -sf http://localhost:8080/overview | grep -q '<div id="root">'
+          for who in sneha.iyer ananya.sharma meera.nair; do
+            curl -sf -o /dev/null http://localhost:8080/api/auth/login \
+              -H 'Content-Type: application/json' -H 'Origin: http://localhost:8080' \
+              -d "{\"email\":\"$who@example.com\",\"password\":\"$DEMO_PASSWORD\"}"
+            echo "$who signed in"
+          done
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs --tail 100
