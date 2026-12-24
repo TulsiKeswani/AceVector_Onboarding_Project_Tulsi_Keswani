@@ -1,10 +1,10 @@
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 from zoneinfo import ZoneInfo
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
@@ -24,11 +24,11 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     demo_password: SecretStr | None = None
     groq_api_key: SecretStr | None = None
-    groq_model: str = "openai/gpt-oss-20b"
-    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = ""
+    groq_base_url: str = ""
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_model: str = ""
+    gemini_base_url: str = ""
     ai_timeout_seconds: float = Field(default=8, gt=0, le=30)
 
     @field_validator("database_url")
@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     @field_validator("groq_base_url", "gemini_base_url")
     @classmethod
     def _https_only(cls, value: str) -> str:
-        if not value.startswith("https://"):
+        if value and not value.startswith("https://"):
             raise ValueError("AI addresses must use https")
         return value.rstrip("/")
 
@@ -60,6 +60,17 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_is_unset(cls, value: str | None) -> str | None:
         return value or None
+
+    @model_validator(mode="after")
+    def _ai_keys_need_a_model_and_address(self) -> Self:
+        for name in ("groq", "gemini"):
+            if getattr(self, f"{name}_api_key") is None:
+                continue
+            for part in ("model", "base_url"):
+                if not getattr(self, f"{name}_{part}"):
+                    variable = f"{name}_{part}".upper()
+                    raise ValueError(f"Set {variable}, because {name.upper()}_API_KEY is set")
+        return self
 
     @property
     def allowed_origins(self) -> list[str]:

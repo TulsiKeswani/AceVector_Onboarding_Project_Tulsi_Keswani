@@ -22,8 +22,17 @@ def ai(browser, settings, monkeypatch):
             return handler(request)
 
         person = browser(name)
-        keys = {"groq_api_key": "groq-test", "gemini_api_key": "gemini-test"}
-        config = type(settings)(**(settings.model_dump() | (keys if handler else {})))
+        keys = {
+            "groq_api_key": "groq-test",
+            "groq_model": "groq-model",
+            "groq_base_url": "https://groq.example.com",
+            "gemini_api_key": "gemini-test",
+            "gemini_model": "gemini-model",
+            "gemini_base_url": "https://gemini.example.com",
+        }
+        if handler is None:
+            keys = dict.fromkeys(keys, "")
+        config = type(settings)(**(settings.model_dump() | keys))
         http = httpx.Client(transport=httpx.MockTransport(record))
         person.app.dependency_overrides[get_providers] = lambda: ai_client.configured_providers(
             config, http

@@ -21,3 +21,13 @@ def test_cloud_database_address_works_as_copied(scheme):
 def test_other_database_addresses_are_refused(address):
     with pytest.raises(ValidationError, match="DATABASE_URL must start with"):
         _load(database_url=address)
+
+
+@pytest.mark.parametrize("name", ["groq", "gemini"])
+def test_an_ai_key_needs_its_model_and_address(name):
+    key = {f"{name}_api_key": "key"}
+    with pytest.raises(ValidationError, match=f"{name.upper()}_MODEL"):
+        _load(**key)
+    with pytest.raises(ValidationError, match=f"{name.upper()}_BASE_URL"):
+        _load(**key, **{f"{name}_model": "some-model"})
+    assert _load().groq_api_key is None
