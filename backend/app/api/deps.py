@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.database import session_factory
-from app.core.errors import ConflictError, ForbiddenError, UnauthenticatedError
+from app.core.errors import ConflictError, UnauthenticatedError
 from app.core.security import read_token
 from app.core.settings import Settings, get_settings
 from app.models import IdempotencyKey, User
@@ -99,8 +99,3 @@ class Mutation:
 
 
 Change = Annotated[Mutation, Depends()]
-
-
-def require(allowed: bool, message: str = "This is not available to you.") -> None:
-    if not allowed:
-        raise ForbiddenError(message)

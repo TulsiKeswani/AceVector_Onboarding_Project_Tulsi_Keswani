@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-from app.api import auth
+from app.api import auth, joiner, mentoring, tasks
 from app.api.deps import DbSession
 from app.core.errors import DomainError, RateLimitedError
 from app.core.middleware import RequestGuard, error_body
@@ -80,5 +80,6 @@ def create_app() -> FastAPI:
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    app.include_router(auth.router, prefix="/api")
+    for module in (auth, joiner, mentoring, tasks):
+        app.include_router(module.router, prefix="/api")
     return app
