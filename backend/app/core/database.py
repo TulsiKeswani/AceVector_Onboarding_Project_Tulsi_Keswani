@@ -8,7 +8,13 @@ from app.core.settings import get_settings
 
 @lru_cache
 def get_engine() -> Engine:
-    return create_engine(get_settings().database_url, pool_pre_ping=True)
+    # Cloud databases share connections between clients, so saved statements may not be there
+    # the next time. Turning them off works everywhere.
+    return create_engine(
+        get_settings().database_url,
+        pool_pre_ping=True,
+        connect_args={"prepare_threshold": None},
+    )
 
 
 def session_factory() -> sessionmaker[Session]:
