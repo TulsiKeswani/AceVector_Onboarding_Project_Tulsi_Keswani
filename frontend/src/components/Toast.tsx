@@ -1,5 +1,13 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 type Tone = "success" | "error";
@@ -20,9 +28,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // An open drawer hides everything outside it, so show the message inside the drawer.
-  const openDialogs = document.querySelectorAll("dialog[open]");
-  const target = openDialogs[openDialogs.length - 1] ?? document.body;
+  // An open drawer hides everything outside it, so the message lives inside the top drawer.
+  // It moves back out when that drawer closes, so the message is never lost with it.
+  const [host] = useState(() => document.createElement("div"));
+  useLayoutEffect(() => {
+    if (!toast) return;
+    const place = () => {
+      const target = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body;
+      if (host.parentElement !== target) target.append(host);
+    };
+    place();
+    const observer = new MutationObserver(place);
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["open"] });
+    return () => {
+      observer.disconnect();
+      host.remove();
+    };
+  }, [toast, host]);
+
   const Icon = toast?.tone === "error" ? CircleAlert : CircleCheck;
 
   return (
@@ -38,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <Icon size={18} aria-hidden className="shrink-0" />
             {toast.message}
           </div>,
-          target,
+          host,
         )}
     </ToastContext.Provider>
   );
