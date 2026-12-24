@@ -4,36 +4,62 @@
 
 A 90-day onboarding platform for new joiners, hiring managers and HR, built on one shared database.
 
-**Status:** the backend foundation is in place: database, access rules, task workflow, readiness rules and sample data. The API, sign-in, AI features and dashboards come next.
+**Status:** the New Joiner role is complete, including the buddy tools: API, AI assistant and dashboard. The Hiring Manager and HR dashboards come next.
 
 ## Run it locally
 
-You need Python 3.13 and either Docker or PostgreSQL 17.
+You need Python 3.13, Node.js 22 or newer, and either Docker or PostgreSQL 17.
 
-1. Copy `.env.example` to `.env`.
+1. Copy `.env.example` to `.env`. Set `JWT_SECRET` using the command shown there, and choose a `DEMO_PASSWORD`. AI keys are optional.
 2. Start the database with `docker compose up -d`. To use your own PostgreSQL instead, create an empty database and set `DATABASE_URL` in `.env`.
 3. From the `backend` folder, create a virtual environment with `python -m venv .venv` and activate it:
    - Windows: `.venv\Scripts\Activate.ps1`
    - macOS or Linux: `source .venv/bin/activate`
-4. Install, create the tables and add the sample data:
+4. Install, create the tables, add the sample data and start the API:
 
 ```
 pip install -r requirements-dev.txt
 alembic upgrade head
 python -m app.seed
+uvicorn app.main:create_app --factory --port 8000
 ```
+
+5. In a second terminal, from the `frontend` folder, start the website and open http://localhost:5173:
+
+```
+npm ci
+npm run dev
+```
+
+Sign in with your `DEMO_PASSWORD` and one of these sample people:
+
+| Email | What to look at |
+| :--- | :--- |
+| `sneha.iyer@example.com` | Overdue POSH training and business orientation |
+| `aarav.mehta@example.com` | Work waiting on the manager |
+| `priya.nair@example.com` | Training in progress and a requested link |
+| `divya.rao@example.com` | The buddy's view of Rohan and Sneha |
 
 Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, use `python -m app.seed --catalog-only`, which adds templates and resources without demo people.
 
 ## Check your changes
 
-Tests need `APP_ENV=test` and a `DATABASE_URL` that points to a separate, empty database. From `backend`:
+Backend tests need `APP_ENV=test` and a `DATABASE_URL` that points to a separate, empty database. From `backend`:
 
 ```
 ruff check .
 ruff format --check .
 mypy
 pytest
+```
+
+From `frontend`:
+
+```
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 ## Where things are
@@ -44,9 +70,22 @@ pytest
 | `backend/app/services/tasks.py` | Task changes, with locking and audit entries |
 | `backend/app/services/risk.py` | Readiness rules, and the reduced view for HR |
 | `backend/app/services/survey_insights.py` | Group averages that protect small teams |
+| `backend/app/ai/` | AI services, grounding checks and rule-based answers |
+| `frontend/src/features/joiner/` | New Joiner and buddy screens |
 | `backend/app/data/` | Onboarding templates, resources and demo people |
 
 Policy and resource text in `backend/app/data/` is sample wording. Replace it with approved AceVector content before real use.
+
+## How the assistant stays trustworthy
+
+- It answers only from the person's own plan and approved documents, and shows its sources.
+- Answers with an unknown source, an invented link or someone else's task are thrown away.
+- Known names and email addresses are removed before a question is sent to an AI service.
+- If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
+
+## Deploying
+
+Serve the website and the API from the same site, with `/api` passed on to the API, because sign-in uses a same-site cookie. Set `APP_ENV=production` and `CORS_ORIGINS` to the website's address.
 
 ## Design documents
 
