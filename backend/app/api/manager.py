@@ -1,0 +1,150 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from app.api.deps import AppSettings, Change, CurrentActor, DbSession
+from app.core.errors import ForbiddenError
+from app.models.enums import UserRole
+from app.schemas.common import Envelope, Saved, ok
+from app.schemas.manager import (
+    ActionItemOut,
+    AlertOut,
+    BuddyIn,
+    BuddyOptionOut,
+    FeedbackIn,
+    InterventionIn,
+    JoinerCardOut,
+    JoinerDetailOut,
+    ManagerNoteOut,
+    ResolveIn,
+)
+from app.services import coaching, team
+from app.services.readiness import refresh_readiness
+
+
+def require_manager(actor: CurrentActor) -> None:
+    if actor.role != UserRole.MANAGER:
+        raise ForbiddenError("This page is for managers.")
+
+
+router = APIRouter(
+    prefix="/manager", tags=["hiring manager"], dependencies=[Depends(require_manager)]
+)
+
+Limit = Annotated[int, Query(ge=1, le=100)]
+Offset = Annotated[int, Query(ge=0)]
+
+
+@router.get("/joiners")
+def joiners(
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> Envelope[list[JoinerCardOut]]:
+    team.refresh_alerts(session, actor, settings)
+    return ok(*team.list_joiners(session, actor, settings, limit, offset))
+
+
+@router.get("/actions")
+def actions(
+    session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[list[ActionItemOut]]:
+    return ok(team.list_actions(session, actor, settings.today()))
+
+
+@router.get("/joiners/{assignment_id}")
+def joiner(
+    assignment_id: uuid.UUID, session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[JoinerDetailOut]:
+    return ok(team.joiner_detail(session, actor, assignment_id, settings))
+
+
+@router.get("/joiners/{assignment_id}/buddy-options")
+def buddy_options(
+    assignment_id: uuid.UUID,
+    session: DbSession,
+    actor: CurrentActor,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> Envelope[list[BuddyOptionOut]]:
+    return ok(*team.buddy_options(session, actor, assignment_id, limit, offset))
+
+
+@router.post("/joiners/{assignment_id}/buddy")
+def assign_buddy(
+    assignment_id: uuid.UUID, body: BuddyIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    def apply() -> Saved:
+        saved = coaching.assign_buddy(change.session, change.actor, assignment_id, body.buddy_id)
+        # Buddy tasks stop waiting on the manager, which can change the signals.
+        joiner = team.managed_joiner(change.session, change.actor, assignment_id)
+        refresh_readiness(change.session, joiner, settings)
+        return saved
+
+    return ok(change.run(body, apply))
+
+
+@router.post("/joiners/{assignment_id}/feedback")
+def give_feedback(assignment_id: uuid.UUID, body: FeedbackIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: coaching.give_feedback(change.session, change.actor, assignment_id, body),
+        )
+    )
+
+
+@router.post("/joiners/{assignment_id}/support")
+def offer_support(
+    assignment_id: uuid.UUID, body: InterventionIn, change: Change
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: coaching.offer_support(change.session, change.actor, assignment_id, body),
+        )
+    )
+
+
+@router.post("/support/{item_id}/complete")
+def finish_support(item_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: coaching.finish_support(change.session, change.actor, item_id))
+    )
+
+
+@router.get("/alerts")
+def alerts(
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> Envelope[list[AlertOut]]:
+    team.refresh_alerts(session, actor, settings)
+    return ok(*team.list_alerts(session, actor, limit, offset))
+
+
+@router.post("/alerts/{alert_id}/resolve")
+def resolve_alert(alert_id: uuid.UUID, body: ResolveIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: coaching.resolve_alert(change.session, change.actor, alert_id, body.note),
+        )
+    )
+
+
+@router.get("/notes")
+def notes(
+    session: DbSession, actor: CurrentActor, limit: Limit = 20, offset: Offset = 0
+) -> Envelope[list[ManagerNoteOut]]:
+    return ok(*team.list_notes(session, actor, limit, offset))
+
+
+@router.post("/notes/{note_id}/read")
+def read_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(change.run(None, lambda: coaching.read_note(change.session, change.actor, note_id)))
