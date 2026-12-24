@@ -7,6 +7,7 @@ python -m app.seed --catalog-only  templates and resources only (for production)
 import argparse
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
@@ -17,6 +18,8 @@ from app.core.database import session_factory
 from app.core.security import hash_password
 from app.core.settings import Settings, get_settings
 from app.models import (
+    BuddyQuestion,
+    BuddySlot,
     Department,
     Feedback,
     OnboardingAssignment,
@@ -75,12 +78,20 @@ class JoinerSpec(_Strict):
     link_requested_days_ago: dict[str, int] = {}
     surveys: list[SurveySpec] = []
     feedback: list[FeedbackSpec] = []
+    questions: list[str] = []
+
+
+class SlotSpec(_Strict):
+    buddy: str
+    days_ahead: int = Field(ge=1)
+    time: time
 
 
 class DemoData(_Strict):
     departments: list[str]
     people: list[PersonSpec]
     joiners: list[JoinerSpec]
+    buddy_slots: list[SlotSpec] = []
 
 
 def _finisher(task: TaskInstance, assignment: OnboardingAssignment, hr: User) -> User:
@@ -141,6 +152,24 @@ def _apply_history(
                 shared_with_joiner=item.shared,
             )
         )
+    for question in spec.questions:
+        session.add(BuddyQuestion(assignment_id=assignment.id, question=question))
+    session.flush()
+
+
+def _seed_slots(
+    session: Session, settings: Settings, slots: list[SlotSpec], users: dict[str, User]
+) -> None:
+    """Offer sample call times, but only to buddies who have never had any."""
+    have_slots = set(session.scalars(select(BuddySlot.buddy_id)))
+    zone = ZoneInfo(settings.app_timezone)
+    for slot in slots:
+        buddy = users[slot.buddy]
+        if buddy.id not in have_slots:
+            day = settings.today() + timedelta(days=slot.days_ahead)
+            starts_at = datetime.combine(day, slot.time, zone)
+            ends_at = starts_at + timedelta(minutes=30)
+            session.add(BuddySlot(buddy_id=buddy.id, starts_at=starts_at, ends_at=ends_at))
     session.flush()
 
 
@@ -183,6 +212,8 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
         _apply_history(session, assignment, spec, hr, now)
         readiness = assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
         sync_alert(session, assignment, readiness, now)
+
+    _seed_slots(session, settings, data.buddy_slots, users)
 
     if settings.demo_password is not None:
         emails = [p.email for p in data.people] + [j.email for j in data.joiners]

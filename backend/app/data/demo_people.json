@@ -147,7 +147,10 @@
       ],
       "link_requested_days_ago": {
         "role_shadowing": 3
-      }
+      },
+      "questions": [
+        "Which feature release would be a good first one to follow?"
+      ]
     },
     {
       "full_name": "Rohan Gupta",
@@ -255,6 +258,68 @@
           "rating": 4
         }
       ]
+    }
+  ],
+  "buddy_slots": [
+    {
+      "buddy": "karan.joshi@example.com",
+      "days_ahead": 1,
+      "time": "11:30"
+    },
+    {
+      "buddy": "karan.joshi@example.com",
+      "days_ahead": 2,
+      "time": "15:00"
+    },
+    {
+      "buddy": "karan.joshi@example.com",
+      "days_ahead": 4,
+      "time": "11:30"
+    },
+    {
+      "buddy": "isha.menon@example.com",
+      "days_ahead": 1,
+      "time": "11:30"
+    },
+    {
+      "buddy": "isha.menon@example.com",
+      "days_ahead": 2,
+      "time": "15:00"
+    },
+    {
+      "buddy": "isha.menon@example.com",
+      "days_ahead": 4,
+      "time": "11:30"
+    },
+    {
+      "buddy": "divya.rao@example.com",
+      "days_ahead": 1,
+      "time": "11:30"
+    },
+    {
+      "buddy": "divya.rao@example.com",
+      "days_ahead": 2,
+      "time": "15:00"
+    },
+    {
+      "buddy": "divya.rao@example.com",
+      "days_ahead": 4,
+      "time": "11:30"
+    },
+    {
+      "buddy": "arjun.das@example.com",
+      "days_ahead": 1,
+      "time": "11:30"
+    },
+    {
+      "buddy": "arjun.das@example.com",
+      "days_ahead": 2,
+      "time": "15:00"
+    },
+    {
+      "buddy": "arjun.das@example.com",
+      "days_ahead": 4,
+      "time": "11:30"
     }
   ]
 }
