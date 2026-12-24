@@ -169,5 +169,47 @@ export function Drawer({ title, onClose, children, footer, wide }: {
   );
 }
 
+/** Moves through a long list one page at a time. Hidden when everything fits. */
+export function Pager({ total, size, offset, onChange }: {
+  total: number;
+  size: number;
+  offset: number;
+  onChange: (offset: number) => void;
+}) {
+  if (total <= size && offset === 0) return null;
+  return (
+    <nav aria-label="Pages" className="flex items-center justify-between gap-3">
+      <Button look="secondary" disabled={offset === 0} onClick={() => onChange(offset - size)}>
+        Previous
+      </Button>
+      <p className="text-sm text-muted">
+        {Math.min(offset + 1, total)} to {Math.min(offset + size, total)} of {total}
+      </p>
+      <Button
+        look="secondary"
+        disabled={offset + size >= total}
+        onClick={() => onChange(offset + size)}
+      >
+        Next
+      </Button>
+    </nav>
+  );
+}
+
+/** A labelled form field. */
+export function Field({ label, hint, children }: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-sm text-muted">{hint}</span>}
+    </label>
+  );
+}
+
 export const inputStyle =
   "w-full rounded-lg border border-line bg-white px-3 py-2 text-base placeholder:text-muted";

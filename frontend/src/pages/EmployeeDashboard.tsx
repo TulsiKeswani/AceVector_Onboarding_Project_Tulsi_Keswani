@@ -36,9 +36,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
     <Shell me={me} tabs={tabs} onAsk={me.has_onboarding ? () => setAsking(true) : undefined}>
         {tabs.length === 0 ? (
           <p className="rounded-xl border border-line bg-white p-6">
-            {me.role === "employee"
-              ? "You do not have an onboarding plan or anyone to support right now."
-              : "Your dashboard is not ready yet. It is being built next."}
+            You do not have an onboarding plan or anyone to support right now.
           </p>
         ) : (
           <Routes>

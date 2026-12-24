@@ -6,6 +6,21 @@ export const phaseName: Record<Phase, string> = {
   post_onboarding: "Day 31 to 90",
 };
 
+/** The same phases, worded for staff looking at someone else's plan. */
+export const stageName: Record<Phase, string> = {
+  pre_joining: "Before joining",
+  onboarding: "First 30 days",
+  post_onboarding: "Day 31 to 90",
+};
+
+export const ownerName: Record<Party, string> = {
+  joiner: "New joiners",
+  manager: "Managers",
+  buddy: "Buddies",
+  hr: "HR team",
+  it: "IT support",
+};
+
 export const statusName: Record<TaskStatus, string> = {
   not_started: "Not started",
   in_progress: "In progress",

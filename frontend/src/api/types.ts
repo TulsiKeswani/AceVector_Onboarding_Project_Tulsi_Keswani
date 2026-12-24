@@ -289,3 +289,131 @@ export interface SupportDraft {
   source: Source;
   degraded: boolean;
 }
+
+// HR dashboard
+
+export interface PhaseProgress {
+  phase: Phase;
+  completed: number;
+  total: number;
+}
+
+export interface Overview {
+  active_joiners: number;
+  completion_percent: number;
+  expected_percent: number;
+  bands: Record<Band, number>;
+  overdue: number;
+  overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
+  without_buddy: number;
+  phases: PhaseProgress[];
+  departments: {
+    id: string;
+    name: string;
+    joiners: number;
+    completion_percent: number;
+    expected_percent: number;
+    overdue: number;
+    bands: Record<Band, number>;
+    slowest_phase: Phase | null;
+    completed_last_7_days: number;
+    completed_previous_7_days: number;
+    survey_average: number | null;
+  }[];
+  surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
+  feedback: { given: number; joiners: number; joiners_without: number };
+}
+
+export interface HrJoiner {
+  assignment_id: string;
+  full_name: string;
+  designation: string;
+  department: string;
+  manager_id: string;
+  manager_name: string;
+  buddy_name: string | null;
+  joining_date: string;
+  current_day: number;
+  phase: Phase;
+  completion_percent: number;
+  expected_percent: number;
+  band: Band;
+  phases: PhaseProgress[];
+  signals: Signal[];
+  overdue: number;
+  alert_status: AlertStatus | null;
+}
+
+export interface SentNote {
+  id: string;
+  author_name: string;
+  manager_name: string;
+  joiner_name: string | null;
+  body: string;
+  shared_with_joiner: boolean;
+  created_at: string;
+  read: boolean;
+}
+
+export interface HrJoinerDetail extends HrJoiner {
+  email: string;
+  can_sign_in: boolean;
+  tasks: Task[];
+  feedback_count: number;
+  support: Pick<Intervention, "id" | "type" | "status" | "created_at">[];
+  notes: SentNote[];
+  history: HistoryEvent[];
+}
+
+export interface WorkItem {
+  task_id: string;
+  assignment_id: string;
+  joiner_name: string;
+  department: string;
+  title: string;
+  owner: Party;
+  owner_name: string;
+  is_compliance: boolean;
+  due_date: string;
+  is_overdue: boolean;
+  for_hr: boolean;
+}
+
+export interface SuggestedNote {
+  assignment_id: string;
+  joiner_name: string;
+  manager_id: string;
+  manager_name: string;
+  reasons: string[];
+  draft: string;
+  last_note_at: string | null;
+}
+
+export interface HrOptions {
+  departments: { id: string; name: string }[];
+  managers: { id: string; name: string; department_id: string }[];
+  templates: { key: string; designation: string }[];
+}
+
+export interface Invite {
+  token: string;
+  expires_at: string;
+}
+
+export interface HrAnswer {
+  answer: string;
+  citations: { text: string; assignment_id: string | null }[];
+  source: Source;
+  degraded: boolean;
+}
+
+export interface HrSummary extends HrAnswer {
+  actions: string[];
+  generated_at: string;
+}
+
+export interface DemoOptions {
+  ai_off: boolean;
+  missed_training: { assignment_id: string; full_name: string }[];
+  low_day_30: { assignment_id: string; full_name: string }[];
+}

@@ -17,7 +17,23 @@ export class NetworkError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, key?: string): Promise<T> {
+/** One page of a longer list. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+interface Payload<T> {
+  data: T;
+  meta?: { pagination?: { total: number } | null };
+}
+
+async function send<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  key?: string,
+): Promise<Payload<T>> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (key) headers["Idempotency-Key"] = key;
@@ -33,7 +49,7 @@ async function request<T>(method: string, path: string, body?: unknown, key?: st
   } catch {
     throw new NetworkError();
   }
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) return { data: undefined as T };
 
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -43,10 +59,19 @@ async function request<T>(method: string, path: string, body?: unknown, key?: st
   if (!payload || !("data" in payload)) {
     throw new ApiError(response.status, "We received an unexpected reply. Please try again.");
   }
-  return payload.data as T;
+  return payload;
+}
+
+const request = async <T>(method: string, path: string, body?: unknown, key?: string) =>
+  (await send<T>(method, path, body, key)).data;
+
+async function page<T>(path: string): Promise<Page<T>> {
+  const { data, meta } = await send<T[]>("GET", path);
+  return { items: data, total: meta?.pagination?.total ?? data.length };
 }
 
 export const api = {
+  page,
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
   change: <T>(method: "POST" | "DELETE", path: string, key: string, body?: unknown) =>

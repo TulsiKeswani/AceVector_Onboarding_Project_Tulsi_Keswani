@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useToast } from "../components/Toast";
 import { ApiError, NetworkError, api } from "./client";
@@ -7,16 +7,24 @@ import type {
   Alert,
   BuddyOption,
   BuddyThread,
+  DemoOptions,
+  HrJoiner,
+  HrJoinerDetail,
+  HrOptions,
   JoinerCard,
   JoinerDetail,
   Journey,
   ManagerNote,
   Me,
   Mentoring,
+  Overview,
   Resource,
   Saved,
+  SentNote,
+  SuggestedNote,
   Support,
   Survey,
+  WorkItem,
 } from "./types";
 
 function useData<T>(path: string) {
@@ -54,6 +62,33 @@ export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners
 export const useBuddyOptions = (id: string) =>
   useData<BuddyOption[]>(`/manager/joiners/${id}/buddy-options`);
 
+export const PAGE_SIZE = 20;
+
+/** One page of a list. Empty filters are left out, and the old page stays until the new one loads. */
+function usePage<T>(path: string, filters: Record<string, string>, offset = 0) {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
+  query.set("limit", String(PAGE_SIZE));
+  query.set("offset", String(offset));
+  const url = `${path}?${query}`;
+  return useQuery({
+    queryKey: [url],
+    queryFn: () => api.page<T>(url),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export const useOverview = () => useData<Overview>("/hr/overview");
+export const useHrOptions = () => useData<HrOptions>("/hr/options");
+export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
+export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
+  usePage<HrJoiner>("/hr/joiners", filters, offset);
+export const useWork = (filters: Record<string, string>, offset = 0) =>
+  usePage<WorkItem>("/hr/work", filters, offset);
+export const useSuggestedNotes = (offset = 0) =>
+  usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
+export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
+
 interface ChangeRequest {
   path: string;
   body?: unknown;
@@ -80,7 +115,7 @@ export function useChange() {
   });
   return {
     isPending: mutation.isPending,
-    save: (change: ChangeRequest, onSaved?: () => void) =>
-      mutation.mutate({ ...change, key: crypto.randomUUID() }, { onSuccess: () => onSaved?.() }),
+    save: (change: ChangeRequest, onSaved?: (saved: Saved) => void) =>
+      mutation.mutate({ ...change, key: crypto.randomUUID() }, { onSuccess: onSaved }),
   };
 }
