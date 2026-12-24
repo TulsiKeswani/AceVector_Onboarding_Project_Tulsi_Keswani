@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "VITE_API_BASE_URL=/api npm run build",
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "${API_UPSTREAM}/api/$1",
+      "env": ["API_UPSTREAM"]
+    },
+    {
+      "src": "/.*",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      },
+      "continue": true
+    },
+    { "src": "/[^.]*", "dest": "/index.html" }
+  ]
+}

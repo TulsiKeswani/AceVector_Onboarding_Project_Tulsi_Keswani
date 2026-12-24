@@ -53,7 +53,7 @@ acevector-onboarding/
 │   └── tests/
 └── frontend/
     ├── Dockerfile, nginx.conf.template
-    ├── vercel.mjs             # hosting for the website
+    ├── vercel.json            # hosting for the website
     └── src/
         ├── api/               # client, hooks, types (mirrors the backend shapes)
         ├── components/        # shared parts: Shell, AskDrawer, Toast, ui, format
