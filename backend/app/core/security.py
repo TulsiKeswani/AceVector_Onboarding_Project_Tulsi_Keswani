@@ -1,0 +1,50 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+from app.core.errors import UnauthenticatedError
+from app.core.settings import Settings
+
+ALGORITHM = "HS256"
+_hasher = PasswordHasher()
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+@lru_cache
+def _decoy_hash() -> str:
+    return _hasher.hash(uuid.uuid4().hex)
+
+
+def verify_password(password: str, stored_hash: str | None) -> bool:
+    """Takes the same time for unknown accounts, so sign-in does not reveal who exists."""
+    try:
+        matches = _hasher.verify(stored_hash or _decoy_hash(), password)
+    except (VerificationError, InvalidHashError):
+        return False
+    return matches and stored_hash is not None
+
+
+def create_token(user_id: uuid.UUID, settings: Settings) -> str:
+    now = datetime.now(UTC)
+    claims = {"sub": str(user_id), "iat": now, "exp": now + timedelta(hours=settings.session_hours)}
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(), ALGORITHM)
+
+
+def read_token(token: str, settings: Settings) -> uuid.UUID:
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret.get_secret_value(),
+            algorithms=[ALGORITHM],
+            options={"require": ["sub", "exp"]},
+        )
+        return uuid.UUID(claims["sub"])
+    except (jwt.InvalidTokenError, ValueError) as exc:
+        raise UnauthenticatedError("Please sign in again.") from exc
