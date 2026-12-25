@@ -4,7 +4,6 @@ import {
   ListChecks,
   type LucideIcon,
   MessageSquareText,
-  RotateCcw,
   Send,
   Sparkles,
   TrendingUp,
@@ -12,7 +11,15 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-const STEP_MS = 600;
+/** Each step rests for a moment, then the line runs on to the next one. */
+const REST_MS = 800;
+const DRAW_MS = 1200;
+const FIRST_MS = 500;
+/** At the end everything stays lit for a while, then fades before the next round. */
+const END_MS = 3000;
+const FADE_MS = 700;
+const FADING = -1;
+const WAIT_MS: Record<number, number> = { [FADING]: FADE_MS, 0: FIRST_MS };
 
 interface Step {
   icon: LucideIcon;
@@ -69,32 +76,36 @@ const still = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Shows how HR uses the dashboard, one step after another. The line runs on by itself, but waits
- * until the next step is on screen. Pointing at a step, or choosing it, explains it.
+ * Shows how HR uses the dashboard, one step after another. The line runs on by itself, again and
+ * again, while the guide is on screen. Pointing at a step, or choosing it, explains it.
  */
 export function HrGuide() {
   const [reached, setReached] = useState(() => (still() ? steps.length : 0));
   const [open, setOpen] = useState<number | null>(null);
+  const paused = open !== null;
   const list = useRef<HTMLOListElement>(null);
   const id = useId();
 
   useEffect(() => {
-    const next = list.current?.children[reached];
-    if (!next) return;
+    // It stands still while someone reads a step, and always for people who prefer less motion.
+    if (!list.current || paused || still()) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
         clearTimeout(timer);
-        if (entry?.isIntersecting) timer = setTimeout(() => setReached(reached + 1), STEP_MS);
+        if (!entry?.isIntersecting) return;
+        const done = reached === steps.length;
+        const wait = done ? END_MS : WAIT_MS[reached] ?? REST_MS + DRAW_MS;
+        timer = setTimeout(() => setReached(done ? FADING : reached + 1), wait);
       },
-      { threshold: 0.6 },
+      { threshold: 0.4 },
     );
-    observer.observe(next);
+    observer.observe(list.current);
     return () => {
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [reached]);
+  }, [reached, paused]);
 
   useEffect(() => {
     if (open === null) return;
@@ -111,25 +122,16 @@ export function HrGuide() {
   }, [open]);
 
   return (
-    <section id="guide" aria-labelledby={`${id}-title`}>
-      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-        <div>
-          <h2 id={`${id}-title`} className="text-xl font-bold">
-            How to use the HR dashboard
-          </h2>
-          <p className="text-sm text-ace-text">Point at a step, or tap it, to learn more.</p>
-        </div>
-        {!still() && (
-          <button
-            type="button"
-            onClick={() => setReached(0)}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-ace-petrol transition-colors duration-200 hover:bg-ace-soft"
-          >
-            <RotateCcw size={16} aria-hidden /> Play again
-          </button>
-        )}
-      </div>
-      <ol ref={list} className="grid auto-rows-fr">
+    <section
+      id="guide"
+      aria-labelledby={`${id}-title`}
+      className="flex h-full flex-col"
+    >
+      <h2 id={`${id}-title`} className="text-xl font-bold">
+        How to use the HR dashboard
+      </h2>
+      <p className="mb-5 text-sm text-ace-text">Point at a step, or tap it, to learn more.</p>
+      <ol ref={list} className="grid flex-1 grid-rows-[repeat(7,minmax(4rem,1fr))_3rem]">
         {steps.map(({ icon: Icon, title, text }, i) => {
           const on = i < reached;
           const current = i === reached - 1 && reached < steps.length;
@@ -141,15 +143,16 @@ export function HrGuide() {
               key={title}
               onPointerEnter={(event) => event.pointerType === "mouse" && setOpen(i)}
               onPointerLeave={(event) => event.pointerType === "mouse" && setOpen(null)}
-              className="relative min-h-16"
+              className="relative"
             >
               {i < steps.length - 1 && (
                 <span
                   aria-hidden
-                  className="absolute top-1/2 left-1/2 h-full w-1 -translate-x-1/2 bg-ace-line"
+                  className="absolute top-6 left-1/2 h-full w-1 -translate-x-1/2 overflow-hidden bg-ace-line"
                 >
                   <span
-                    className={`block h-full origin-top bg-ace-red transition-transform ease-linear ${i < reached - 1 ? "scale-y-100 duration-0" : current ? "scale-y-100 duration-[600ms]" : "scale-y-0 duration-0"}`}
+                    className={`block h-full bg-ace-red ease-in-out ${on ? "translate-y-0 transition-transform" : reached === FADING ? "opacity-0 transition-opacity duration-500" : "invisible -translate-y-full"}`}
+                    style={on ? { transitionDuration: `${DRAW_MS}ms`, transitionDelay: `${REST_MS}ms` } : undefined}
                   />
                 </span>
               )}
@@ -159,18 +162,18 @@ export function HrGuide() {
                 onFocus={() => setOpen(i)}
                 onBlur={() => setOpen(null)}
                 onClick={() => setOpen(i)}
-                className="grid h-full w-full grid-cols-[1fr_3rem_1fr] items-center gap-3 rounded-xl"
+                className="grid w-full grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)] grid-rows-[3rem] items-center gap-2 sm:gap-3 rounded-xl"
               >
                 <span
                   aria-hidden
-                  className={`relative z-10 col-start-2 row-start-1 grid size-12 place-items-center rounded-full border-4 transition duration-[260ms] ${on ? "border-ace-red bg-ace-petrol text-white" : "border-ace-line bg-white text-ace-text"} ${current ? "ace-pulse" : ""} ${shown ? "scale-110" : ""}`}
+                  className={`relative z-10 col-start-2 row-start-1 grid size-12 place-items-center rounded-full border-4 transition duration-500 ease-out ${on ? "border-ace-red bg-ace-petrol text-white" : "border-ace-line bg-white text-ace-text"} ${current ? "ace-pulse" : ""} ${shown ? "scale-110" : ""}`}
                 >
                   <Icon size={20} />
                 </span>
                 <span
-                  className={`row-start-1 flex items-center gap-2 leading-tight font-bold transition-colors duration-[260ms] ${left ? "col-start-1 justify-end text-right" : "col-start-3 text-left"} ${shown ? "text-ace-red-dark" : on ? "text-ace-navy" : "text-ace-text"}`}
+                  className={`row-start-1 flex items-center gap-2 text-sm leading-tight font-bold sm:text-base transition-colors duration-500 ease-out ${left ? "col-start-1 justify-end text-right" : "col-start-3 text-left"} ${shown ? "text-ace-red-dark" : on ? "text-ace-navy" : "text-ace-text"}`}
                 >
-                  <span aria-hidden className={`font-display text-2xl font-semibold text-ace-red-dark ${left ? "order-2" : ""}`}>
+                  <span aria-hidden className={`font-display text-xl sm:text-2xl font-semibold text-ace-red-dark ${left ? "order-2" : ""}`}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   {title}
@@ -178,7 +181,7 @@ export function HrGuide() {
               </button>
               {shown && (
                 <div
-                  className={`absolute z-20 w-76 max-w-full ${left ? "left-0" : "right-0"} ${below ? "top-full -mt-1 pt-2" : "bottom-full -mb-1 pb-2"}`}
+                  className={`absolute z-20 w-76 max-w-full ${left ? "left-0" : "right-0"} ${below ? "top-12 pt-2" : "bottom-full -mb-1 pb-2"}`}
                 >
                   <p
                     id={`${id}-${i}`}
