@@ -136,8 +136,9 @@ def test_switching_keeps_finished_work_and_due_dates(hr, browser, task, session)
         if before["status"] == "completed":
             assert after["title"] == before["title"]
     assert new[str(waiting.id)]["title"] != old[str(waiting.id)]["title"]
-    assert detail["history"][0]["action"] == "switch_template"
-    assert detail["history"][0]["reason"] == "Moved to the product team"
+    # Found by name: everything in one test is saved at the same time, so order is not certain.
+    switch = next(h for h in detail["history"] if h["action"] == "switch_template")
+    assert switch["reason"] == "Moved to the product team"
     assert hr.change(path, body).status_code == 409
 
 
