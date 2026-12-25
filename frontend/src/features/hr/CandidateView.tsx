@@ -1,231 +1,345 @@
-import { useMutation } from "@tanstack/react-query";
+import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { api } from "../../api/client";
 import { useHrJoiner } from "../../api/hooks";
-import type { HrJoinerDetail, Invite, Task } from "../../api/types";
+import type { HrCheckIn, HrJoinerDetail } from "../../api/types";
 import {
   bandName,
   bandTone,
+  blockerName,
+  byMilestone,
   dateAndTime,
   dayOf,
+  dayText,
   firstName,
+  ratingName,
   shortDate,
-  stageName,
   supportName,
+  visibilityName,
 } from "../../components/format";
-import { useToast } from "../../components/Toast";
-import {
-  Badge,
-  Button,
-  Drawer,
-  Empty,
-  Loaded,
-  Section,
-  Tabs,
-  inputStyle,
-} from "../../components/ui";
+import { Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
 import { History } from "../staff/History";
 import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
 import { StaffTask } from "../staff/StaffTask";
+import { DraftEscalation, Reassign, SwitchTemplate, WelcomeEmail } from "./CandidateActions";
+import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
+import { EscalationItem } from "./EscalationItem";
 import { SentNotes } from "./HrNotesView";
 import { NoteForm } from "./NoteForm";
 
-const tabs = { overview: "Overview", tasks: "Tasks", notes: "Notes", history: "History" };
+const tabs = {
+  timeline: "Day 1–90 timeline",
+  alerts: "Overdue and compliance",
+  feedback: "Feedback and support",
+  audit: "Audit trail",
+};
 type Tab = keyof typeof tabs;
+
+const inviteBadge = {
+  not_sent: { tone: "neutral", text: "Invite not sent" },
+  sent: { tone: "brand", text: "Invite sent" },
+  failed: { tone: "bad", text: "Email failed" },
+  activated: { tone: "good", text: "Activated" },
+} as const;
+
+const actions = {
+  email: WelcomeEmail,
+  escalate: DraftEscalation,
+  reassign: Reassign,
+  template: SwitchTemplate,
+};
+type Action = keyof typeof actions;
+
+function Header({ joiner }: { joiner: HrJoinerDetail }) {
+  const [action, setAction] = useState<Action | null>(null);
+  const Panel = action && actions[action];
+  const invite = inviteBadge[joiner.invite_status];
+  const facts = [
+    ["Role", joiner.designation],
+    ["Department", joiner.department],
+    ["Start date", shortDate(joiner.joining_date)],
+    ["Hiring manager", joiner.manager_name],
+    ["Buddy", joiner.buddy_name ?? "Not chosen yet"],
+    ...(joiner.phone ? [["Phone", joiner.phone]] : []),
+  ];
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{joiner.full_name}</h1>
+          <p className="text-muted">
+            {dayText(joiner)} ·{" "}
+            <a href={`mailto:${joiner.email}`} className="break-all text-brand underline">
+              {joiner.email}
+            </a>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge tone={bandTone[joiner.band]}>{bandName[joiner.band]}</Badge>
+          <Badge tone={invite.tone}>{invite.text}</Badge>
+        </div>
+      </div>
+      <dl className="my-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt className="text-sm text-muted">{name}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Progress
+        label={`${joiner.full_name}'s progress`}
+        percent={joiner.completion_percent}
+        expected={joiner.expected_percent}
+      />
+      <div className="mt-4 flex flex-wrap gap-2">
+        {joiner.invite_status !== "activated" && (
+          <Button onClick={() => setAction("email")}>
+            {joiner.invite_status === "not_sent" ? "Send welcome email" : "Resend welcome email"}
+          </Button>
+        )}
+        <Button look="secondary" onClick={() => setAction("escalate")}>
+          Draft escalation
+        </Button>
+        <Button look="secondary" onClick={() => setAction("reassign")}>
+          Change manager or buddy
+        </Button>
+        <Button look="secondary" onClick={() => setAction("template")}>
+          Switch role plan
+        </Button>
+      </div>
+      {Panel && <Panel joiner={joiner} onClose={() => setAction(null)} />}
+    </Card>
+  );
+}
+
+function Timeline({ joiner, taskId }: { joiner: HrJoinerDetail; taskId: string | null }) {
+  return byMilestone(joiner.tasks).map(({ title, steps }) => (
+    <Card key={title}>
+      <h2 className="mb-1 flex items-baseline justify-between gap-3 text-lg font-semibold">
+        {title}
+        <span className="text-sm font-normal text-muted">
+          {steps.filter((s) => s.status === "completed").length} of {steps.length} done
+        </span>
+      </h2>
+      <div className="divide-y divide-line">
+        {steps.map((task) => (
+          <StaffTask
+            key={task.id}
+            task={task}
+            viewer="hr"
+            joinerName={firstName(joiner.full_name)}
+            open={task.id === taskId}
+          />
+        ))}
+      </div>
+    </Card>
+  ));
+}
+
+function Alerts({ joiner }: { joiner: HrJoinerDetail }) {
+  const [drafting, setDrafting] = useState(false);
+  const late = joiner.tasks
+    .filter((t) => t.is_overdue)
+    .toSorted((a, b) => Number(b.is_compliance) - Number(a.is_compliance));
+  return (
+    <>
+      <Card title="Overdue steps">
+        {late.length === 0 ? (
+          <Empty>Nothing is overdue.</Empty>
+        ) : (
+          <>
+            <ul className="mb-4 space-y-2">
+              {late.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-l-4 border-bad bg-bad-soft px-4 py-3"
+                >
+                  <span>
+                    <span className="block font-medium">{task.title}</span>
+                    <span className="block text-sm">Was due {shortDate(task.due_date)}</span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    {task.is_compliance && <Badge tone="bad">Mandatory</Badge>}
+                    <Link to={`?task=${task.id}`} className="font-semibold text-brand underline">
+                      Open step
+                    </Link>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Button onClick={() => setDrafting(true)}>Draft escalation</Button>
+          </>
+        )}
+        {drafting && <DraftEscalation joiner={joiner} onClose={() => setDrafting(false)} />}
+      </Card>
+      {joiner.signals.length > 0 && (
+        <Card title="Why they may need help">
+          <Signals signals={joiner.signals} />
+        </Card>
+      )}
+      <h2 className="text-lg font-semibold">Escalations</h2>
+      {joiner.escalations.length === 0 ? (
+        <Empty>No escalations for {firstName(joiner.full_name)}.</Empty>
+      ) : (
+        joiner.escalations.map((item) => (
+          <EscalationItem key={item.id} item={item} showName={false} />
+        ))
+      )}
+    </>
+  );
+}
 
 const supportStatus = { open: "Not seen yet", acknowledged: "Seen", completed: "Done" };
 
-/** The link is shown once, because only a scrambled copy of it is stored. */
-function SignUpLink({ joiner }: { joiner: HrJoinerDetail }) {
-  const toast = useToast();
-  const name = firstName(joiner.full_name);
-  const invite = useMutation({
-    mutationFn: () => api.post<Invite>(`/hr/joiners/${joiner.assignment_id}/invite`),
-    onError: (error) => toast(error.message, "error"),
-  });
-  // The part after # is never sent to a server or saved in its logs.
-  const link = invite.data && `${window.location.origin}/welcome#${invite.data.token}`;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link!);
-      toast("Link copied");
-    } catch {
-      toast("Please select the link and copy it.", "error");
-    }
-  };
+function CheckIn({ joiner, answer }: { joiner: HrJoinerDetail; answer: HrCheckIn }) {
+  const { visibility, rating, blocker_tag: blocker, comment } = answer;
+  const secret = visibility === "hr_confidential_skip_manager";
   return (
-    <Section title="Sign-up link">
-      {link ? (
-        <div className="space-y-2">
-          <input
-            readOnly
-            aria-label="Sign-up link"
-            value={link}
-            onFocus={(event) => event.target.select()}
-            className={inputStyle}
+    <li className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">Day {answer.checkpoint_day}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          {answer.submitted_at && (
+            <span className="text-sm text-muted">Submitted {dayOf(answer.submitted_at)}</span>
+          )}
+          <Badge tone={secret ? "bad" : visibility ? "good" : "neutral"}>
+            {visibility
+              ? visibilityName[visibility]
+              : answer.state === "waiting"
+                ? "Not answered yet"
+                : "Coming up"}
+          </Badge>
+        </span>
+      </div>
+      {rating && (
+        <p className="mt-1">
+          <span className={rating <= 2 ? "font-semibold text-bad" : "font-semibold"}>
+            {rating} out of 5
+          </span>{" "}
+          ({ratingName[rating - 1]}){blocker && blocker !== "none" && ` · ${blockerName[blocker]}`}
+          {comment && <span className="block break-words text-muted">“{comment}”</span>}
+        </p>
+      )}
+      {visibility === "private" && (
+        <p className="mt-1 text-sm text-muted">They chose not to show this answer to HR.</p>
+      )}
+      {secret && (
+        <div className="mt-2 space-y-2">
+          <p className="text-sm font-semibold text-bad">CONFIDENTIAL — DO NOT NOTIFY MANAGER</p>
+          <ConfidentialAnswerButton
+            assignmentId={joiner.assignment_id}
+            surveyId={answer.id!}
+            name={firstName(joiner.full_name)}
           />
-          <Button onClick={copy}>Copy link</Button>
-          <p className="text-sm text-muted">
-            Send this to {name} yourself. It works once, until {dateAndTime(invite.data!.expires_at)}.
-            It is not shown again, and a new link replaces it.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p>{name} has not set a password yet, so they cannot sign in.</p>
-          <Button busy={invite.isPending} onClick={() => invite.mutate()}>
-            Create sign-up link
-          </Button>
         </div>
       )}
-    </Section>
+    </li>
   );
 }
 
-function OverviewTab({ joiner }: { joiner: HrJoinerDetail }) {
+function FeedbackTab({ joiner }: { joiner: HrJoinerDetail }) {
+  const [writing, setWriting] = useState(false);
+  const name = firstName(joiner.full_name);
+  const support = joiner.support.filter((s) => s.type !== "one_on_one");
+  const meetings = joiner.support.filter((s) => s.type === "one_on_one");
+  const list = (items: typeof joiner.support) => (
+    <ul className="divide-y divide-line">
+      {items.map((item) => (
+        <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2">
+          <span>
+            {supportName[item.type]}
+            <span className="block text-sm text-muted">
+              {item.scheduled_at
+                ? `Planned for ${dateAndTime(item.scheduled_at)}`
+                : `Offered ${dayOf(item.created_at)}`}
+            </span>
+          </span>
+          <Badge tone={item.status === "completed" ? "good" : "neutral"}>
+            {supportStatus[item.status]}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
-      {!joiner.can_sign_in && <SignUpLink joiner={joiner} />}
-      <div>
-        <Progress
-          label={`${joiner.full_name}'s progress`}
-          percent={joiner.completion_percent}
-          expected={joiner.expected_percent}
-        />
-        <ul className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted">
-          {joiner.phases.map(({ phase, completed, total }) => (
-            <li key={phase}>
-              {stageName[phase]}: {completed} of {total}
-            </li>
+      <Card title="Check-ins">
+        <ul className="divide-y divide-line">
+          {joiner.check_ins.map((answer) => (
+            <CheckIn key={answer.checkpoint_day} joiner={joiner} answer={answer} />
           ))}
         </ul>
+      </Card>
+      <div className="grid items-start gap-5 md:grid-cols-2">
+        <Card title="Manager one-to-ones">
+          {meetings.length === 0 ? <Empty>None planned yet.</Empty> : list(meetings)}
+          <p className="mt-3 text-sm text-muted">
+            You see the date and status. What was said stays between {name} and their manager.
+          </p>
+        </Card>
+        <Card title="Other support">
+          {support.length === 0 ? <Empty>None offered yet.</Empty> : list(support)}
+          <p className="mt-3 text-sm text-muted">
+            Feedback given by their manager: {joiner.feedback_count}{" "}
+            {joiner.feedback_count === 1 ? "time" : "times"}
+          </p>
+        </Card>
       </div>
-      {joiner.signals.length > 0 ? (
-        <Section title="Why they may need help">
-          <Signals signals={joiner.signals} />
-        </Section>
-      ) : (
-        <Empty>Everything looks fine. Nothing needs attention.</Empty>
-      )}
-      <Section title="Their team">
-        <p>Manager: {joiner.manager_name}</p>
-        <p>Buddy: {joiner.buddy_name ?? "not chosen yet. The manager chooses one."}</p>
-        <p>
-          {joiner.current_day < 1 ? "Joins" : "Joined"} {shortDate(joiner.joining_date)}
-        </p>
-      </Section>
-      <Section title="Support and feedback">
-        {joiner.support.length === 0 ? (
-          <p>No support has been offered yet.</p>
+      <Card title="Notes to their manager">
+        {writing ? (
+          <NoteForm
+            managerId={joiner.manager_id}
+            managerName={joiner.manager_name}
+            joiner={{ assignmentId: joiner.assignment_id, name: joiner.full_name }}
+            onDone={() => setWriting(false)}
+          />
         ) : (
-          <ul className="divide-y divide-line">
-            {joiner.support.map((item) => (
-              <li key={item.id} className="flex justify-between gap-3 py-2">
-                <span>
-                  {supportName[item.type]}, {dayOf(item.created_at)}
-                </span>
-                <Badge tone={item.status === "completed" ? "good" : "neutral"}>
-                  {supportStatus[item.status]}
-                </Badge>
-              </li>
-            ))}
-          </ul>
+          <Button look="secondary" onClick={() => setWriting(true)}>
+            Write a note
+          </Button>
         )}
-        <p className="mt-2">
-          Feedback given: {joiner.feedback_count}{" "}
-          {joiner.feedback_count === 1 ? "time" : "times"}
-        </p>
-        <p className="mt-1 text-sm text-muted">
-          What was said, and check-in answers, stay between them and their manager.
-        </p>
-      </Section>
+        {joiner.notes.length > 0 && <SentNotes notes={joiner.notes} />}
+      </Card>
     </>
   );
 }
 
-function TasksTab({ joiner, taskId }: { joiner: HrJoinerDetail; taskId: string | null }) {
-  const forHr = (t: Task) => t.waiting_on === "hr" || t.waiting_on === "it";
-  const open = joiner.tasks.filter((t) => t.status !== "completed");
-  const groups = [
-    { title: "Waiting on you", tasks: open.filter(forHr) },
-    { title: "Late with others", tasks: open.filter((t) => t.is_overdue && !forHr(t)) },
-    { title: "Coming up", tasks: open.filter((t) => !t.is_overdue && !forHr(t)) },
-    { title: "Completed", tasks: joiner.tasks.filter((t) => t.status === "completed") },
-  ];
-  return groups.map(
-    ({ title, tasks }) =>
-      tasks.length > 0 && (
-        <Section key={title} title={`${title} (${tasks.length})`}>
-          <div className="divide-y divide-line">
-            {tasks.map((task) => (
-              <StaffTask
-                key={task.id}
-                task={task}
-                viewer="hr"
-                joinerName={firstName(joiner.full_name)}
-                open={task.id === taskId}
-              />
-            ))}
-          </div>
-        </Section>
-      ),
-  );
-}
-
-function NotesTab({ joiner }: { joiner: HrJoinerDetail }) {
-  const [writing, setWriting] = useState(false);
+export function CandidateView() {
+  const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("tab") ?? "";
+  const tab: Tab = wanted in tabs ? (wanted as Tab) : "timeline";
   return (
-    <>
-      {writing ? (
-        <NoteForm
-          managerId={joiner.manager_id}
-          managerName={joiner.manager_name}
-          joiner={{ assignmentId: joiner.assignment_id, name: joiner.full_name }}
-          onDone={() => setWriting(false)}
-        />
-      ) : (
-        <Button onClick={() => setWriting(true)}>Write a note</Button>
-      )}
-      {joiner.notes.length === 0 ? (
-        <Empty>No notes about {firstName(joiner.full_name)} yet.</Empty>
-      ) : (
-        <SentNotes notes={joiner.notes} />
-      )}
-    </>
-  );
-}
-
-export function HrJoinerDrawer({ assignmentId, taskId, onClose }: {
-  assignmentId: string;
-  taskId: string | null;
-  onClose: () => void;
-}) {
-  const query = useHrJoiner(assignmentId);
-  const [tab, setTab] = useState<Tab>(taskId ? "tasks" : "overview");
-  return (
-    <Drawer wide title={query.data?.full_name ?? "New joiner"} onClose={onClose}>
-      <Loaded query={query}>
+    <div className="space-y-5">
+      <Link to="/hr/candidates" className="inline-flex items-center gap-1 font-medium text-brand">
+        <ArrowLeft size={16} aria-hidden /> Candidates
+      </Link>
+      <Loaded query={useHrJoiner(id)}>
         {(joiner) => (
           <>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              <Badge tone={bandTone[joiner.band]}>{bandName[joiner.band]}</Badge>
-              {joiner.designation}, {joiner.department} ·{" "}
-              <a href={`mailto:${joiner.email}`} className="font-medium text-brand underline">
-                Send an email
-              </a>
-            </div>
-            <Tabs label="Joiner details" names={tabs} current={tab} onChange={setTab} />
-            <div role="tabpanel" aria-label={tabs[tab]} className="space-y-6">
-              {tab === "overview" && <OverviewTab joiner={joiner} />}
-              {tab === "tasks" && <TasksTab joiner={joiner} taskId={taskId} />}
-              {tab === "notes" && <NotesTab joiner={joiner} />}
-              {tab === "history" && <History events={joiner.history} />}
+            <Header joiner={joiner} />
+            <Tabs
+              label="Candidate details"
+              names={tabs}
+              current={tab}
+              onChange={(name) => setParams({ tab: name }, { replace: true })}
+            />
+            <div role="tabpanel" aria-label={tabs[tab]} className="space-y-5">
+              {tab === "timeline" && <Timeline joiner={joiner} taskId={params.get("task")} />}
+              {tab === "alerts" && <Alerts joiner={joiner} />}
+              {tab === "feedback" && <FeedbackTab joiner={joiner} />}
+              {tab === "audit" && (
+                <Card>
+                  <History events={joiner.history} />
+                </Card>
+              )}
             </div>
           </>
         )}
       </Loaded>
-    </Drawer>
+    </div>
   );
 }

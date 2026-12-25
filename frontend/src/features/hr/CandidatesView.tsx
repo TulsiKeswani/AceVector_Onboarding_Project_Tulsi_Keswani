@@ -1,105 +1,164 @@
-import { ArrowRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { PAGE_SIZE, useHrJoiners, useHrOptions } from "../../api/hooks";
-import type { Band, HrJoiner, Phase } from "../../api/types";
-import { bandName, bandTone, shortDate, stageName } from "../../components/format";
-import { Badge, Button, Card, Empty, Loaded, Pager, inputStyle } from "../../components/ui";
-import type { OpenHrJoiner } from "../../pages/HrDashboard";
-import { Progress } from "../staff/Progress";
+import type { HrJoiner, Stage } from "../../api/types";
+import { bandName, bandTone, dayStageName, dayText, shortDate } from "../../components/format";
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  Empty,
+  Loaded,
+  Pager,
+  inputStyle,
+} from "../../components/ui";
 import { useFilters } from "./useFilters";
 
-function JoinerRow({ joiner, onOpen }: { joiner: HrJoiner; onOpen: OpenHrJoiner }) {
-  const day = joiner.current_day;
+const columns = [
+  "Name and email",
+  "Role and department",
+  "Start and day",
+  "Manager and buddy",
+  "Progress",
+  "Status",
+  "",
+];
+
+const cell = "block py-1 md:table-cell md:px-3 md:py-4 md:align-top";
+
+/** A table row on a computer. On a phone the same cells stack into a card. */
+function Row({ joiner }: { joiner: HrJoiner }) {
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{joiner.full_name}</h2>
-          <p className="text-sm text-muted">
-            {joiner.designation}, {joiner.department} ·{" "}
-            {day < 1 ? `Joins ${shortDate(joiner.joining_date)}` : `Day ${Math.min(day, 90)} of 90`}
-          </p>
-        </div>
+    <tr className="block border-t border-line p-4 first:border-t-0 md:table-row md:p-0">
+      <th scope="row" className={`${cell} text-left font-normal`}>
+        <span className="block font-semibold">{joiner.full_name}</span>
+        <span className="block text-sm break-words text-muted">
+          {/* A long address breaks before the @, not in the middle of a word. */}
+          {joiner.email.split("@")[0]}
+          <wbr />@{joiner.email.split("@")[1]}
+        </span>
+      </th>
+      <td className={cell}>
+        <span className="block">{joiner.designation}</span>
+        <span className="block text-sm text-muted">{joiner.department}</span>
+      </td>
+      <td className={`${cell} md:whitespace-nowrap`}>
+        <span className="block font-medium">{dayText(joiner)}</span>
+        {joiner.current_day >= 1 && (
+          <span className="block text-sm text-muted">Started {shortDate(joiner.joining_date)}</span>
+        )}
+      </td>
+      <td className={cell}>
+        <span className="block">{joiner.manager_name}</span>
+        <span className="block text-sm text-muted">
+          {joiner.buddy_name ? `Buddy: ${joiner.buddy_name}` : "No buddy yet"}
+        </span>
+      </td>
+      <td className={cell}>
+        <span className="flex items-center gap-2">
+          <span
+            role="progressbar"
+            aria-label={`${joiner.full_name}'s progress`}
+            aria-valuenow={joiner.completion_percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="block h-2 w-24 rounded-full bg-line md:w-16"
+          >
+            <span
+              className="block h-full rounded-full bg-brand"
+              style={{ width: `${joiner.completion_percent}%` }}
+            />
+          </span>
+          <span className="text-sm font-semibold">{joiner.completion_percent}%</span>
+        </span>
+      </td>
+      <td className={cell}>
         <Badge tone={bandTone[joiner.band]}>{bandName[joiner.band]}</Badge>
-      </div>
-      <div className="mt-4">
-        <Progress
-          label={`${joiner.full_name}'s progress`}
-          percent={joiner.completion_percent}
-          expected={joiner.expected_percent}
-        />
-      </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted">
-        {joiner.phases.map(({ phase, completed, total }) => (
-          <li key={phase}>
-            {stageName[phase]}: {completed} of {total}
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
-          Manager: {joiner.manager_name} · Buddy: {joiner.buddy_name ?? "not chosen yet"}
-          {joiner.overdue > 0 && ` · ${joiner.overdue} late`}
-        </p>
-        <Button
-          look="secondary"
-          aria-label={`Open ${joiner.full_name}`}
-          onClick={() => onOpen(joiner.assignment_id)}
+        {joiner.overdue > 0 && (
+          <span className="ml-2 text-sm text-bad md:mt-1 md:ml-0 md:block">
+            {joiner.overdue} overdue
+          </span>
+        )}
+      </td>
+      <td className={cell}>
+        <Link
+          to={`/hr/candidates/${joiner.assignment_id}`}
+          aria-label={`View tracker for ${joiner.full_name}`}
+          className="font-semibold whitespace-nowrap text-brand underline"
         >
-          Open <ArrowRight size={16} aria-hidden />
-        </Button>
-      </div>
-    </Card>
+          View tracker
+        </Link>
+      </td>
+    </tr>
   );
 }
 
-export function JoinersView({ onOpen, actions }: { onOpen: OpenHrJoiner; actions: ReactNode }) {
+/** The two risk levels and late work share one filter, because people think of them together. */
+const risks: Record<string, Record<string, string>> = {
+  on_track: { band: "on_track" },
+  at_risk: { band: "at_risk" },
+  delayed: { band: "delayed" },
+  overdue: { overdue: "true" },
+};
+
+export function CandidatesView() {
   const { values, offset, set, setOffset, clear } = useFilters([
     "search",
     "department",
-    "phase",
-    "band",
+    "role",
+    "stage",
+    "risk",
   ]);
-  const departments = useHrOptions().data?.departments ?? [];
+  const options = useHrOptions().data;
+  const { risk, ...rest } = values;
+  const query = useHrJoiners({ ...rest, ...risks[risk] }, offset);
   const filtered = Object.values(values).some(Boolean);
   const choices = [
     {
       name: "department" as const,
       label: "Department",
       all: "All departments",
-      options: departments.map((d) => [d.name, d.name]),
+      options: options?.departments.map((d) => [d.name, d.name]) ?? [],
     },
     {
-      name: "phase" as const,
+      name: "role" as const,
+      label: "Role",
+      all: "All roles",
+      options: options?.templates.map((t) => [t.designation, t.designation]) ?? [],
+    },
+    {
+      name: "stage" as const,
       label: "Stage",
       all: "All stages",
-      options: (Object.keys(stageName) as Phase[]).map((p) => [p, stageName[p]]),
+      options: (Object.keys(dayStageName) as Stage[]).map((s) => [s, dayStageName[s]]),
     },
     {
-      name: "band" as const,
+      name: "risk" as const,
       label: "Status",
       all: "Any status",
-      options: (Object.keys(bandName) as Band[]).map((b) => [b, bandName[b]]),
+      options: [...Object.entries(bandName), ["overdue", "Has overdue steps"]],
     },
   ];
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">New joiners</h1>
-        <div className="flex flex-wrap gap-2">{actions}</div>
+        <h1 className="text-2xl font-bold">Candidates</h1>
+        <ButtonLink to="/hr/candidates/new">
+          <UserPlus size={16} aria-hidden /> Add candidate
+        </ButtonLink>
       </div>
-      <div role="search" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div role="search" className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <input
           type="search"
-          aria-label="Search by name, role or manager"
-          placeholder="Name, role or manager"
+          aria-label="Search by name or email"
+          placeholder="Name or email"
           maxLength={100}
           value={values.search}
           onChange={(event) => set("search", event.target.value)}
           className={`${inputStyle} col-span-2 md:col-span-1`}
         />
-        {choices.map(({ name, label, all, options }) => (
+        {choices.map(({ name, label, all, options: list }) => (
           <select
             key={name}
             aria-label={label}
@@ -108,7 +167,7 @@ export function JoinersView({ onOpen, actions }: { onOpen: OpenHrJoiner; actions
             className={inputStyle}
           >
             <option value="">{all}</option>
-            {options.map(([value, text]) => (
+            {list.map(([value, text]) => (
               <option key={value} value={value}>
                 {text}
               </option>
@@ -116,7 +175,7 @@ export function JoinersView({ onOpen, actions }: { onOpen: OpenHrJoiner; actions
           </select>
         ))}
       </div>
-      <Loaded query={useHrJoiners(values, offset)}>
+      <Loaded query={query}>
         {({ items, total }) => (
           <>
             {items.length === 0 ? (
@@ -124,10 +183,24 @@ export function JoinersView({ onOpen, actions }: { onOpen: OpenHrJoiner; actions
                 {filtered ? "Nobody matches these filters." : "Nobody is being onboarded right now."}
               </Empty>
             ) : (
-              <div className="grid gap-5 md:grid-cols-2">
-                {items.map((joiner) => (
-                  <JoinerRow key={joiner.assignment_id} joiner={joiner} onOpen={onOpen} />
-                ))}
+              <div className="rounded-xl border border-line bg-white">
+                <table className="block w-full md:table">
+                  <caption className="sr-only">Everyone being onboarded</caption>
+                  <thead className="sr-only md:not-sr-only md:table-header-group">
+                    <tr className="border-b border-line text-left text-sm text-muted">
+                      {columns.map((name) => (
+                        <th key={name} scope="col" className="px-3 py-3 font-medium">
+                          {name || <span className="sr-only">Actions</span>}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="block md:table-row-group">
+                    {items.map((joiner) => (
+                      <Row key={joiner.assignment_id} joiner={joiner} />
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
             <Pager total={total} size={PAGE_SIZE} offset={offset} onChange={setOffset} />

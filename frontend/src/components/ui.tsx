@@ -1,12 +1,16 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+import { Link } from "react-router-dom";
 
 const buttonStyles = {
   primary: "bg-brand text-white hover:bg-brand-dark",
   secondary: "border border-line bg-white text-ink hover:bg-canvas",
   quiet: "text-brand hover:bg-brand-soft",
 };
+
+const buttonShape =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   look?: keyof typeof buttonStyles;
@@ -19,11 +23,24 @@ export function Button({ look = "primary", busy, className = "", children, ...re
       type="button"
       {...rest}
       disabled={busy || rest.disabled}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${buttonStyles[look]} ${className}`}
+      className={`${buttonShape} ${buttonStyles[look]} ${className}`}
     >
       {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
       {children}
     </button>
+  );
+}
+
+/** A link that looks like a button, for moving to another page. */
+export function ButtonLink({ to, look = "primary", children }: {
+  to: string;
+  look?: keyof typeof buttonStyles;
+  children: ReactNode;
+}) {
+  return (
+    <Link to={to} className={`${buttonShape} ${buttonStyles[look]}`}>
+      {children}
+    </Link>
   );
 }
 

@@ -1,23 +1,32 @@
-import { BarChart3, FlaskConical, ListTodo, MessageSquareText, UserPlus, Users } from "lucide-react";
+import {
+  FileStack,
+  FlaskConical,
+  House,
+  ListTodo,
+  MessageSquareText,
+  ShieldAlert,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
-import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useSuggestedNotes, useWork } from "../api/hooks";
+import { useEscalations, useSuggestedNotes, useWork } from "../api/hooks";
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { Shell } from "../components/Shell";
-import { Button } from "../components/ui";
-import { AddJoiner, type Suggested } from "../features/hr/AddJoiner";
+import { Button, ButtonLink } from "../components/ui";
+import { CandidateView } from "../features/hr/CandidateView";
+import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
-import { HrJoinerDrawer } from "../features/hr/HrJoinerDrawer";
+import { EscalationsView } from "../features/hr/EscalationsView";
+import { HomeView } from "../features/hr/HomeView";
 import { HrNotesView } from "../features/hr/HrNotesView";
-import { JoinersView } from "../features/hr/JoinersView";
-import { OverviewView } from "../features/hr/OverviewView";
+import { NewCandidate } from "../features/hr/NewCandidate";
+import { TemplatesView } from "../features/hr/TemplatesView";
 import { WorkView } from "../features/hr/WorkView";
 
 export type OpenHrJoiner = (assignmentId: string, taskId?: string | null) => void;
-
-type Panel = { name: "ask" | "demo" } | { name: "add"; suggested?: Suggested };
 
 const examples = [
   "Where are the onboarding bottlenecks?",
@@ -25,81 +34,90 @@ const examples = [
   "Who is waiting on IT?",
 ];
 
-export function HrDashboard({ me }: { me: Me }) {
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [params, setParams] = useSearchParams();
-  const { search } = useLocation();
-  const work = useWork({ for_hr: "true" });
-  const suggested = useSuggestedNotes();
-  const joinerId = params.get("joiner");
-
-  // Filters stay in the address, so closing a joiner returns to the same list.
-  const show = (assignmentId: string | null, taskId?: string | null) => {
-    setPanel(null);
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.delete("joiner");
-      next.delete("task");
-      if (assignmentId) next.set("joiner", assignmentId);
-      if (taskId) next.set("task", taskId);
-      return next;
-    });
+/** Addresses from before the HR pages moved, so saved links still work. */
+function OldAddress() {
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const joiner = params.get("joiner");
+  if (joiner) {
+    const task = params.get("task");
+    return <Navigate to={`/hr/candidates/${joiner}${task ? `?task=${task}` : ""}`} replace />;
+  }
+  const moved: Record<string, string> = {
+    "/joiners": "/hr/candidates",
+    "/work": "/hr/work",
+    "/notes": "/hr/notes",
   };
-  const open: OpenHrJoiner = (assignmentId, taskId) => show(assignmentId, taskId);
+  return <Navigate to={{ pathname: moved[pathname] ?? "/hr", search }} replace />;
+}
+
+export function HrDashboard({ me }: { me: Me }) {
+  const [panel, setPanel] = useState<"ask" | "demo" | null>(null);
+  const navigate = useNavigate();
+  const work = useWork({ for_hr: "true" });
+  const waiting = useEscalations({ status: "pending" });
+  const suggested = useSuggestedNotes();
   const close = () => setPanel(null);
+  const open: OpenHrJoiner = (assignmentId, taskId) => {
+    close();
+    navigate(`/hr/candidates/${assignmentId}${taskId ? `?task=${taskId}` : ""}`);
+  };
 
   const tabs = [
-    { to: "/overview", label: "Overview", icon: BarChart3 },
-    { to: "/joiners", label: "Joiners", icon: Users },
-    { to: "/work", label: "Work", icon: ListTodo, count: work.data?.total },
+    { to: "/hr", label: "Home", icon: House, end: true },
+    { to: "/hr/candidates", label: "Candidates", icon: Users },
     {
-      to: "/notes",
+      to: "/hr/escalations",
+      label: "Escalations",
+      icon: ShieldAlert,
+      count: waiting.data?.total,
+    },
+    { to: "/hr/templates", label: "Templates", icon: FileStack },
+    { to: "/hr/work", label: "Work", icon: ListTodo, count: work.data?.total },
+    {
+      to: "/hr/notes",
       label: "Notes",
       icon: MessageSquareText,
       count: suggested.data?.items.filter((n) => !n.last_note_at).length,
     },
   ];
-  const add = (
-    <Button look="secondary" onClick={() => setPanel({ name: "add" })}>
-      <UserPlus size={16} aria-hidden /> Add new joiner
-    </Button>
-  );
-  const overviewActions = (
+  const homeActions = (
     <>
       {me.demo_controls && (
-        <Button look="quiet" onClick={() => setPanel({ name: "demo" })}>
+        <Button look="quiet" onClick={() => setPanel("demo")}>
           <FlaskConical size={16} aria-hidden /> Demo controls
         </Button>
       )}
-      {add}
+      <ButtonLink look="secondary" to="/hr/candidates/new">
+        <UserPlus size={16} aria-hidden /> Add candidate
+      </ButtonLink>
     </>
   );
 
   return (
-    <Shell me={me} tabs={tabs} onAsk={() => setPanel({ name: "ask" })}>
+    <Shell me={me} tabs={tabs} onAsk={() => setPanel("ask")}>
       <Routes>
-        <Route path="/overview" element={<OverviewView actions={overviewActions} />} />
-        <Route path="/joiners" element={<JoinersView onOpen={open} actions={add} />} />
-        <Route path="/work" element={<WorkView onOpen={open} />} />
-        <Route path="/notes" element={<HrNotesView />} />
-        <Route path="*" element={<Navigate to={{ pathname: "/overview", search }} replace />} />
+        <Route path="/hr" element={<HomeView actions={homeActions} />} />
+        <Route path="/hr/candidates" element={<CandidatesView />} />
+        <Route path="/hr/candidates/new" element={<NewCandidate />} />
+        <Route path="/hr/candidates/:id" element={<CandidateView />} />
+        <Route path="/hr/escalations" element={<EscalationsView />} />
+        <Route path="/hr/templates" element={<TemplatesView />} />
+        <Route path="/hr/work" element={<WorkView onOpen={open} />} />
+        <Route path="/hr/notes" element={<HrNotesView />} />
+        <Route path="*" element={<OldAddress />} />
       </Routes>
 
-      {joinerId && !panel && (
-        <HrJoinerDrawer
-          key={joinerId}
-          assignmentId={joinerId}
-          taskId={params.get("task")}
-          onClose={() => show(null)}
+      {panel === "demo" && (
+        <DemoDrawer
+          onAdd={(chosen) => {
+            close();
+            navigate(`/hr/candidates/new?${new URLSearchParams({ ...chosen })}`);
+          }}
+          onClose={close}
         />
       )}
-      {panel?.name === "add" && (
-        <AddJoiner suggested={panel.suggested} onAdded={(id) => open(id)} onClose={close} />
-      )}
-      {panel?.name === "demo" && (
-        <DemoDrawer onAdd={(chosen) => setPanel({ name: "add", suggested: chosen })} onClose={close} />
-      )}
-      {panel?.name === "ask" && (
+      {panel === "ask" && (
         <AskDrawer<HrAnswer>
           title="Ask about onboarding"
           path="/hr/ask"

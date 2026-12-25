@@ -6,7 +6,7 @@ import { useChange, useDemoOptions } from "../../api/hooks";
 import type { DemoOptions } from "../../api/types";
 import { useToast } from "../../components/Toast";
 import { Button, Drawer, Empty, Loaded, Section, inputStyle } from "../../components/ui";
-import type { Suggested } from "./AddJoiner";
+import type { Suggested } from "./NewCandidate";
 
 function TryOn({ title, help, button, path, people }: {
   title: string;
@@ -79,14 +79,14 @@ export function DemoDrawer({ onAdd, onClose }: {
           <>
             <TryOn
               title="A new joiner misses POSH training"
-              help="Makes their mandatory training late. Their manager gets an alert, and a note is suggested to you."
+              help="Makes their mandatory training late. Their manager gets an alert, and an item enters your escalations."
               button="Miss training"
               path="missed-training"
               people={options.missed_training}
             />
             <TryOn
               title="Negative Day 30 feedback"
-              help="Gives their Day 30 check-in a low answer. Their manager sees it. You only see that support is suggested."
+              help="Gives their Day 30 check-in a low answer. They share it with their manager and HR, so it enters your escalations."
               button="Give a low answer"
               path="low-day-30"
               people={options.low_day_30}

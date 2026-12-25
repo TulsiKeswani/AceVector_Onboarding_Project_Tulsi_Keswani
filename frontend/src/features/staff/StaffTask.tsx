@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useChange } from "../../api/hooks";
 import type { Party, Task, TaskAction } from "../../api/types";
-import { shortDate, statusName } from "../../components/format";
+import { dateAndTime, partName, shortDate, statusName } from "../../components/format";
 import { Badge, Button, inputStyle } from "../../components/ui";
 
 interface ActionText {
@@ -144,10 +144,13 @@ export function StaffTask({ task, viewer, joinerName, open }: {
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{task.title}</span>
           <span className="block text-sm text-muted">
+            {viewer === "hr" && `${partName[task.responsible]} · `}
             {statusName[task.status]} · Due {shortDate(task.due_date)}
+            {viewer === "hr" && task.completed_at && ` · Done ${dateAndTime(task.completed_at)}`}
             {waiting && ` · Waiting on ${waiting}`}
           </span>
         </span>
+        {viewer === "hr" && task.is_compliance && <Badge tone="brand">Mandatory</Badge>}
         {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
         <ChevronDown size={18} aria-hidden className="shrink-0 text-muted group-open:rotate-180" />
       </summary>

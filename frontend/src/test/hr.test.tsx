@@ -1,7 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import type { HrJoiner, HrJoinerDetail, Me, Overview, SuggestedNote, WorkItem } from "../api/types";
+import type {
+  Escalation,
+  HrJoiner,
+  HrJoinerDetail,
+  Me,
+  Overview,
+  SuggestedNote,
+  Template,
+  WorkItem,
+} from "../api/types";
 import { type Reply, open, reply } from "./open";
 
 const me: Me = {
@@ -40,11 +49,26 @@ const overview: Overview = {
   ],
   surveys: { responses: 2, min_responses: 3, average: null, blockers: [] },
   feedback: { given: 1, joiners: 1, joiners_without: 4 },
+  stages: {
+    pre_joining: 0,
+    day_1_15: 3,
+    day_16_30: 1,
+    day_31_60: 0,
+    day_61_90: 1,
+    after_90: 0,
+  },
+  pulse_trend: [
+    { checkpoint_day: 7, responses: 4, average: 3.5 },
+    { checkpoint_day: 14, responses: 1, average: null },
+  ],
+  pulse_alerts: 2,
+  pending_escalations: 1,
 };
 
 const joiner: HrJoiner = {
   assignment_id: "a1",
   full_name: "Sneha Iyer",
+  email: "sneha.iyer@example.com",
   designation: "People Operations Associate",
   department: "HR",
   manager_id: "m1",
@@ -53,6 +77,7 @@ const joiner: HrJoiner = {
   joining_date: "2026-01-12",
   current_day: 9,
   phase: "onboarding",
+  stage: "day_1_15",
   completion_percent: 35,
   expected_percent: 60,
   band: "delayed",
@@ -62,9 +87,77 @@ const joiner: HrJoiner = {
   alert_status: "open",
 };
 
+const escalation: Escalation = {
+  id: "x1",
+  assignment_id: "a1",
+  joiner_name: "Sneha Iyer",
+  department: "HR",
+  manager_name: "Ananya Sharma",
+  kind: "compliance_overdue",
+  status: "pending",
+  severity: "high",
+  confidential: false,
+  send_to: "manager",
+  reason: "Mandatory training overdue: POSH",
+  message: "POSH is overdue.",
+  tasks: ["POSH"],
+  survey_id: null,
+  source: "fallback",
+  created_at: "2026-01-20T10:00:00Z",
+  updated_at: "2026-01-20T10:00:00Z",
+  sent_at: null,
+  decided_by: null,
+  decided_at: null,
+  resolution: null,
+};
+const confidential: Escalation = {
+  ...escalation,
+  id: "x2",
+  kind: "low_check_in",
+  confidential: true,
+  send_to: "joiner",
+  reason: "Day 7 check-in was low and sent to HR in confidence",
+  message: "Can we talk?",
+  tasks: [],
+  survey_id: "s7",
+};
+
+const noAnswer = { rating: null, blocker_tag: null, comment: null };
+
 const detail: HrJoinerDetail = {
   ...joiner,
-  email: "sneha.iyer@example.com",
+  phone: null,
+  buddy_id: null,
+  template_key: "people_operations",
+  invite_status: "failed",
+  invite_sent_at: null,
+  check_ins: [
+    {
+      id: "s7",
+      checkpoint_day: 7,
+      state: "submitted",
+      visibility: "hr_confidential_skip_manager",
+      submitted_at: "2026-01-19T10:00:00Z",
+      ...noAnswer,
+    },
+    {
+      id: "s14",
+      checkpoint_day: 14,
+      state: "submitted",
+      visibility: "private",
+      submitted_at: "2026-01-20T10:00:00Z",
+      ...noAnswer,
+    },
+    {
+      id: null,
+      checkpoint_day: 30,
+      state: "upcoming",
+      visibility: null,
+      submitted_at: null,
+      ...noAnswer,
+    },
+  ],
+  escalations: [escalation],
   can_sign_in: false,
   tasks: [
     {
@@ -75,6 +168,7 @@ const detail: HrJoinerDetail = {
       status: "in_progress",
       due_date: "2026-01-13",
       due_day: 1,
+      completed_at: null,
       is_overdue: true,
       is_compliance: false,
       requires_review: false,
@@ -91,13 +185,14 @@ const detail: HrJoinerDetail = {
     },
   ],
   feedback_count: 1,
-  support: [{ id: "s1", type: "one_on_one", status: "open", created_at: "2026-01-20T10:00:00Z" }],
+  support: [{ id: "s1", type: "one_on_one", status: "open", scheduled_at: null, created_at: "2026-01-20T10:00:00Z" }],
   notes: [],
   history: [
     {
       id: "e1",
       at: "2026-01-02T10:00:00Z",
       who: "Meera Nair",
+      role: "hr",
       action: "provision",
       task_title: "Onboarding plan",
       status_before: null,
@@ -131,10 +226,48 @@ const suggestion: SuggestedNote = {
   last_note_at: null,
 };
 
+const template: Template = {
+  key: "product_associate",
+  designation: "Product Associate",
+  steps: 1,
+  joiners: 0,
+  tasks: [
+    {
+      id: "tt1",
+      title: "Shadow a Product Session",
+      summary: "Join one session.",
+      phase: "onboarding",
+      due_day: 10,
+      responsible: "joiner",
+      accountable: "manager",
+      consulted: ["buddy"],
+      informed: ["hr"],
+      requires_review: false,
+      is_compliance: false,
+      needs_link: false,
+      survey_checkpoint: null,
+      guide: null,
+    },
+  ],
+};
+
+const summary = {
+  answer: "One joiner is delayed.",
+  actions: ["Chase IT support for 1 overdue step."],
+  citations: [{ text: "Sneha Iyer", assignment_id: "a1" }],
+  source: "fallback",
+  degraded: true,
+  generated_at: "2026-01-21T10:00:00Z",
+};
+
 const page = "limit=20&offset=0";
 const routes: Record<string, Reply> = {
   "GET /auth/me": me,
   "GET /hr/overview": overview,
+  "GET /hr/summary": summary,
+  [`GET /hr/escalations?status=pending&${page}`]: [escalation],
+  "GET /hr/templates": [template],
+  "GET /hr/templates/product_associate": template,
   [`GET /hr/work?for_hr=true&${page}`]: [work],
   [`GET /hr/suggested-notes?${page}`]: [suggestion],
   [`GET /hr/notes?${page}`]: [],
@@ -149,6 +282,9 @@ const routes: Record<string, Reply> = {
       { id: "m1", name: "Ananya Sharma", department_id: "d1" },
       { id: "m2", name: "Tara Bose", department_id: "d2" },
     ],
+    buddies: [
+      { id: "b1", name: "Arjun Das", department_id: "d2", designation: "PM", supporting: 1 },
+    ],
     templates: [{ key: "product_associate", designation: "Product Associate" }],
     sample: null,
   },
@@ -156,19 +292,25 @@ const routes: Record<string, Reply> = {
 
 const sentBody = (call: [string, RequestInit]) => JSON.parse(call[1].body as string);
 
-test("overview shows group figures and hides small survey groups", async () => {
+test("home shows group figures and hides averages that could point to one person", async () => {
   open("/", routes);
   expect(await screen.findByText("61%")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Overdue steps/ })).toHaveAttribute(
+    "href",
+    "/hr/escalations",
+  );
+  expect(screen.getByRole("link", { name: /Pulse alerts/ })).toHaveTextContent("2");
   expect(screen.getByText(/1 joiner has no buddy yet/)).toBeVisible();
-  expect(screen.getByText("IT support")).toBeVisible();
-  expect(screen.getByText(/appear once 3 people have answered/)).toBeVisible();
   expect(screen.getByText(/up from 1 the week before/)).toBeVisible();
+  expect(screen.getByText("3.5")).toBeVisible();
+  expect(screen.getByText("Hidden")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Demo controls" })).toBeNull();
+  expect(await screen.findByRole("link", { name: /Review Sneha Iyer/ })).toBeVisible();
 });
 
 test("a failed load offers another try", async () => {
   let fail = true;
-  const { user } = open("/overview", {
+  const { user } = open("/hr", {
     ...routes,
     "GET /hr/overview": () => (fail ? reply("The server had a problem.", 400) : reply(overview)),
   });
@@ -178,56 +320,51 @@ test("a failed load offers another try", async () => {
   expect(await screen.findByText("61%")).toBeVisible();
 });
 
-test("the summary shows next steps and says when AI was not used", async () => {
-  const { user } = open("/overview", {
-    ...routes,
-    "POST /hr/summary": {
-      answer: "One joiner is delayed.",
-      actions: ["Chase IT support for 1 overdue step."],
-      citations: [],
-      source: "fallback",
-      degraded: true,
-      generated_at: "2026-01-21T10:00:00Z",
-    },
-  });
-  await user.click(await screen.findByRole("button", { name: "Write a summary" }));
+test("the brief starts from rules, lists its evidence, and says when AI was not used", async () => {
+  const { user, calls } = open("/hr", { ...routes, "POST /hr/summary": summary });
   expect(await screen.findByText("One joiner is delayed.")).toBeVisible();
   expect(screen.getByText(/Chase IT support/)).toBeVisible();
-  expect(screen.getByText(/AI assistant is not available/)).toBeVisible();
+  expect(screen.getByText("Written by rules from live data")).toBeVisible();
+  expect(screen.getByText(/Last updated/)).toBeVisible();
+  expect(calls("POST")).toHaveLength(0);
+  await user.click(screen.getByText("Evidence (E1)"));
+  expect(screen.getByRole("link", { name: "Sneha Iyer" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Refresh AI brief" }));
+  expect(await screen.findByText("Basic version: AI is not available")).toBeVisible();
 });
 
-test("joiners can be filtered, and closing one returns to the same list", async () => {
+test("candidates can be filtered and opened", async () => {
   const { user, calls } = open("/joiners", {
     ...routes,
-    [`GET /hr/joiners?band=delayed&${page}`]: [joiner],
+    [`GET /hr/joiners?overdue=true&${page}`]: [joiner],
   });
-  await user.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "delayed");
+  await user.selectOptions(await screen.findByRole("combobox", { name: "Status" }), "overdue");
   await waitFor(() =>
-    expect(calls("GET").some(([url]) => url.includes("band=delayed"))).toBe(true),
+    expect(calls("GET").some(([url]) => url.includes("overdue=true"))).toBe(true),
   );
-  await user.click(await screen.findByRole("button", { name: "Open Sneha Iyer" }));
-  const drawer = await screen.findByRole("dialog", { name: "Sneha Iyer" });
-  await user.click(within(drawer).getByRole("button", { name: "Close" }));
-  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("delayed");
+  const row = await screen.findByRole("row", { name: /Sneha Iyer/ });
+  expect(row).toHaveTextContent("Day 9 / 90");
+  await user.click(within(row).getByRole("link", { name: "View tracker for Sneha Iyer" }));
+  expect(await screen.findByRole("heading", { name: "Sneha Iyer" })).toBeVisible();
+  expect(screen.getByText("Email failed")).toBeVisible();
 });
 
 test("HR marks IT work as done from the work list", async () => {
-  const { user, calls } = open("/work", {
+  const { user, calls } = open("/hr/work", {
     ...routes,
     [`GET /hr/work?${page}`]: [work],
     "POST /tasks/t1/complete": { id: "t1", status: "completed" },
   });
   const [mine] = await screen.findAllByRole("button", { name: /Set Up Workspace/ });
   await user.click(mine!);
-  const drawer = await screen.findByRole("dialog");
-  expect(await within(drawer).findByText(/IT, and you mark it as done/)).toBeVisible();
-  await user.click(within(drawer).getByRole("button", { name: "Mark as complete" }));
+  expect(await screen.findByText(/IT, and you mark it as done/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mark as complete" }));
   expect(await screen.findByText("Task completed")).toBeVisible();
   expect(calls("POST")[0]![0]).toBe("/api/tasks/t1/complete");
 });
 
 test("a suggested note is edited and only sent after review", async () => {
-  const { user, calls } = open("/notes", {
+  const { user, calls } = open("/hr/notes", {
     ...routes,
     "POST /hr/notes": { id: "n1", status: "sent" },
   });
@@ -246,41 +383,128 @@ test("a suggested note is edited and only sent after review", async () => {
   });
 });
 
-test("adding a joiner offers only that department's managers, then a sign-up link", async () => {
-  const { user, calls } = open("/joiners", {
+test("adding a candidate previews the plan and only sends what was chosen", async () => {
+  const { user, calls } = open("/hr/candidates/new", {
     ...routes,
-    "POST /hr/joiners": { id: "a1", status: "added" },
-    "POST /hr/joiners/a1/invite": { token: "secret-token", expires_at: "2026-01-28T10:00:00Z" },
+    "POST /hr/joiners": { id: "a1", status: "invite_failed" },
   });
-  await user.click(await screen.findByRole("button", { name: "Add new joiner" }));
-  const form = await screen.findByRole("dialog", { name: "Add a new joiner" });
-  await user.type(await within(form).findByLabelText("Full name"), "Devika Shah");
-  await user.type(within(form).getByLabelText("Work email"), "devika@example.com");
-  await user.selectOptions(within(form).getByLabelText("Department"), "Product");
-  await user.selectOptions(within(form).getByLabelText(/^Role/), "Product Associate");
-  const manager = within(form).getByLabelText(/^Manager/);
+  await user.type(await screen.findByLabelText("Full name"), "Devika Shah");
+  await user.type(screen.getByLabelText("Work email"), "devika@example.com");
+  await user.selectOptions(screen.getByLabelText("Department"), "Product");
+  await user.selectOptions(screen.getByLabelText(/^Role/), "Product Associate");
+  expect(await screen.findByText(/Shadow a Product Session/)).toBeVisible();
+  const manager = screen.getByLabelText(/^Hiring manager/);
   expect(within(manager).queryByText("Ananya Sharma")).toBeNull();
   await user.selectOptions(manager, "Tara Bose");
-  await user.type(within(form).getByLabelText("Joining date"), "2026-02-01");
-  await user.click(within(form).getByRole("button", { name: "Add new joiner" }));
-  expect(await screen.findByText("Devika Shah was added")).toBeVisible();
-  expect(sentBody(calls("POST")[0]!)).toMatchObject({ manager_id: "m2", department_id: "d2" });
+  await user.selectOptions(screen.getByLabelText(/^Buddy/), "b1");
+  await user.type(screen.getByLabelText(/^Start date/), "2026-02-01");
+  expect(screen.getByRole("checkbox", { name: /welcome email/ })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Create and start onboarding" }));
+  expect(await screen.findByText(/was added, but the welcome email was not sent/)).toBeVisible();
+  expect(sentBody(calls("POST")[0]!)).toMatchObject({
+    manager_id: "m2",
+    buddy_id: "b1",
+    phone: null,
+    send_invite: true,
+  });
+  expect(await screen.findByRole("heading", { name: "Sneha Iyer" })).toBeVisible();
+});
 
-  await user.click(await screen.findByRole("button", { name: "Create sign-up link" }));
+test("a failed welcome email can be sent again, or replaced by a link", async () => {
+  const { user } = open("/hr/candidates/a1", {
+    ...routes,
+    "POST /hr/joiners/a1/invite-email": { status: "sent", message: "The email was sent." },
+    "POST /hr/joiners/a1/invite": { token: "secret-token", expires_at: "2026-01-28T10:00:00Z" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Resend welcome email" }));
+  await user.click(screen.getByRole("button", { name: "Send welcome email" }));
+  expect(await screen.findByText("The email was sent.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Create sign-up link" }));
   const link = await screen.findByRole("textbox", { name: "Sign-up link" });
   expect(link).toHaveValue(`${window.location.origin}/welcome#secret-token`);
 });
 
-test("HR sees that support happened, but not what was said", async () => {
-  open("/joiners?joiner=a1", routes);
-  const drawer = await screen.findByRole("dialog", { name: "Sneha Iyer" });
-  expect(await within(drawer).findByText(/One-to-one meeting/)).toBeVisible();
-  expect(within(drawer).getByText("Feedback given: 1 time")).toBeVisible();
-  expect(within(drawer).getByText(/stay between them and their manager/)).toBeVisible();
+test("private answers stay private, and opening a confidential one needs a second step", async () => {
+  const { user, calls } = open("/hr/candidates/a1?tab=feedback", {
+    ...routes,
+    "POST /hr/joiners/a1/check-ins/s7/open": {
+      checkpoint_day: 7,
+      rating: 1,
+      blocker_tag: "none",
+      comment: "Please keep this quiet",
+    },
+  });
+  expect(await screen.findByText("They chose not to show this answer to HR.")).toBeVisible();
+  expect(screen.getByText("CONFIDENTIAL — DO NOT NOTIFY MANAGER")).toBeVisible();
+  expect(screen.getByText(/What was said stays between Sneha and their manager/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Read their answer" }));
+  expect(screen.getByText(/Your name and the time will be recorded/)).toBeVisible();
+  expect(calls("POST")).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Open answer" }));
+  expect(await screen.findByText(/Please keep this quiet/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Hide answer" }));
+  expect(screen.queryByText(/Please keep this quiet/)).toBeNull();
+});
+
+test("an escalation is edited, approved and dismissed only by a person", async () => {
+  const { user, calls } = open("/hr/escalations", {
+    ...routes,
+    [`GET /hr/escalations?status=pending&${page}`]: [confidential, escalation],
+    "POST /hr/escalations/x1/message": { id: "x1", status: "pending" },
+    "POST /hr/escalations/x1/approve": { id: "x1", status: "sent" },
+    "POST /hr/escalations/x1/dismiss": { id: "x1", status: "dismissed" },
+  });
+  expect(await screen.findByText("CONFIDENTIAL — DO NOT NOTIFY MANAGER")).toBeVisible();
+  // The confidential message goes to the joiner, never to the manager.
+  expect(screen.getByRole("button", { name: "Approve and send to Sneha Iyer" })).toBeVisible();
+
+  const last = (name: string) => screen.getAllByRole("button", { name }).at(-1)!;
+  await user.click(last("Edit draft"));
+  const box = screen.getByRole("textbox", { name: "Message to Ananya Sharma" });
+  await user.type(box, " Thanks!");
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(await screen.findByText("Draft saved")).toBeVisible();
+  expect(sentBody(calls("POST")[0]!)).toEqual({ message: "POSH is overdue. Thanks!" });
+
+  await user.click(screen.getByRole("button", { name: "Approve and send to Ananya Sharma" }));
+  expect(await screen.findByText("Sent to Ananya Sharma")).toBeVisible();
+
+  await user.click(last("Dismiss"));
+  await user.type(screen.getByRole("textbox", { name: /Why is no action needed/ }), "Booked");
+  await user.click(last("Dismiss"));
+  await waitFor(() => expect(calls("POST")).toHaveLength(3));
+  expect(sentBody(calls("POST")[2]!)).toEqual({ note: "Booked" });
+});
+
+test("a template shows every RACI owner, and a new step is sent with its owners", async () => {
+  const { user, calls } = open("/hr/templates", {
+    ...routes,
+    "POST /hr/templates/product_associate/tasks": { id: "tt2", status: "added" },
+  });
+  expect(await screen.findByText("Shadow a Product Session")).toBeVisible();
+  for (const part of ["Responsible", "Accountable", "Consulted", "Informed"]) {
+    expect(screen.getByText(part)).toBeVisible();
+  }
+  await user.click(screen.getByRole("button", { name: "Add step" }));
+  const form = screen.getByRole("dialog");
+  expect(within(form).getByText(/Plans already running stay the same/)).toBeVisible();
+  await user.type(within(form).getByLabelText("Title"), "Meet a customer");
+  await user.type(within(form).getByLabelText(/^Short guide/), "Listen and take notes.");
+  await user.type(within(form).getByLabelText(/^Due day/), "20");
+  await user.selectOptions(within(form).getByLabelText("Buddy"), "consulted");
+  await user.click(within(form).getByRole("button", { name: "Add step" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toMatchObject({
+    title: "Meet a customer",
+    due_day: 20,
+    responsible: "joiner",
+    consulted: ["buddy"],
+    informed: [],
+  });
 });
 
 test("answers list their facts and open the people they mention", async () => {
-  const { user } = open("/overview", {
+  const { user } = open("/hr", {
     ...routes,
     "POST /hr/ask": {
       answer: "Sneha Iyer is waiting on IT support.",
@@ -296,11 +520,11 @@ test("answers list their facts and open the people they mention", async () => {
   await user.click(screen.getByRole("button", { name: "Who is waiting on IT?" }));
   expect(await screen.findByText("1 overdue step is waiting on IT support.")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Open Sneha Iyer" }));
-  expect(await screen.findByRole("dialog", { name: "Sneha Iyer" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Sneha Iyer" })).toBeVisible();
 });
 
 test("demo controls appear only when the server allows them", async () => {
-  const { user, calls } = open("/overview", {
+  const { user, calls } = open("/hr", {
     ...routes,
     "GET /auth/me": { ...me, demo_controls: true },
     "GET /hr/demo": {
@@ -354,16 +578,14 @@ test("sample details fill in the whole form when the server offers them", async 
     template_key: "product_associate",
     manager_id: "m2",
   };
-  const { user, calls } = open("/joiners", {
+  const { user, calls } = open("/hr/candidates/new", {
     ...routes,
     "GET /hr/options": { ...(routes["GET /hr/options"] as object), sample },
-    "POST /hr/joiners": { id: "a1", status: "added" },
+    "POST /hr/joiners": { id: "a1", status: "invite_sent" },
   });
-  await user.click(await screen.findByRole("button", { name: "Add new joiner" }));
-  const form = await screen.findByRole("dialog", { name: "Add a new joiner" });
-  await user.click(await within(form).findByRole("button", { name: "Fill in sample details" }));
-  await user.click(within(form).getByRole("button", { name: "Add new joiner" }));
-  expect(await screen.findByText("Maya Thomas was added")).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Fill in sample details" }));
+  await user.click(screen.getByRole("button", { name: "Create and start onboarding" }));
+  expect(await screen.findByText(/Maya Thomas was added and the welcome email/)).toBeVisible();
   const body = sentBody(calls("POST")[0]!);
   expect(body).toMatchObject(sample);
   expect(body.joining_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);

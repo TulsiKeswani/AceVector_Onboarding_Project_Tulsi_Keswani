@@ -15,6 +15,7 @@ const eventText: Record<string, string> = {
   override: "corrected the status of",
   survey: "sent the check-in for",
   demo: "used a demo control on",
+  became_overdue: "became overdue:",
   // The plan, alerts, support and notes
   provision: "created the",
   assign_buddy: "chose the buddy for the",
@@ -26,7 +27,19 @@ const eventText: Record<string, string> = {
   acknowledge: "saw",
   send: "sent a",
   read: "read a",
+  reassign_manager: "changed the manager for the",
+  switch_template: "changed the role for the",
+  CANDIDATE_INVITE_SENT: "sent the welcome email for the",
+  CANDIDATE_INVITE_FAILED: "could not send the welcome email for the",
+  edit: "edited an",
+  resolve: "resolved an",
+  dismiss: "dismissed an",
+  submitted: "sent the",
+  CONFIDENTIAL_VIEWED_BY_HR: "opened the confidential",
+  CONFIDENTIAL_RESOLVED: "resolved the confidential",
 };
+
+const roleName: Record<string, string> = { hr: "HR", manager: "Manager", employee: "Employee" };
 
 /** Every recorded change, newest first. */
 export function History({ events }: { events: HistoryEvent[] }) {
@@ -36,7 +49,8 @@ export function History({ events }: { events: HistoryEvent[] }) {
       {events.map((event) => (
         <li key={event.id} className="py-3">
           <p>
-            <span className="font-medium">{event.who}</span>{" "}
+            <span className="font-medium">{event.who}</span>
+            {event.role && roleName[event.role] && ` (${roleName[event.role]})`}{" "}
             {eventText[event.action] ?? "changed"}{" "}
             <span className="font-medium">{event.task_title}</span>
           </p>

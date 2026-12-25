@@ -15,6 +15,8 @@ export interface Tab {
   icon: LucideIcon;
   /** Shown as a small number when something is waiting. */
   count?: number;
+  /** Only this exact address counts, not the pages below it. */
+  end?: boolean;
 }
 
 /** Tells people which of the dashboards they are looking at. */
@@ -79,11 +81,12 @@ export function Shell({ me, tabs, onAsk, children }: {
             </Button>
           </div>
         </div>
-        <nav aria-label="Main" className="mx-auto flex max-w-5xl px-1 sm:gap-1 sm:px-2">
-          {tabs.map(({ to, label, icon: Icon, count }) => (
+        <nav aria-label="Main" className="mx-auto flex max-w-5xl overflow-x-auto px-1 sm:gap-1 sm:px-2">
+          {tabs.map(({ to, label, icon: Icon, count, end }) => (
             <NavLink
               key={to}
               to={to}
+              end={end}
               className={({ isActive }) =>
                 `flex flex-1 flex-col items-center gap-1 border-b-2 px-1 py-2 text-center text-xs font-semibold sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-3 sm:text-sm ${isActive ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`
               }
