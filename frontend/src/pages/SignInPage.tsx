@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import { useSampleAccounts } from "../api/hooks";
 import type { Me } from "../api/types";
 import { Button, inputStyle } from "../components/ui";
+import { HrGuide } from "../features/landing/HrGuide";
 import { Brand, PrototypeNote, redButton } from "../features/landing/parts";
 import { type RoleKey, roleKeys, roles, signInPath } from "../features/landing/roles";
 
@@ -141,7 +142,7 @@ export function SignInPage() {
     document.documentElement.scrollTop = 0;
   }, []);
   return (
-    <div className="flex min-h-dvh flex-col bg-ace-grey font-ace text-ace-navy">
+    <div className="landing flex min-h-dvh flex-col bg-ace-grey font-ace text-ace-navy">
       <header className="bg-ace-petrol text-white">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Brand />
@@ -153,7 +154,7 @@ export function SignInPage() {
           </Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main id="sign-in" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <h1 className="font-display text-3xl font-semibold sm:text-4xl">{title}</h1>
         <span aria-hidden className="mt-3 block h-0.5 w-24 bg-ace-red" />
         <p className="mt-4 text-lg text-ace-text">
@@ -172,12 +173,21 @@ export function SignInPage() {
             </NavLink>
           ))}
         </nav>
+        {role === "hr" && (
+          <a
+            href="#guide"
+            className="mb-6 flex w-fit items-center gap-2 font-semibold text-ace-petrol underline underline-offset-4"
+          >
+            New to this dashboard? See how it works in 8 steps <ArrowDown size={18} aria-hidden />
+          </a>
+        )}
         <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
           <SampleAccounts role={role} />
           <SignIn />
         </div>
       </main>
-      <PrototypeNote className="mx-auto max-w-4xl px-4 pb-6 text-center text-ace-text sm:px-6" />
+      {role === "hr" && <HrGuide />}
+      <PrototypeNote className="mx-auto max-w-4xl px-4 py-6 text-center text-ace-text sm:px-6" />
     </div>
   );
 }

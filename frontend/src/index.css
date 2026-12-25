@@ -80,6 +80,17 @@
     animation: ace-grow 10s linear both;
     transform-origin: left;
   }
+  .ace-pulse {
+    animation: ace-pulse 1100ms ease-out both;
+  }
+}
+@keyframes ace-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(250 39 74 / 0.45);
+  }
+  to {
+    box-shadow: 0 0 0 18px rgb(250 39 74 / 0);
+  }
 }
 @keyframes ace-enter {
   from {
