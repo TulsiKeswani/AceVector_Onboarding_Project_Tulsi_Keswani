@@ -15,25 +15,44 @@ const person: Me = {
   demo_controls: false,
 };
 
+const samples = [
+  { key: "joiner", title: "New joiner", about: "See a plan.", full_name: "Sneha Iyer" },
+  { key: "hr", title: "HR team", about: "See the company.", full_name: "Meera Nair" },
+  { key: "buddy", title: "Buddy", about: "Answer questions.", full_name: "Divya Rao" },
+];
+
+test.each([
+  ["Visit HR Dashboard", "HR Dashboard", ["Meera Nair"]],
+  ["Visit Hiring Manager Dashboard", "Hiring Manager Dashboard", []],
+  ["Visit Employee Dashboard", "Employee Dashboard", ["Sneha Iyer", "Divya Rao"]],
+])("%s leads to sign-in with the right sample accounts", async (link, title, people) => {
+  const { user } = open("/", { ...signedOut, "GET /auth/samples": samples });
+  await user.click(screen.getAllByRole("link", { name: new RegExp(link) })[0]!);
+  expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  await waitFor(() => expect(screen.queryByText(/Getting the sample accounts/)).toBeNull());
+  expect(screen.queryAllByRole("button", { name: /Continue as/ }).map((b) => b.textContent)).toEqual(
+    people.map((name) => expect.stringContaining(name)),
+  );
+});
+
 test("a first-time visitor opens a role in one click and sees which dashboard it is", async () => {
-  const { user, calls } = open("/", {
+  const { user, calls } = open("/sign-in/employee", {
     ...signedOut,
-    "GET /auth/samples": [
-      { key: "buddy", title: "Buddy", about: "Answer questions.", full_name: "Divya Rao" },
-    ],
+    "GET /auth/samples": samples,
     "POST /auth/sample": person,
     "GET /mentoring": { joiners: [], slots: [] },
   });
-  await user.click(await screen.findByRole("button", { name: /Buddy.*as Divya Rao/ }));
+  await user.click(await screen.findByRole("button", { name: /Continue as Divya Rao/ }));
   expect(await screen.findByText("Buddy dashboard")).toBeVisible();
   expect(document.title).toBe("Buddy dashboard | AceVector Onboarding");
   expect(JSON.parse(calls("POST")[0]![1].body as string)).toEqual({ key: "buddy" });
 });
 
 test("only the normal sign-in is shown when there are no sample accounts", async () => {
-  open("/", { ...signedOut, "GET /auth/samples": [] });
-  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
-  expect(screen.queryByText(/Try it with sample data/)).toBeNull();
+  open("/sign-in", { ...signedOut, "GET /auth/samples": [] });
+  await waitFor(() => expect(screen.queryByText(/Getting the sample/)).toBeNull());
+  expect(screen.getByLabelText("Work email")).toBeVisible();
+  expect(screen.queryByText(/Use a sample account/)).toBeNull();
 });
 
 test.each([

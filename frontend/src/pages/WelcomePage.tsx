@@ -77,7 +77,7 @@ export function WelcomePage() {
           <div className="rounded-xl border border-line bg-white p-6">
             <h1 className="text-2xl font-semibold">This link is not complete</h1>
             <p className="mt-2 text-muted">Open the full link from HR, or ask them for a new one.</p>
-            <Link to="/" className="mt-3 inline-block font-medium text-brand underline">
+            <Link to="/sign-in" className="mt-3 inline-block font-medium text-brand underline">
               Go to sign in
             </Link>
           </div>
