@@ -13,6 +13,7 @@ from app.models import OnboardingAssignment, RaciTemplate, TaskInstance, User
 from app.models.enums import UserRole
 from app.services import audit
 from app.services.progress import due_date_for
+from app.services.team import can_be_buddy
 
 
 @dataclass(frozen=True)
@@ -24,8 +25,18 @@ class NewJoiner:
     manager_id: uuid.UUID
     joining_date: date
     buddy_id: uuid.UUID | None = None
+    phone: str | None = None
     # Steps that would already be late when the joiner is added are due on this day instead.
     earliest_due: date | None = None
+
+
+def active_manager(session: Session, user_id: uuid.UUID, department_id: uuid.UUID) -> User:
+    manager = session.get(User, user_id)
+    if manager is None or not manager.is_active or manager.role != UserRole.MANAGER:
+        raise InvalidRequestError("Choose an active manager.")
+    if manager.department_id != department_id:
+        raise InvalidRequestError("The manager must be in the joiner's department.")
+    return manager
 
 
 def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAssignment:
@@ -36,16 +47,9 @@ def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAs
     if template is None or not template.tasks:
         raise InvalidRequestError("Choose an existing onboarding template.")
 
-    manager = session.get(User, joiner.manager_id)
-    if manager is None or not manager.is_active or manager.role != UserRole.MANAGER:
-        raise InvalidRequestError("Choose an active manager.")
-    if manager.department_id != joiner.department_id:
-        raise InvalidRequestError("The manager must be in the joiner's department.")
-
-    if joiner.buddy_id is not None:
-        buddy = session.get(User, joiner.buddy_id)
-        if buddy is None or not buddy.is_active or buddy.role != UserRole.EMPLOYEE:
-            raise InvalidRequestError("Choose an active employee as the buddy.")
+    manager = active_manager(session, joiner.manager_id, joiner.department_id)
+    if joiner.buddy_id is not None and not can_be_buddy(session, joiner.buddy_id):
+        raise InvalidRequestError("Choose an active employee who has finished onboarding.")
 
     email = joiner.email.strip().lower()
     if session.scalar(select(User.id).where(User.email == email)):
@@ -57,6 +61,7 @@ def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAs
         role=UserRole.EMPLOYEE,
         department_id=joiner.department_id,
         designation=template.designation,
+        phone=joiner.phone,
     )
     session.add(employee)
     session.flush()

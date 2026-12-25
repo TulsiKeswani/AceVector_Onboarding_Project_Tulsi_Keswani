@@ -13,8 +13,7 @@ from app.models import OnboardingAssignment, User
 from app.models.enums import AssignmentStatus, UserRole
 from app.schemas.auth import AcceptInviteIn, LoginIn, MeOut, SampleIn, SampleOut
 from app.schemas.common import Envelope, ok
-from app.services import samples
-from app.services.people_ops import accept_invite as accept_invite_link
+from app.services import invites, samples
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 LOGIN_WINDOW = timedelta(minutes=15)
@@ -80,7 +79,7 @@ def accept_invite(
 ) -> Envelope[MeOut]:
     """A new joiner sets their first password and is signed in."""
     check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
-    user = accept_invite_link(session, body.token, body.password)
+    user = invites.accept(session, body.token, body.password)
     _start_session(response, user, settings)
     return ok(_describe(session, user, settings))
 
