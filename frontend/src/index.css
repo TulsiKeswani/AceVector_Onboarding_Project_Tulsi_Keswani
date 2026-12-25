@@ -15,6 +15,19 @@
   --color-warn-soft: #fff3dc;
   --color-bad: #b3261e;
   --color-bad-soft: #fdecea;
+
+  /* AceVector's own look, used on the landing and sign-in pages. */
+  --font-ace: "Quicksand Variable", system-ui, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --color-ace-navy: #001d2b;
+  --color-ace-petrol: #084462;
+  --color-ace-red: #fa274a;
+  --color-ace-red-dark: #d81b43; /* Readable behind white text. */
+  --color-ace-red-deep: #b01436;
+  --color-ace-text: #40525c;
+  --color-ace-grey: #f4f4f4;
+  --color-ace-soft: #e6eff4;
+  --color-ace-line: #d5dee3;
 }
 
 @layer base {
@@ -28,6 +41,16 @@
     outline: 2px solid var(--color-brand);
     outline-offset: 2px;
   }
+  html:has(.landing) {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+  }
+  .font-ace {
+    font-weight: 500;
+  }
+  .font-display {
+    font-variation-settings: "SOFT" 100;
+  }
   html:has(dialog[open]) {
     overflow: hidden;
     scrollbar-gutter: stable;
@@ -39,6 +62,33 @@
     * {
       animation: none !important;
       transition: none !important;
+      scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer components {
+  .ace-enter {
+    animation: ace-enter 260ms ease-out both;
+  }
+  .ace-grow {
+    animation: ace-grow 600ms ease-out both;
+    transform-origin: left;
+  }
+  /* Matches the time each walkthrough scene stays on screen. */
+  .ace-play {
+    animation: ace-grow 10s linear both;
+    transform-origin: left;
+  }
+}
+@keyframes ace-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes ace-grow {
+  from {
+    transform: scaleX(0);
   }
 }
