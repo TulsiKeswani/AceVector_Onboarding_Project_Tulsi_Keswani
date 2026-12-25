@@ -112,7 +112,7 @@ class HrFacts:
     def cite(self, label: str) -> HrCitationOut:
         if label in self.joiners:
             return self.joiners[label]
-        return HrCitationOut(text=self.facts[label], assignment_id=None)
+        return HrCitationOut(text=self.with_names(self.facts[label]), assignment_id=None)
 
     def with_names(self, text: str) -> str:
         people = {k: v.text for k, v in self.joiners.items()} | self.managers

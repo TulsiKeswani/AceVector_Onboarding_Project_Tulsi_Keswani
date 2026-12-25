@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import type { Me } from "../api/types";
@@ -62,4 +62,15 @@ test.each([
 ] as const)("the header names the dashboard for %s", async (role, has_onboarding, name) => {
   open("/", { "GET /auth/me": { ...person, role, has_onboarding } });
   await waitFor(() => expect(screen.getByText(name)).toBeVisible());
+});
+
+test("the HR sign-in page explains the dashboard in order, and the other pages do not", async () => {
+  const { user } = open("/sign-in/hr", { ...signedOut, "GET /auth/samples": samples });
+  const guide = screen.getByRole("heading", { name: "How to use the HR dashboard" });
+  const steps = within(guide.closest("section")!).getAllByRole("heading", { level: 3 });
+  expect(steps).toHaveLength(8);
+  expect(steps[0]).toHaveTextContent("Sign in");
+  expect(steps[1]).toHaveTextContent("Add a new joiner");
+  await user.click(screen.getByRole("link", { name: "Hiring Manager" }));
+  expect(screen.queryByText("How to use the HR dashboard")).toBeNull();
 });

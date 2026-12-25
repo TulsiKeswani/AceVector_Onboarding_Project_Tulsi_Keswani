@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 import pytest
@@ -38,6 +39,8 @@ def test_answers_use_real_names_and_cite_their_sources(ai):
     assert (answer["source"], answer["degraded"]) == ("groq", False)
     assert answer["requires_human_approval"] is True
     fact, joiner = answer["citations"]
+    assert "Sneha Iyer" in fact["text"]
+    assert not re.search(r"\bJ\d", fact["text"])
     assert "waiting on" in fact["text"] and fact["assignment_id"] is None
     assert joiner["text"] == "Sneha Iyer" and joiner["assignment_id"]
 
