@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, type LucideIcon, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 
 import { api } from "../api/client";
 import { endSession } from "../api/session";
@@ -33,6 +33,7 @@ export function Shell({ me, tabs, onAsk, children }: {
 }) {
   const queries = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const dashboard = dashboardName(me);
   useEffect(() => {
     document.title = `${dashboard} | AceVector Onboarding`;
@@ -41,6 +42,7 @@ export function Shell({ me, tabs, onAsk, children }: {
     try {
       await api.post("/auth/logout");
       endSession(queries);
+      navigate("/");
     } catch {
       toast("We could not sign you out. Please try again.", "error");
     }

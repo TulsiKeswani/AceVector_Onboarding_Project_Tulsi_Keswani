@@ -1,4 +1,6 @@
 import "@fontsource-variable/figtree";
+import "@fontsource-variable/fraunces/soft.css";
+import "@fontsource-variable/quicksand";
 import "./index.css";
 
 import { QueryClientProvider } from "@tanstack/react-query";

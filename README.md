@@ -42,7 +42,7 @@ Sign in with your `DEMO_PASSWORD` and one of these sample people:
 | `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
 | `neha.kapoor@example.com` | A manager with a link request from Priya |
 
-For a public demo, set `DEMO_SIGN_IN=true`. The sign-in page then lets anyone open a sample new joiner, manager, HR or buddy account without a password, and HR can fill the new joiner form with made-up details. Keep it off wherever real people's data is stored.
+For a public demo, set `DEMO_SIGN_IN=true`. The first page explains the product and leads to sign-in for each dashboard, which then lets anyone open a sample new joiner, manager, HR or buddy account without a password, and HR can fill the new joiner form with made-up details. Keep it off wherever real people's data is stored.
 
 To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 

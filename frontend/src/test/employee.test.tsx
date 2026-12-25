@@ -58,8 +58,9 @@ const journey: Journey = {
 const signedIn = { "GET /auth/me": me, "GET /me/journey": journey };
 
 test("signed-out people see sign-in, and a wrong password is explained", async () => {
-  const { user } = open("/", {
+  const { user } = open("/journey", {
     "GET /auth/me": () => reply("Please sign in.", 401),
+    "GET /auth/samples": [],
     "POST /auth/login": () => reply("That email and password do not match.", 401),
   });
   await user.type(await screen.findByLabelText("Work email"), "a@example.com");
@@ -186,7 +187,7 @@ test("signing out clears the screen", async () => {
   });
   await screen.findByText("Hi Sneha");
   await user.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: /first 90 days/ })).toBeInTheDocument();
   expect(screen.queryByText("Hi Sneha")).not.toBeInTheDocument();
 });
 
