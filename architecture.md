@@ -35,7 +35,7 @@ acevector-onboarding/
 ├── .env.example
 ├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
 ├── docker-compose.yml         # database, API and website
-├── render.yaml                # hosting for the API
+├── render.yaml                # hosting for the API and the website
 ├── .github/workflows/ci.yml
 ├── backend/
 │   ├── Dockerfile
