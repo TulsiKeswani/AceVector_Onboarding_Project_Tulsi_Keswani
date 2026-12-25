@@ -124,10 +124,6 @@ function SignIn() {
       <button type="submit" disabled={login.isPending} className={`${redButton} w-full disabled:opacity-60`}>
         {login.isPending ? "Signing in…" : "Sign in"}
       </button>
-      <p className="text-sm text-ace-text">
-        We open the dashboard that belongs to your account. New joiner without a password? Use the
-        private link from HR.
-      </p>
     </form>
   );
 }
@@ -187,7 +183,7 @@ export function SignInPage() {
         )}
         {role === "hr" ? (
           // Sign-in comes first on phones, and sits on the right on wide screens.
-          <div className="grid items-start gap-10 lg:grid-cols-[1.1fr_1fr]">
+          <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-6">
             <div className="space-y-6 lg:col-start-2 lg:row-start-1">
               <SignIn />
               <SampleAccounts role={role} />
