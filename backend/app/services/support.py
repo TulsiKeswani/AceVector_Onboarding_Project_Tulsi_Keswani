@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.errors import NotFoundError
-from app.models import HrManagerNote, OnboardingAssignment, Resource, SupportIntervention, User
+from app.models import (
+    Escalation,
+    HrManagerNote,
+    OnboardingAssignment,
+    Resource,
+    SupportIntervention,
+    User,
+)
 from app.models.enums import InterventionStatus
 from app.schemas.common import Pagination, Saved
 from app.schemas.joiner import (
@@ -44,6 +51,16 @@ def _shared_notes(assignment: OnboardingAssignment) -> Select[HrManagerNote]:
     )
 
 
+def _private_messages(session: Session, assignment: OnboardingAssignment) -> list[Escalation]:
+    """Private messages HR approved for this joiner."""
+    query = select(Escalation).where(
+        Escalation.assignment_id == assignment.id,
+        Escalation.confidential,
+        Escalation.sent_at.is_not(None),
+    )
+    return list(session.scalars(query))
+
+
 def build_support(session: Session, actor: Actor) -> SupportOut:
     assignment = own_assignment(session, actor)
     interventions = session.scalars(
@@ -51,21 +68,28 @@ def build_support(session: Session, actor: Actor) -> SupportOut:
         .where(SupportIntervention.assignment_id == assignment.id)
         .order_by(SupportIntervention.created_at.desc())
     )
-    notes = session.scalars(_shared_notes(assignment).order_by(HrManagerNote.created_at.desc()))
+    notes = [
+        HrNoteOut(
+            id=n.id,
+            body=n.body,
+            created_at=n.created_at,
+            acknowledged=n.joiner_acknowledged_at is not None,
+        )
+        for n in session.scalars(_shared_notes(assignment))
+    ]
+    notes += [
+        HrNoteOut(
+            id=m.id, body=m.message, created_at=m.sent_at, acknowledged=True, confidential=True
+        )
+        for m in _private_messages(session, assignment)
+        if m.sent_at
+    ]
     return SupportOut(
         manager=_card(assignment.manager),
         buddy=_card(assignment.buddy) if assignment.buddy else None,
         interventions=[intervention_out(i) for i in interventions],
         feedback=shared_feedback(session, assignment),
-        hr_notes=[
-            HrNoteOut(
-                id=n.id,
-                body=n.body,
-                created_at=n.created_at,
-                acknowledged=n.joiner_acknowledged_at is not None,
-            )
-            for n in notes
-        ],
+        hr_notes=sorted(notes, key=lambda n: n.created_at, reverse=True),
     )
 
 

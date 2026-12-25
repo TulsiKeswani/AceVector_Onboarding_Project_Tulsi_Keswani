@@ -121,6 +121,8 @@ class HrNoteOut(BaseModel):
     body: str
     created_at: datetime
     acknowledged: bool
+    # Only HR and the joiner can read it.
+    confidential: bool = False
 
 
 class SupportOut(BaseModel):

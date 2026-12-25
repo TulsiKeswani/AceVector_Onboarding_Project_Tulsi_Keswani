@@ -83,6 +83,8 @@ class HistoryOut(BaseModel):
     id: uuid.UUID
     at: datetime
     who: str
+    # "joiner" and "buddy" both sign in as "employee"; the system acts by itself.
+    role: str
     action: str
     task_title: str
     status_before: str | None
