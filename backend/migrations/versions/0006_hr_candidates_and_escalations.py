@@ -100,6 +100,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("decided_by", sa.Uuid(), nullable=True),
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("resolution", sa.String(length=2000), nullable=True),
         sa.Column("note_id", sa.Uuid(), nullable=True),
         sa.CheckConstraint(
