@@ -59,6 +59,15 @@ class Catalog(_Strict):
     templates: list[TemplateSpec]
 
 
+def default_advice(responsible: TaskParty, accountable: TaskParty) -> dict[str, list[str]]:
+    """The C and I of a shared step. HR can change them for each template."""
+    if responsible != TaskParty.JOINER:
+        return {"consulted": [], "informed": [TaskParty.JOINER.value]}
+    if accountable == TaskParty.HR:
+        return {"consulted": [], "informed": [TaskParty.MANAGER.value]}
+    return {"consulted": [TaskParty.BUDDY.value], "informed": [TaskParty.HR.value]}
+
+
 def load_catalog(path: Path = CATALOG_FILE) -> Catalog:
     return Catalog.model_validate_json(path.read_text(encoding="utf-8"))
 
@@ -104,6 +113,7 @@ def sync_catalog(session: Session, catalog: Catalog) -> None:
             session.add(
                 TemplateTask(
                     **task.model_dump(exclude={"resource"}),
+                    **default_advice(task.responsible, task.accountable),
                     template_id=templates[spec.key].id,
                     resource_id=resources[task.resource].id if task.resource else None,
                     position=position,

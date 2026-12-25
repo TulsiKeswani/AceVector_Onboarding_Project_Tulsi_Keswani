@@ -59,7 +59,15 @@ from app.services.support import intervention_out
 
 COMING_UP = timedelta(days=7)
 HISTORY_ROWS = 50
-HISTORY_TYPES = ("task", "assignment", "risk_alert", "intervention", "hr_note")
+HISTORY_TYPES = (
+    "task",
+    "assignment",
+    "risk_alert",
+    "intervention",
+    "hr_note",
+    "escalation",
+    "survey",
+)
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
 
@@ -308,27 +316,30 @@ def list_alerts(
     return alerts, Pagination(limit=limit, offset=offset, total=total)
 
 
-def history(session: Session, titles: dict[uuid.UUID, str]) -> list[HistoryOut]:
+def history(
+    session: Session, titles: dict[uuid.UUID, str], rows: int = HISTORY_ROWS
+) -> list[HistoryOut]:
     """Audit entries about these records, newest first. `titles` names each one."""
-    rows = session.execute(
+    found = session.execute(
         select(AuditLog, User.full_name)
         .outerjoin(User, User.id == AuditLog.actor_id)
         .where(AuditLog.entity_type.in_(HISTORY_TYPES), AuditLog.entity_id.in_(list(titles)))
         .order_by(AuditLog.created_at.desc())
-        .limit(HISTORY_ROWS)
+        .limit(rows)
     )
     return [
         HistoryOut(
             id=log.id,
             at=log.created_at,
             who=name or "System",
+            role=log.actor_role,
             action=log.action,
             task_title=titles[log.entity_id],
             status_before=(log.before or {}).get("status"),
             status_after=(log.after or {}).get("status"),
             reason=log.reason,
         )
-        for log, name in rows
+        for log, name in found
     ]
 
 
@@ -401,6 +412,10 @@ def buddy_candidates() -> Select[User]:
     return select(User).where(
         User.is_active, User.role == UserRole.EMPLOYEE, User.id.not_in(onboarding)
     )
+
+
+def can_be_buddy(session: Session, user_id: uuid.UUID) -> bool:
+    return session.scalar(buddy_candidates().where(User.id == user_id)) is not None
 
 
 def buddy_options(

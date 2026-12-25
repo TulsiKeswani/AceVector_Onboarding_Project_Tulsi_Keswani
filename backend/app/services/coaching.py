@@ -16,23 +16,30 @@ from app.models import (
     OnboardingAssignment,
     RiskAlert,
     SupportIntervention,
-    User,
 )
 from app.models.enums import AlertStatus, CallStatus, InterventionStatus, InterventionType
 from app.schemas.common import Saved
 from app.schemas.manager import FeedbackIn, InterventionIn
 from app.services import audit
 from app.services.tasks import valid_link
-from app.services.team import buddy_candidates, managed, managed_joiner
+from app.services.team import can_be_buddy, managed, managed_joiner
 
 
 def assign_buddy(
     session: Session, actor: Actor, assignment_id: uuid.UUID, buddy_id: uuid.UUID
 ) -> Saved:
     assignment = managed_joiner(session, actor, assignment_id, lock=True)
+    change_buddy(session, actor, assignment, buddy_id)
+    return Saved(id=assignment.id, status="buddy_assigned")
+
+
+def change_buddy(
+    session: Session, actor: Actor, assignment: OnboardingAssignment, buddy_id: uuid.UUID
+) -> None:
+    """The caller has checked that this person may do it, and locked the assignment."""
     if assignment.buddy_id == buddy_id:
         raise ConflictError("This person is already the buddy.")
-    if session.scalar(buddy_candidates().where(User.id == buddy_id)) is None:
+    if not can_be_buddy(session, buddy_id):
         raise InvalidRequestError("Choose an active employee who has finished onboarding.")
 
     # A call with the previous buddy no longer makes sense, so the joiner picks a new time.
@@ -57,7 +64,6 @@ def assign_buddy(
     audit.record(
         session, actor, "assignment", assignment.id, "assign_buddy", before=before, after=after
     )
-    return Saved(id=assignment.id, status="buddy_assigned")
 
 
 def give_feedback(
