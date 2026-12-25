@@ -29,6 +29,7 @@ from app.models.enums import (
     BlockerTag,
     Phase,
     ReadinessBand,
+    SurveyVisibility,
     TaskParty,
     TaskStatus,
     UserRole,
@@ -62,7 +63,7 @@ from app.services.progress import (
     waiting_on,
 )
 from app.services.risk import HrReadiness, for_hr
-from app.services.survey_insights import summarise
+from app.services.survey_insights import Answer, summarise
 from app.services.team import COMING_UP, active_alerts, history, readiness_of
 
 UNATTENDED_AFTER = timedelta(days=2)
@@ -173,7 +174,13 @@ def _surveys(
     groups: dict[str, list[OnboardingAssignment]], minimum: int
 ) -> tuple[SurveyInsightOut, dict[str, float | None]]:
     latest = {name: [a.surveys[-1] for a in group if a.surveys] for name, group in groups.items()}
-    result = summarise({name: [s.rating for s in found] for name, found in latest.items()}, minimum)
+    result = summarise(
+        {
+            name: [Answer(s.rating, s.visibility == SurveyVisibility.PRIVATE) for s in found]
+            for name, found in latest.items()
+        },
+        minimum,
+    )
     answers = [s for found in latest.values() for s in found]
     named = Counter(s.blocker_tag for s in answers if s.blocker_tag != BlockerTag.NONE)
     insight = SurveyInsightOut(

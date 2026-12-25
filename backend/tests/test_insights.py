@@ -9,7 +9,7 @@ from app.models.enums import AlertStatus, ReadinessBand, TaskParty
 from app.services.alerts import sync_alert
 from app.services.progress import current_day, due_date_for, is_overdue, waiting_on
 from app.services.risk import Readiness, Signal, SignalCode, assess, for_hr
-from app.services.survey_insights import summarise
+from app.services.survey_insights import Answer, summarise
 
 NOW = datetime.now(UTC)
 
@@ -64,15 +64,26 @@ def test_negative_day_30_feedback_raises_risk(assignment, settings):
     assert (result.score, result.band) == (65, ReadinessBand.AT_RISK)
 
 
+def _answers(**groups):
+    return {name: [Answer(r) for r in ratings] for name, ratings in groups.items()}
+
+
 def test_small_groups_are_hidden():
-    result = summarise({"A": [5, 4, 3], "B": [2, 2, 2], "C": [1, 1, 4]}, 3)
+    result = summarise(_answers(A=[5, 4, 3], B=[2, 2, 2], C=[1, 1, 4]), 3)
     assert result.by_department == {"A": 4.0, "B": 2.0, "C": 2.0}
     # B could be found by subtracting A from the overall average.
-    result = summarise({"A": [5, 4, 3], "B": [1]}, 3)
+    result = summarise(_answers(A=[5, 4, 3], B=[1]), 3)
     assert result.overall == 3.2
     assert result.by_department == {"A": None, "B": None}
-    assert summarise({"A": [5, 4, 3], "B": [1, 2], "C": [3]}, 3).by_department["A"] == 4.0
-    assert summarise({"A": [5, 1]}, 3).overall is None
+    assert summarise(_answers(A=[5, 4, 3], B=[1, 2], C=[3]), 3).by_department["A"] == 4.0
+    assert summarise(_answers(A=[5, 1]), 3).overall is None
+
+
+def test_an_average_cannot_give_away_the_last_private_answer():
+    known = [Answer(5, private=False), Answer(4, private=False)]
+    assert summarise({"A": [*known, Answer(1)]}, 3).overall is None
+    assert summarise({"A": [*known, Answer(3, private=False)]}, 3).overall == 4.0
+    assert summarise({"A": [*known, Answer(1), Answer(1), Answer(1)]}, 3).overall == 2.4
 
 
 def _risk(*codes):
