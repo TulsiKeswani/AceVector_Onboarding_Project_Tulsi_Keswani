@@ -152,7 +152,7 @@ function SurveyRow({ survey }: { survey: Survey }) {
           {blocker && blocker !== "none" && ` · ${blockerName[blocker]}`}
           {survey.visibility && (
             <span className="block text-sm">
-              Seen by: {choices.find((c) => c.value === survey.visibility)?.label.toLowerCase()}
+              Seen by: {choices.find((c) => c.value === survey.visibility)?.label}
             </span>
           )}
           {comment && <span className="block break-words">“{comment}”</span>}

@@ -291,7 +291,7 @@ function CheckInsAndFeedback({ joiner }: { joiner: JoinerDetail }) {
     <>
       <Section title="Check-ins">
         {joiner.surveys.length === 0 ? (
-          <Empty>No check-ins yet. The first one opens on Day 7.</Empty>
+          <Empty>No check-in answers shared with you yet. The first check-in opens on Day 7.</Empty>
         ) : (
           <ul className="divide-y divide-line">
             {joiner.surveys.map((survey) => (
