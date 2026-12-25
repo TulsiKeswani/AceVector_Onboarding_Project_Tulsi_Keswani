@@ -39,6 +39,7 @@ const overview: Overview = {
       joiners: 2,
       completion_percent: 62,
       expected_percent: 75,
+      completed: 25,
       overdue: 5,
       bands: { on_track: 1, at_risk: 0, delayed: 1 },
       slowest_phase: "onboarding",
@@ -57,14 +58,13 @@ const overview: Overview = {
     day_61_90: 1,
     after_90: 0,
   },
-  weekly_steps: [
-    { start: "2026-01-08", steps: 1 },
-    { start: "2026-01-15", steps: 3 },
+  daily_progress: [
+    { day: "2026-01-19", percent: 58, joiners: 4 },
+    { day: "2026-01-20", percent: 61, joiners: 5 },
   ],
-  progress_spread: [0, 1, 1, 2, 1],
-  pulse_trend: [
-    { checkpoint_day: 7, responses: 4, average: 3.5 },
-    { checkpoint_day: 14, responses: 1, average: null },
+  weekly_check_ins: [
+    { start: "2026-01-08", answers: { HR: 0 } },
+    { start: "2026-01-15", answers: { HR: 2 } },
   ],
   pulse_alerts: 2,
   pending_escalations: 1,
@@ -310,26 +310,31 @@ const sentBody = (call: [string, RequestInit]) => JSON.parse(call[1].body as str
 
 test("home shows group figures and hides averages that could point to one person", async () => {
   open("/", routes);
-  expect(await screen.findByText("61%")).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Overall progress\s*61%/ })).toBeVisible();
   expect(screen.getByRole("link", { name: /Overdue steps/ })).toHaveAttribute(
     "href",
     "/hr/escalations",
   );
   expect(screen.getByRole("link", { name: /Pulse alerts/ })).toHaveTextContent("2");
   expect(screen.getByText(/1 joiner has no buddy yet/)).toBeVisible();
-  expect(screen.getByText("2 more than the week before")).toBeVisible();
-  expect(screen.getByText("3.5")).toBeVisible();
-  expect(screen.getByText("Hidden")).toBeVisible();
+  expect(
+    screen.getByRole("img", { name: "Average progress each day, from 58% on 19 Jan to 61% on 20 Jan." }),
+  ).toBeVisible();
+  expect(screen.getByText(/score shows once 3 of its people answer/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Demo controls" })).toBeNull();
   expect(await screen.findByRole("link", { name: /Review Sneha Iyer/ })).toBeVisible();
 });
 
 test("every chart can be read as a table, and its parts lead to the people behind them", async () => {
   const { user } = open("/hr", routes);
-  const toggle = await screen.findByRole("button", {
-    name: "Show Progress by department as a table",
-  });
-  expect(screen.getByRole("link", { name: /2 joiners.*62% done, 75% planned/s })).toHaveAttribute(
+  const asTable = (title: string) =>
+    screen.findByRole("button", { name: `Show ${title} as a table` });
+  await asTable("Average progress each day");
+  expect(screen.getByRole("link", { name: /25 completed, 5 overdue/ })).toHaveAttribute(
+    "href",
+    "/hr/candidates?department=HR",
+  );
+  expect(screen.getByRole("link", { name: /62% of plan/ })).toHaveAttribute(
     "href",
     "/hr/candidates?department=HR",
   );
@@ -337,11 +342,12 @@ test("every chart can be read as a table, and its parts lead to the people behin
     "href",
     "/hr/candidates?risk=delayed",
   );
-  await user.click(toggle);
-  const row = screen.getByRole("row", { name: /^HR/ });
-  expect(row).toHaveTextContent("62%75%5");
-  // One person's score must not appear in the table either.
-  expect(row).toHaveTextContent("Hidden");
+  await user.click(await asTable("Completed and overdue steps"));
+  expect(screen.getByRole("row", { name: "HR 25 5" })).toBeVisible();
+  // Two people's answers are counted, but their score must not appear.
+  await user.click(await asTable("Feedback each week"));
+  expect(screen.getByRole("row", { name: "15 Jan 2" })).toBeVisible();
+  expect(screen.getByRole("row", { name: "Average score Hidden" })).toBeVisible();
 });
 
 test("a failed load offers another try", async () => {
@@ -353,7 +359,7 @@ test("a failed load offers another try", async () => {
   expect(await screen.findByText("The server had a problem.")).toBeVisible();
   fail = false;
   await user.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText("61%")).toBeVisible();
+  expect(await screen.findByRole("link", { name: /Overall progress\s*61%/ })).toBeVisible();
 });
 
 test("the brief starts from rules, lists its evidence, and says when AI was not used", async () => {

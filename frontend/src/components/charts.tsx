@@ -5,8 +5,8 @@ import { Link } from "react-router-dom";
 import type { Party } from "../api/types";
 import { Card } from "./ui";
 
-/** Finished work, and the pale tone for what it is compared with. */
-export const chartColor = { main: "#0a6c9e", soft: "#c3d5df" };
+/** Finished work, late work, and the pale tone for what is still to come. */
+export const chartColor = { main: "#0a6c9e", late: "#dc3c3d", soft: "#c3d5df" };
 
 /** Each owner keeps one colour everywhere. Checked to be told apart with colour blindness. */
 export const ownerColor: Record<Party, string> = {
@@ -16,6 +16,11 @@ export const ownerColor: Record<Party, string> = {
   hr: "#7d5bd0",
   it: "#d64c8c",
 };
+
+const groupColors = [chartColor.main, "#eb6834", "#1baa8a", "#7d5bd0", "#d64c8c"];
+
+/** One colour for each group, in a fixed order. Any beyond the fifth share a grey. */
+export const groupColor = (index: number) => groupColors[index] ?? "#8496a1";
 
 /** The numbers behind a chart, also shown as a table for anyone who prefers one. */
 export interface ChartTable {
@@ -137,50 +142,68 @@ function Grid({ max, unit = "" }: { max: number; unit?: string }) {
 
 export interface Column {
   label: string;
-  /** One value per colour. Empty means it is kept private. */
-  values: (number | null)[];
+  /** One value per colour. */
+  values: number[];
   tip: string;
   to?: string;
 }
 
-/** Upright bars on one shared scale. `joined` draws them side by side, as a histogram. */
-export function Columns({ items, max, unit = "", colors = [chartColor.main], joined, tall }: {
+/** Upright bars on one shared scale. `stacked` piles the values of one column up. */
+export function Columns({ items, max, unit = "", colors = [chartColor.main], stacked, tall }: {
   items: Column[];
   max: number;
   unit?: string;
   colors?: string[];
-  joined?: boolean;
+  stacked?: boolean;
   tall?: boolean;
 }) {
   const height = tall ? "h-72" : "h-44";
+  const number = (value: number) => (
+    <span className="absolute inset-x-0 -top-5 flex justify-center text-sm font-bold">
+      {value}
+      {unit}
+    </span>
+  );
+  const pile = (values: number[]) => {
+    const total = values.reduce((sum, v) => sum + v, 0);
+    return (
+      <span
+        className="relative flex w-3/5 max-w-9 flex-col-reverse gap-0.5"
+        style={{ height: `${(total / max) * 100}%` }}
+      >
+        {total > 0 && number(total)}
+        {values.map(
+          (value, i) =>
+            value > 0 && (
+              <span
+                key={colors[i]}
+                aria-hidden
+                className="ace-rise block min-h-0 rounded-sm transition-opacity group-hover:opacity-80"
+                style={{ background: colors[i], flex: value }}
+              />
+            ),
+        )}
+      </span>
+    );
+  };
   const bars = ({ values }: Column) => (
-    <span className={`flex ${height} items-end justify-center ${joined ? "px-px" : "gap-0.5"}`}>
-      {values.map((value, i) =>
-        value === null ? (
-          <span key={colors[i]} className="pb-1 text-xs text-muted">
-            Hidden
-          </span>
-        ) : (
-          <span
-            key={colors[i]}
-            className={`relative block ${joined ? "w-full" : "w-2/5 max-w-9"}`}
-            style={{ height: `${(value / max) * 100}%` }}
-          >
-            {/* Only the first colour is numbered. The rest is in the tip and the table. */}
-            {i === 0 && (
-              <span className="absolute inset-x-0 -top-5 flex justify-center text-sm font-bold">
-                {value}
-                {unit}
-              </span>
-            )}
+    <span className={`flex ${height} items-end justify-center gap-0.5`}>
+      {stacked
+        ? pile(values)
+        : values.map((value, i) => (
             <span
-              aria-hidden
-              className="ace-rise block h-full rounded-t transition-opacity group-hover:opacity-80"
-              style={{ background: colors[i] }}
-            />
-          </span>
-        ),
-      )}
+              key={colors[i]}
+              className="relative block w-2/5 max-w-9"
+              style={{ height: `${(value / max) * 100}%` }}
+            >
+              {number(value)}
+              <span
+                aria-hidden
+                className="ace-rise block h-full rounded-t transition-opacity group-hover:opacity-80"
+                style={{ background: colors[i] }}
+              />
+            </span>
+          ))}
     </span>
   );
   return (
@@ -218,9 +241,10 @@ export function Columns({ items, max, unit = "", colors = [chartColor.main], joi
 }
 
 /** One measure over time. The latest point is marked, and each point explains itself on hover. */
-export function AreaLine({ points, max, describe }: {
+export function AreaLine({ points, max, unit = "", describe }: {
   points: { label: string; value: number; tip: string }[];
   max: number;
+  unit?: string;
   describe: string;
 }) {
   // Each point sits in the middle of its own equal strip, so hovering lines up with it.
@@ -228,13 +252,15 @@ export function AreaLine({ points, max, describe }: {
   const y = (value: number) => 100 - (value / max) * 100;
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`).join(" ");
   const last = points.length - 1;
+  // Only as many dates as fit, always keeping the latest. A phone shows every second one.
+  const every = Math.ceil(points.length / 8);
   return (
     <div className="relative pt-5" role="img" aria-label={describe}>
-      <div className="absolute inset-x-0 top-5 h-52">
-        <Grid max={max} />
+      <div className="absolute inset-x-0 top-5 h-64">
+        <Grid max={max} unit={unit} />
       </div>
       <div className="relative ml-10">
-        <div className="relative h-52">
+        <div className="relative h-64">
           <svg
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
@@ -272,6 +298,7 @@ export function AreaLine({ points, max, describe }: {
                   {i === last && (
                     <span className="absolute -top-7 left-1/2 -translate-x-1/2 text-sm font-bold group-hover:opacity-0">
                       {point.value}
+                      {unit}
                     </span>
                   )}
                   <span className="absolute inset-x-0 -top-2">
@@ -284,8 +311,10 @@ export function AreaLine({ points, max, describe }: {
         </div>
         <div aria-hidden className="mt-2 flex text-center text-xs font-semibold">
           {points.map(({ label }, i) => (
-            // On a phone every second date is left out, always keeping the latest.
-            <span key={label} className={`flex-1 ${(last - i) % 2 ? "max-sm:invisible" : ""}`}>
+            <span
+              key={label}
+              className={`flex w-0 flex-1 justify-center whitespace-nowrap ${(last - i) % every ? "invisible" : (last - i) % (every * 2) ? "max-sm:invisible" : ""}`}
+            >
               {label}
             </span>
           ))}

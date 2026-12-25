@@ -427,6 +427,7 @@ export interface Overview {
     joiners: number;
     completion_percent: number;
     expected_percent: number;
+    completed: number;
     overdue: number;
     bands: Record<Band, number>;
     slowest_phase: Phase | null;
@@ -437,11 +438,10 @@ export interface Overview {
   surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
   feedback: { given: number; joiners: number; joiners_without: number };
   stages: Record<Stage, number>;
-  /** Steps finished in each of the last eight weeks, oldest first. */
-  weekly_steps: { start: string; steps: number }[];
-  /** Joiners by how much of their plan is done, in five equal groups. */
-  progress_spread: number[];
-  pulse_trend: { checkpoint_day: number; responses: number; average: number | null }[];
+  /** Share of all running plans done at the end of each day, oldest first. */
+  daily_progress: { day: string; percent: number; joiners: number }[];
+  /** Check-ins answered each week by department name, oldest first. Never scores. */
+  weekly_check_ins: { start: string; answers: Record<string, number> }[];
   pulse_alerts: number;
   pending_escalations: number;
 }

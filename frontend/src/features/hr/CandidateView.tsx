@@ -125,7 +125,7 @@ function stepGroups(tasks: HrJoinerDetail["tasks"]) {
   return [
     { label: "Done", value: done, color: chartColor.main },
     { label: "In review", value: review, color: "#7d5bd0" },
-    { label: "Late", value: late, color: "#dc3c3d" },
+    { label: "Late", value: late, color: chartColor.late },
     { label: "Still to do", value: tasks.length - done - late - review, color: chartColor.soft },
   ];
 }

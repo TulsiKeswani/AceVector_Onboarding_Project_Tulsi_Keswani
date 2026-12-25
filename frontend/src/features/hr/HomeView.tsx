@@ -14,14 +14,13 @@ import {
   Ring,
   chartColor,
   countScale,
-  ownerColor,
+  groupColor,
 } from "../../components/charts";
 import {
   bandName,
   blockerName,
   dateAndTime,
   dayStageName,
-  ownerName,
   shortDate,
 } from "../../components/format";
 import { Avatar, Badge, Button, Card, Empty, Loaded } from "../../components/ui";
@@ -195,35 +194,140 @@ function RecentEscalations() {
   );
 }
 
-/** Compares this week with the one before, in words. */
-function change(weeks: Overview["weekly_steps"]): string {
-  const [before, now] = weeks.slice(-2).map((w) => w.steps);
-  if (now === before) return "Same as the week before";
-  return `${Math.abs(now! - before!)} ${now! > before! ? "more" : "fewer"} than the week before`;
-}
+type Department = Overview["departments"][number];
 
-function Weekly({ data }: { data: Overview }) {
-  const weeks = data.weekly_steps;
-  const latest = weeks.at(-1)!.steps;
+const toDepartment = (name: string) => `/hr/candidates?department=${encodeURIComponent(name)}`;
+
+function DailyProgress({ data }: { data: Overview }) {
+  const days = data.daily_progress;
+  const first = days[0]!;
+  const latest = days.at(-1)!;
   return (
     <ChartCard
-      title="Steps finished each week"
-      note={change(weeks)}
+      title="Average progress each day"
+      note="Share of the plan done across all joiners. It can dip when someone new starts."
       className="lg:col-span-2"
       table={{
-        columns: ["Week from", "Steps finished"],
-        rows: weeks.map((w) => [shortDate(w.start), w.steps]),
+        columns: ["Day", "Average progress", "Joiners"],
+        rows: days.map((d) => [shortDate(d.day), `${d.percent}%`, d.joiners]),
       }}
     >
       <AreaLine
-        describe={`Steps finished each week for ${weeks.length} weeks. ${latest} in the last 7 days. ${change(weeks)}.`}
-        max={countScale(weeks.map((w) => w.steps))}
-        points={weeks.map((w) => ({
-          label: shortDate(w.start),
-          value: w.steps,
-          tip: `Week from ${shortDate(w.start)}\n${count(w.steps, "step")} finished`,
+        describe={`Average progress each day, from ${first.percent}% on ${shortDate(first.day)} to ${latest.percent}% on ${shortDate(latest.day)}.`}
+        max={100}
+        unit="%"
+        points={days.map((d) => ({
+          label: shortDate(d.day),
+          value: d.percent,
+          tip: `${shortDate(d.day)}\n${d.percent}% done on average\n${count(d.joiners, "joiner")}`,
         }))}
       />
+    </ChartCard>
+  );
+}
+
+/** Only departments that have joiners are in the data. */
+function DepartmentShare({ departments }: { departments: Department[] }) {
+  const done = departments.reduce((sum, d) => sum + d.completed, 0);
+  return (
+    <ChartCard
+      title="Progress score by department"
+      note="Each department's share of all finished steps"
+      table={{
+        columns: ["Department", "Joiners", "Finished steps", "Progress"],
+        rows: departments.map((d) => [d.name, d.joiners, d.completed, `${d.completion_percent}%`]),
+      }}
+    >
+      {done === 0 ? (
+        <Empty>No steps are finished yet.</Empty>
+      ) : (
+        <Donut
+          unit="steps done"
+          slices={departments.map((d, i) => ({
+            label: d.name,
+            value: d.completed,
+            note: `${d.completion_percent}% of plan`,
+            color: groupColor(i),
+            to: toDepartment(d.name),
+          }))}
+        />
+      )}
+    </ChartCard>
+  );
+}
+
+function DepartmentSteps({ departments }: { departments: Department[] }) {
+  return (
+    <ChartCard
+      title="Completed and overdue steps"
+      note="By department"
+      legend={[
+        { label: "Completed", color: chartColor.main },
+        { label: "Overdue", color: chartColor.late },
+      ]}
+      table={{
+        columns: ["Department", "Completed", "Overdue"],
+        rows: departments.map((d) => [d.name, d.completed, d.overdue]),
+      }}
+    >
+      <Columns
+        tall
+        max={countScale(departments.flatMap((d) => [d.completed, d.overdue]))}
+        colors={[chartColor.main, chartColor.late]}
+        items={departments.map((d) => ({
+          label: d.name,
+          values: [d.completed, d.overdue],
+          to: toDepartment(d.name),
+          tip: `${d.name}, ${count(d.joiners, "joiner")}\n${d.completed} completed, ${d.overdue} overdue`,
+        }))}
+      />
+    </ChartCard>
+  );
+}
+
+function WeeklyFeedback({ data }: { data: Overview }) {
+  const { departments, surveys, weekly_check_ins: weeks } = data;
+  const names = departments.map((d) => d.name);
+  const totals = weeks.map((w) => names.reduce((sum, name) => sum + w.answers[name]!, 0));
+  return (
+    <ChartCard
+      title="Feedback each week"
+      note="Check-ins answered, by department"
+      legend={departments.map((d, i) => ({
+        label: d.survey_average === null ? d.name : `${d.name}: ${d.survey_average} out of 5`,
+        color: groupColor(i),
+      }))}
+      table={{
+        columns: ["Week from", ...names],
+        rows: [
+          ...weeks.map((w) => [shortDate(w.start), ...names.map((name) => w.answers[name]!)]),
+          ["Average score", ...departments.map((d) => d.survey_average ?? "Hidden")],
+        ],
+      }}
+    >
+      <Columns
+        tall
+        stacked
+        max={countScale(totals)}
+        colors={names.map((_, i) => groupColor(i))}
+        items={weeks.map((w, i) => ({
+          label: shortDate(w.start),
+          values: names.map((name) => w.answers[name]!),
+          tip: [
+            `Week from ${shortDate(w.start)}`,
+            ...(totals[i] === 0
+              ? ["No answers"]
+              : names.filter((n) => w.answers[n]).map((n) => `${n}: ${w.answers[n]}`)),
+          ].join("\n"),
+        }))}
+      />
+      <p className="mt-3 text-sm text-muted">
+        {surveys.average !== null &&
+          `Average score ${surveys.average} out of 5, from ${count(surveys.responses, "person", "people")}. `}
+        A department's score shows once {surveys.min_responses} of its people answer.
+        {surveys.blockers.length > 0 &&
+          ` Common blockers: ${surveys.blockers.map((b) => blockerName[b]).join(", ")}.`}
+      </p>
     </ChartCard>
   );
 }
@@ -246,102 +350,6 @@ function Status({ data }: { data: Overview }) {
   );
 }
 
-function Departments({ data }: { data: Overview }) {
-  return (
-    <ChartCard
-      title="Progress by department"
-      className="lg:col-span-2"
-      legend={[
-        { label: "Done", color: chartColor.main },
-        { label: "Planned by today", color: chartColor.soft },
-      ]}
-      table={{
-        columns: ["Department", "Joiners", "Done", "Planned", "Late steps", "Finished in 7 days", "Check-in average"],
-        rows: data.departments.map((d) => [
-          d.name,
-          d.joiners,
-          `${d.completion_percent}%`,
-          `${d.expected_percent}%`,
-          d.overdue,
-          d.completed_last_7_days,
-          d.survey_average ?? "Hidden",
-        ]),
-      }}
-    >
-      <Columns
-        tall
-        max={100}
-        unit="%"
-        colors={[chartColor.main, chartColor.soft]}
-        items={data.departments.map((d) => ({
-          label: d.name,
-          values: [d.completion_percent, d.expected_percent],
-          to: `/hr/candidates?department=${encodeURIComponent(d.name)}`,
-          tip: [
-            count(d.joiners, "joiner"),
-            `${d.completion_percent}% done, ${d.expected_percent}% planned`,
-            d.overdue ? `${count(d.overdue, "late step")}` : "Nothing late",
-          ].join("\n"),
-        }))}
-      />
-    </ChartCard>
-  );
-}
-
-function Waiting({ data }: { data: Overview }) {
-  const owners = data.overdue_by_owner;
-  return (
-    <ChartCard
-      title="Who late steps wait on"
-      table={{
-        columns: ["Waiting on", "Late steps", "Joiners affected"],
-        rows: owners.map((o) => [ownerName[o.owner], o.tasks, o.joiners]),
-      }}
-    >
-      {owners.length === 0 ? (
-        <Empty>Nothing is late.</Empty>
-      ) : (
-        <Donut
-          unit={data.overdue === 1 ? "late step" : "late steps"}
-          slices={owners.map(({ owner, tasks, joiners }) => ({
-            label: ownerName[owner],
-            value: tasks,
-            note: count(joiners, "joiner"),
-            color: ownerColor[owner],
-            to: `/hr/work?due=overdue&owner=${owner}`,
-          }))}
-        />
-      )}
-    </ChartCard>
-  );
-}
-
-function ProgressSpread({ data }: { data: Overview }) {
-  const size = 100 / data.progress_spread.length;
-  const groups = data.progress_spread.map((joiners, i) => ({
-    // Each group stops just before the next one, and the last includes 100%.
-    label: `${i * size}–${(i + 1) * size - (i + 1 < data.progress_spread.length ? 1 : 0)}%`,
-    joiners,
-  }));
-  return (
-    <ChartCard
-      title="How far along plans are"
-      note="Joiners by share of plan done"
-      table={{ columns: ["Plan done", "Joiners"], rows: groups.map((g) => [g.label, g.joiners]) }}
-    >
-      <Columns
-        joined
-        max={countScale(data.progress_spread)}
-        items={groups.map(({ label, joiners }) => ({
-          label,
-          values: [joiners],
-          tip: `${count(joiners, "joiner")} with ${label} of the plan done`,
-        }))}
-      />
-    </ChartCard>
-  );
-}
-
 function Stages({ data }: { data: Overview }) {
   const shown = (Object.keys(dayStageName) as Stage[]).filter(
     (stage) => stage !== "after_90" || data.stages.after_90 > 0,
@@ -350,12 +358,14 @@ function Stages({ data }: { data: Overview }) {
     <ChartCard
       title="Where people are in 90 days"
       note="Joiners by day of their plan"
+      className="lg:col-span-2"
       table={{
         columns: ["Stage", "Joiners"],
         rows: shown.map((stage) => [dayStageName[stage], data.stages[stage]]),
       }}
     >
       <Columns
+        tall
         max={countScale(Object.values(data.stages))}
         items={shown.map((stage) => ({
           label: dayStageName[stage].replace(/^Day /, ""),
@@ -364,39 +374,6 @@ function Stages({ data }: { data: Overview }) {
           tip: `${dayStageName[stage]}: ${count(data.stages[stage], "joiner")}`,
         }))}
       />
-    </ChartCard>
-  );
-}
-
-function Pulse({ data }: { data: Overview }) {
-  const { surveys, pulse_trend: trend } = data;
-  const anyShown = trend.some((p) => p.average !== null);
-  return (
-    <ChartCard
-      title={anyShown ? "Average check-in score" : "Check-ins answered"}
-      note={
-        surveys.average === null
-          ? "Averages stay hidden when they could reveal one person's answer"
-          : `Average score ${surveys.average} out of 5, from ${count(surveys.responses, "person", "people")}`
-      }
-      table={{
-        columns: ["Check-in", "Answers", "Average"],
-        rows: trend.map((p) => [`Day ${p.checkpoint_day}`, p.responses, p.average ?? "Hidden"]),
-      }}
-    >
-      <Columns
-        max={anyShown ? 5 : countScale(trend.map((p) => p.responses))}
-        items={trend.map((p) => ({
-          label: `Day ${p.checkpoint_day}`,
-          values: [anyShown ? p.average : p.responses],
-          tip: `${count(p.responses, "answer")}\n${p.average === null ? "Average hidden for privacy" : `Average ${p.average} out of 5`}`,
-        }))}
-      />
-      {surveys.blockers.length > 0 && (
-        <p className="mt-3 text-sm text-muted">
-          Common blockers: {surveys.blockers.map((b) => blockerName[b]).join(", ")}
-        </p>
-      )}
     </ChartCard>
   );
 }
@@ -461,15 +438,16 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                 </p>
               )}
               <div className="grid gap-5 lg:grid-cols-3">
-                <Weekly data={data} />
-                <Status data={data} />
-                <Departments data={data} />
-                <Waiting data={data} />
+                <DailyProgress data={data} />
+                <DepartmentShare departments={data.departments} />
               </div>
-              <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                <ProgressSpread data={data} />
+              <div className="grid gap-5 lg:grid-cols-2">
+                <DepartmentSteps departments={data.departments} />
+                <WeeklyFeedback data={data} />
+              </div>
+              <div className="grid gap-5 lg:grid-cols-3">
                 <Stages data={data} />
-                <Pulse data={data} />
+                <Status data={data} />
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <RecentEscalations />
