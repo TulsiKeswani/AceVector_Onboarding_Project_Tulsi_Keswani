@@ -1,4 +1,4 @@
-import type { HistoryEvent } from "../../api/types";
+import type { HistoryEvent, TaskStatus } from "../../api/types";
 import { dateAndTime, statusName } from "../../components/format";
 import { Empty } from "../../components/ui";
 
@@ -41,6 +41,13 @@ const eventText: Record<string, string> = {
 
 const roleName: Record<string, string> = { hr: "HR", manager: "Manager", employee: "Employee" };
 
+/** Alerts and escalations have other statuses, which the action already describes. */
+function statusChange({ status_before: before, status_after: after }: HistoryEvent) {
+  const from = statusName[before as TaskStatus];
+  const to = statusName[after as TaskStatus];
+  return from && to && from !== to ? ` · ${from} to ${to}` : "";
+}
+
 /** Every recorded change, newest first. */
 export function History({ events }: { events: HistoryEvent[] }) {
   if (events.length === 0) return <Empty>No changes yet. Every change will be listed here.</Empty>;
@@ -56,10 +63,7 @@ export function History({ events }: { events: HistoryEvent[] }) {
           </p>
           <p className="text-sm text-muted">
             {dateAndTime(event.at)}
-            {event.status_before !== event.status_after &&
-              event.status_before &&
-              event.status_after &&
-              ` · ${statusName[event.status_before]} to ${statusName[event.status_after]}`}
+            {statusChange(event)}
           </p>
           {event.reason && <p className="text-sm">Reason: {event.reason}</p>}
         </li>

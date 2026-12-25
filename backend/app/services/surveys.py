@@ -58,7 +58,7 @@ def submit_survey(session: Session, actor: Actor, body: SurveyIn, settings: Sett
     assignment.surveys.append(survey)
     session.flush()
     audit.record(
-        session, actor, "survey", survey.id, "submit", after={"checkpoint": body.checkpoint_day}
+        session, actor, "survey", survey.id, "submitted", after={"checkpoint": body.checkpoint_day}
     )
 
     # The Day 30 and Day 90 surveys are also tasks on the plan.

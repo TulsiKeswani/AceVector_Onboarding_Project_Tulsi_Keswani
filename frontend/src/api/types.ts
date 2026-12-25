@@ -252,8 +252,9 @@ export interface HistoryEvent {
   role: string | null;
   action: string;
   task_title: string;
-  status_before: TaskStatus | null;
-  status_after: TaskStatus | null;
+  /** A task's status, or that of an alert, support item or escalation. */
+  status_before: string | null;
+  status_after: string | null;
   reason: string | null;
 }
 

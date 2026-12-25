@@ -189,6 +189,17 @@ const detail: HrJoinerDetail = {
   notes: [],
   history: [
     {
+      id: "e2",
+      at: "2026-01-03T10:00:00Z",
+      who: "Meera Nair",
+      role: "hr",
+      action: "approve",
+      task_title: "Escalation",
+      status_before: "pending",
+      status_after: "sent",
+      reason: null,
+    },
+    {
       id: "e1",
       at: "2026-01-02T10:00:00Z",
       who: "Meera Nair",
@@ -444,6 +455,12 @@ test("private answers stay private, and opening a confidential one needs a secon
   expect(await screen.findByText(/Please keep this quiet/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Hide answer" }));
   expect(screen.queryByText(/Please keep this quiet/)).toBeNull();
+});
+
+test("the audit trail names who did what, for escalations as well as steps", async () => {
+  open("/hr/candidates/a1?tab=audit", routes);
+  expect(await screen.findByText(/approved/)).toHaveTextContent("Meera Nair (HR) approved Escalation");
+  expect(screen.queryByText(/undefined/)).toBeNull();
 });
 
 test("an escalation is edited, approved and dismissed only by a person", async () => {
