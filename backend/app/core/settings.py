@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     gemini_model: str = ""
     gemini_base_url: str = ""
     ai_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    brevo_api_key: SecretStr | None = None
+    brevo_base_url: str = ""
+    email_from: str = ""
+    email_from_name: str = ""
+    email_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    email_allowed_recipients: str = ""
+    website_url: str = ""
 
     @field_validator("database_url")
     @classmethod
@@ -42,11 +49,11 @@ class Settings(BaseSettings):
         # Hosting services leave out the driver name that SQLAlchemy needs.
         return f"postgresql+psycopg://{rest}"
 
-    @field_validator("groq_base_url", "gemini_base_url")
+    @field_validator("groq_base_url", "gemini_base_url", "brevo_base_url")
     @classmethod
     def _https_only(cls, value: str) -> str:
         if value and not value.startswith("https://"):
-            raise ValueError("AI addresses must use https")
+            raise ValueError("Service addresses must use https")
         return value.rstrip("/")
 
     @field_validator("app_timezone")
@@ -58,7 +65,9 @@ class Settings(BaseSettings):
             raise ValueError(f"Unknown time zone: {value}") from exc
         return value
 
-    @field_validator("demo_password", "groq_api_key", "gemini_api_key", mode="before")
+    @field_validator(
+        "demo_password", "groq_api_key", "gemini_api_key", "brevo_api_key", mode="before"
+    )
     @classmethod
     def _blank_is_unset(cls, value: str | None) -> str | None:
         return value or None
@@ -73,6 +82,33 @@ class Settings(BaseSettings):
                     variable = f"{name}_{part}".upper()
                     raise ValueError(f"Set {variable}, because {name.upper()}_API_KEY is set")
         return self
+
+    @field_validator("website_url")
+    @classmethod
+    def _private_links_need_https(cls, value: str) -> str:
+        local = value.startswith(("http://localhost", "http://127.0.0.1"))
+        if value and not value.startswith("https://") and not local:
+            raise ValueError("WEBSITE_URL must use https")
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _email_needs_a_sender_and_website(self) -> Self:
+        if self.brevo_api_key is not None:
+            for name in ("brevo_base_url", "email_from", "email_from_name", "website_url"):
+                if not getattr(self, name):
+                    raise ValueError(f"Set {name.upper()}, because BREVO_API_KEY is set")
+        return self
+
+    def may_email(self, address: str) -> bool:
+        """With DEMO_SIGN_IN on anyone can act as HR, so only listed addresses get email.
+
+        Otherwise a stranger could use this site to send email to other strangers.
+        """
+        if not self.demo_sign_in:
+            return True
+        allowed = {a.strip().lower() for a in self.email_allowed_recipients.split(",")} - {""}
+        address = address.lower()
+        return address in allowed or f"@{address.rpartition('@')[2]}" in allowed
 
     @property
     def allowed_origins(self) -> list[str]:
