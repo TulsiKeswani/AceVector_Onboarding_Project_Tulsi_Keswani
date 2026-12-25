@@ -3,8 +3,8 @@ import {
   KeyRound,
   ListChecks,
   type LucideIcon,
-  MessageSquareText,
   Send,
+  ShieldAlert,
   Sparkles,
   TrendingUp,
   UserPlus,
@@ -36,13 +36,13 @@ const steps: Step[] = [
   },
   {
     icon: UserPlus,
-    title: "Add a new joiner",
-    text: "Enter their role, manager and joining date. Their 90-day plan is ready at once.",
+    title: "Add a candidate",
+    text: "Choose their role, manager and start date. Their 90-day plan is ready at once.",
   },
   {
     icon: Send,
-    title: "Send their sign-up link",
-    text: "Open the joiner, create a private link and send it, so they can set a password.",
+    title: "Welcome email goes out",
+    text: "They get a private link by email to set a password. You can send it again if needed.",
   },
   {
     icon: ListChecks,
@@ -56,13 +56,13 @@ const steps: Step[] = [
   },
   {
     icon: Sparkles,
-    title: "Ask what is stuck",
-    text: "Get a short AI summary, or ask where the bottlenecks are.",
+    title: "Read the AI brief",
+    text: "See top risks with their evidence, or ask where the bottlenecks are.",
   },
   {
-    icon: MessageSquareText,
-    title: "Remind a manager",
-    text: "Under Notes, review a suggested note, change it if you like, and send it.",
+    icon: ShieldAlert,
+    title: "Approve escalations",
+    text: "Review the ready draft, change it if you like, and approve it. Nothing goes out by itself.",
   },
   {
     icon: Flag,

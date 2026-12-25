@@ -144,7 +144,7 @@ const details: Record<RoleKey, { title: string; points: string[]; preview: () =>
   hr: {
     title: "See the whole company, and fix what is stuck",
     points: [
-      "Add a new joiner. Their 90-day plan is ready at once.",
+      "Add a candidate. Their 90-day plan is ready at once.",
       "See late steps by department and by who they are waiting on.",
       "Ask questions in plain words and get a short summary.",
       "Share a note with a manager when their team needs help.",
