@@ -2,7 +2,16 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,11 +21,15 @@ from app.models.enums import (
     AssignmentStatus,
     BlockerTag,
     CallStatus,
+    EscalationKind,
+    EscalationStatus,
     InterventionStatus,
     InterventionType,
+    InviteStatus,
     Phase,
     ReadinessBand,
     ResourceKind,
+    SurveyVisibility,
     TaskParty,
     TaskStatus,
     UserRole,
@@ -46,6 +59,13 @@ class User(RecordMixin, Base):
     # The open invite link, stored as a hash like a password.
     invite_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     invite_expires_at: Mapped[datetime | None]
+    invite_status: Mapped[InviteStatus] = mapped_column(
+        enum_type(InviteStatus, "invite_status"),
+        default=InviteStatus.NOT_SENT,
+        server_default=InviteStatus.NOT_SENT.value,
+    )
+    invite_sent_at: Mapped[datetime | None]
+    phone: Mapped[str | None] = mapped_column(String(20))
 
     department: Mapped[Department] = relationship()
 
@@ -56,8 +76,12 @@ class RaciTemplate(RecordMixin, Base):
     key: Mapped[str] = mapped_column(String(64), unique=True)
     designation: Mapped[str] = mapped_column(String(120))
 
+    # What a new joiner gets today. Replaced versions stay for the joiners who already have them.
     tasks: Mapped[list["TemplateTask"]] = relationship(
-        back_populates="template", order_by="TemplateTask.position"
+        primaryjoin="and_(RaciTemplate.id == TemplateTask.template_id, "
+        "TemplateTask.retired_at.is_(None))",
+        order_by="TemplateTask.position",
+        viewonly=True,
     )
 
 
@@ -78,10 +102,17 @@ class Resource(RecordMixin, Base):
 
 
 class TemplateTask(RecordMixin, Base):
+    """One step of a template. Editing adds a new version, so plans in progress never change."""
+
     __tablename__ = "template_tasks"
     __table_args__ = (
-        UniqueConstraint("template_id", "key"),
-        UniqueConstraint("template_id", "position"),
+        Index(
+            "uq_template_tasks_current_key",
+            "template_id",
+            "key",
+            unique=True,
+            postgresql_where=text("retired_at IS NULL"),
+        ),
         CheckConstraint("accountable IN ('manager', 'hr')", name="accountable_party"),
         CheckConstraint("NOT requires_review OR responsible <> accountable", name="no_self_review"),
         CheckConstraint("due_day BETWEEN -60 AND 90 AND due_day <> 0", name="due_day_range"),
@@ -101,8 +132,17 @@ class TemplateTask(RecordMixin, Base):
     is_compliance: Mapped[bool] = mapped_column(default=False)
     is_dynamic_slot: Mapped[bool] = mapped_column(default=False)
     survey_checkpoint: Mapped[int | None]
+    # The C and I of RACI: asked for advice before, and told afterwards.
+    consulted: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    informed: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    # Set when a newer version took its place.
+    retired_at: Mapped[datetime | None]
 
-    template: Mapped[RaciTemplate] = relationship(back_populates="tasks")
+    template: Mapped[RaciTemplate] = relationship()
     resource: Mapped[Resource | None] = relationship()
 
 
@@ -167,6 +207,8 @@ class TaskInstance(RecordMixin, Base):
     completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     rework_count: Mapped[int] = mapped_column(default=0)
     override_reason: Mapped[str | None] = mapped_column(String(500))
+    # The due date whose passing is already in the audit log, so it is logged once.
+    overdue_logged_for: Mapped[date | None]
 
     assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
     definition: Mapped[TemplateTask] = relationship()
@@ -262,6 +304,11 @@ class PulseSurvey(RecordMixin, Base):
         enum_type(BlockerTag, "blocker_tag"), default=BlockerTag.NONE
     )
     comment: Mapped[str | None] = mapped_column(String(2000))
+    visibility: Mapped[SurveyVisibility] = mapped_column(
+        enum_type(SurveyVisibility, "visibility"),
+        default=SurveyVisibility.PRIVATE,
+        server_default=SurveyVisibility.PRIVATE.value,
+    )
 
 
 class RiskAlert(RecordMixin, Base):
@@ -299,6 +346,53 @@ class HrManagerNote(RecordMixin, Base):
     shared_with_joiner: Mapped[bool] = mapped_column(default=False)
     manager_read_at: Mapped[datetime | None]
     joiner_acknowledged_at: Mapped[datetime | None]
+
+
+class Escalation(RecordMixin, Base):
+    """Something HR should look at, with a drafted message. A person decides what happens.
+
+    A confidential one is about an answer the joiner hid from their manager. It must never
+    reach a manager, so it is only ever read through HR's own pages.
+    """
+
+    __tablename__ = "escalations"
+    __table_args__ = (
+        Index(
+            "uq_escalations_open_kind",
+            "assignment_id",
+            "kind",
+            unique=True,
+            postgresql_where=text(
+                "status IN ('pending', 'sent') AND kind IN ('compliance_overdue', 'work_overdue')"
+            ),
+        ),
+        Index("ix_escalations_status_created_at", "status", "created_at"),
+        CheckConstraint("NOT confidential OR note_id IS NULL", name="confidential_has_no_note"),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    kind: Mapped[EscalationKind] = mapped_column(enum_type(EscalationKind, "kind"))
+    status: Mapped[EscalationStatus] = mapped_column(
+        enum_type(EscalationStatus, "status"), default=EscalationStatus.PENDING
+    )
+    survey_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pulse_surveys.id"), unique=True)
+    confidential: Mapped[bool] = mapped_column(default=False, server_default=false())
+    reason: Mapped[str] = mapped_column(String(500))
+    message: Mapped[str] = mapped_column(String(2000))
+    # The late tasks behind it, so the reason can be checked.
+    task_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # Who wrote the message: rules, an AI service, or HR.
+    source: Mapped[str] = mapped_column(String(32))
+    updated_at: Mapped[datetime]
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None]
+    resolution: Mapped[str | None] = mapped_column(String(2000))
+    # The note the manager received, when it was sent to them.
+    note_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hr_manager_notes.id"))
+
+    survey: Mapped[PulseSurvey | None] = relationship()
 
 
 class AuditLog(RecordMixin, Base):

@@ -77,3 +77,31 @@ class AlertStatus(StrEnum):
     OPEN = "open"
     SUPPORT_SENT = "support_sent"
     RESOLVED = "resolved"
+
+
+class SurveyVisibility(StrEnum):
+    """Who may read one check-in answer, chosen by the joiner. Averages always include it."""
+
+    PRIVATE = "private"  # The manager. HR only sees that it was sent.
+    SHARE_WITH_HR = "share_with_hr"  # The manager and HR.
+    HR_CONFIDENTIAL = "hr_confidential_skip_manager"  # HR only. The manager is told nothing.
+
+
+class InviteStatus(StrEnum):
+    NOT_SENT = "not_sent"
+    SENT = "sent"
+    FAILED = "failed"
+
+
+class EscalationKind(StrEnum):
+    COMPLIANCE_OVERDUE = "compliance_overdue"
+    WORK_OVERDUE = "work_overdue"
+    LOW_CHECK_IN = "low_check_in"
+    RAISED_BY_HR = "raised_by_hr"
+
+
+class EscalationStatus(StrEnum):
+    PENDING = "pending"
+    SENT = "sent"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"
