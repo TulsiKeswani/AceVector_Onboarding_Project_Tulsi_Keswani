@@ -144,7 +144,7 @@ export function SignInPage() {
   return (
     <div className="landing flex min-h-dvh flex-col bg-ace-grey font-ace text-ace-navy">
       <header className="bg-ace-petrol text-white">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Brand />
           <Link to="/" className="flex items-center gap-2 py-2 font-medium underline-offset-4 hover:underline">
             <ArrowLeft size={18} aria-hidden />
@@ -154,40 +154,56 @@ export function SignInPage() {
           </Link>
         </div>
       </header>
-      <main id="sign-in" className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        <h1 className="font-display text-3xl font-semibold sm:text-4xl">{title}</h1>
-        <span aria-hidden className="mt-3 block h-0.5 w-24 bg-ace-red" />
-        <p className="mt-4 text-lg text-ace-text">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
+          <div>
+            <h1 className="font-display text-3xl font-semibold sm:text-4xl">{title}</h1>
+            <span aria-hidden className="mt-3 block h-0.5 w-24 bg-ace-red" />
+          </div>
+          <nav aria-label="Dashboards" className="grid w-full grid-cols-3 gap-1 rounded-full border border-ace-line bg-white p-1 sm:w-auto">
+            {roleKeys.map((key) => (
+              <NavLink
+                key={key}
+                to={signInPath(key)}
+                className={({ isActive }) =>
+                  `grid min-h-11 place-items-center rounded-full px-2 text-center text-sm font-semibold transition-colors duration-200 sm:px-7 sm:text-base ${isActive ? "bg-ace-petrol text-white" : "hover:bg-ace-soft"}`
+                }
+              >
+                {roles[key].name}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+        <p className="mt-4 mb-6 text-lg text-ace-text">
           {role ? roles[role].about : "Open a sample account below, or sign in with your own."}
         </p>
-        <nav aria-label="Dashboards" className="my-6 grid grid-cols-3 gap-1 rounded-full border border-ace-line bg-white p-1 sm:inline-grid">
-          {roleKeys.map((key) => (
-            <NavLink
-              key={key}
-              to={signInPath(key)}
-              className={({ isActive }) =>
-                `grid min-h-11 place-items-center rounded-full px-2 text-center text-sm font-semibold transition-colors duration-200 sm:px-7 sm:text-base ${isActive ? "bg-ace-petrol text-white" : "hover:bg-ace-soft"}`
-              }
-            >
-              {roles[key].name}
-            </NavLink>
-          ))}
-        </nav>
         {role === "hr" && (
           <a
             href="#guide"
-            className="mb-6 flex w-fit items-center gap-2 font-semibold text-ace-petrol underline underline-offset-4"
+            className="mb-6 flex w-fit items-center gap-2 font-semibold lg:hidden text-ace-petrol underline underline-offset-4"
           >
             New to this dashboard? See how it works in 8 steps <ArrowDown size={18} aria-hidden />
           </a>
         )}
-        <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
-          <SampleAccounts role={role} />
-          <SignIn />
-        </div>
+        {role === "hr" ? (
+          // Sign-in comes first on phones, and sits on the right on wide screens.
+          <div className="grid items-start gap-10 lg:grid-cols-[1.1fr_1fr]">
+            <div className="space-y-6 lg:col-start-2 lg:row-start-1">
+              <SignIn />
+              <SampleAccounts role={role} />
+            </div>
+            <div className="lg:col-start-1 lg:row-start-1">
+              <HrGuide />
+            </div>
+          </div>
+        ) : (
+          <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
+            <SampleAccounts role={role} />
+            <SignIn />
+          </div>
+        )}
       </main>
-      {role === "hr" && <HrGuide />}
-      <PrototypeNote className="mx-auto max-w-4xl px-4 py-6 text-center text-ace-text sm:px-6" />
+      <PrototypeNote className="mx-auto max-w-5xl px-4 py-6 text-center text-ace-text sm:px-6" />
     </div>
   );
 }

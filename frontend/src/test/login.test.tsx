@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import type { Me } from "../api/types";
@@ -66,11 +66,19 @@ test.each([
 
 test("the HR sign-in page explains the dashboard in order, and the other pages do not", async () => {
   const { user } = open("/sign-in/hr", { ...signedOut, "GET /auth/samples": samples });
-  const guide = screen.getByRole("heading", { name: "How to use the HR dashboard" });
-  const steps = within(guide.closest("section")!).getAllByRole("heading", { level: 3 });
-  expect(steps).toHaveLength(8);
-  expect(steps[0]).toHaveTextContent("Sign in");
-  expect(steps[1]).toHaveTextContent("Add a new joiner");
+  const guide = screen.getByRole("region", { name: "How to use the HR dashboard" });
+  expect(within(guide).getAllByRole("listitem")).toHaveLength(8);
+  const add = within(guide).getByRole("button", { name: /Add a new joiner/ });
+  // Only headings show until someone points at a step, or reaches it with the keyboard.
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await user.hover(add);
+  expect(screen.getByRole("tooltip")).toHaveTextContent("90-day plan is ready");
+  await user.unhover(add);
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  act(() => add.focus());
+  expect(add).toHaveAccessibleDescription(/90-day plan is ready/);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("tooltip")).toBeNull();
   await user.click(screen.getByRole("link", { name: "Hiring Manager" }));
   expect(screen.queryByText("How to use the HR dashboard")).toBeNull();
 });
