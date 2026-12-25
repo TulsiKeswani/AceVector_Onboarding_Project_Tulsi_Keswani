@@ -16,7 +16,9 @@
   --color-bad: #b3261e;
   --color-bad-soft: #fdecea;
 
-  /* AceVector's own look, used on the landing and sign-in pages. */
+  --radius-button: 0.5rem;
+
+  /* AceVector's own look, used on the landing and sign-in pages and the HR dashboard. */
   --font-ace: "Quicksand Variable", system-ui, sans-serif;
   --font-display: "Fraunces Variable", Georgia, serif;
   --color-ace-navy: #001d2b;
@@ -44,6 +46,30 @@
   html:has(.landing) {
     scroll-behavior: smooth;
     scroll-padding-top: 4.5rem;
+  }
+  /* Gives every shared part inside it AceVector's colours, type and shapes. */
+  .ace-look {
+    --color-ink: var(--color-ace-navy);
+    --color-muted: var(--color-ace-text);
+    --color-line: var(--color-ace-line);
+    --color-canvas: #f3f7f9;
+    --color-brand: var(--color-ace-petrol);
+    --color-brand-dark: var(--color-ace-navy);
+    --color-brand-soft: var(--color-ace-soft);
+    --font-weight-semibold: 700;
+    --radius-button: 9999px;
+    --radius-lg: 0.75rem;
+    --radius-xl: 1.125rem;
+    color: var(--color-ink);
+    font-family: var(--font-ace);
+    font-weight: 500;
+  }
+  .ace-look h1 {
+    font-family: var(--font-display);
+    font-variation-settings: "SOFT" 100;
+    /* Page titles use these sizes, so they grow without a second set of classes. */
+    --text-2xl: 2rem;
+    --font-weight-bold: 600;
   }
   .font-ace {
     font-weight: 500;
@@ -80,8 +106,38 @@
     animation: ace-grow 10s linear both;
     transform-origin: left;
   }
+  /* Charts draw themselves once. */
+  .ace-rise {
+    animation: ace-rise 700ms ease-out both;
+    transform-origin: bottom;
+  }
+  .ace-reveal {
+    animation: ace-reveal 900ms ease-out both;
+  }
+  .ace-turn {
+    animation: ace-turn 700ms ease-out both;
+  }
   .ace-pulse {
     animation: ace-pulse 1200ms ease-out both;
+  }
+}
+@keyframes ace-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes ace-reveal {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+@keyframes ace-turn {
+  from {
+    opacity: 0;
+    transform: rotate(-180deg);
   }
 }
 @keyframes ace-pulse {

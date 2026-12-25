@@ -7,10 +7,12 @@ const buttonStyles = {
   primary: "bg-brand text-white hover:bg-brand-dark",
   secondary: "border border-line bg-white text-ink hover:bg-canvas",
   quiet: "text-brand hover:bg-brand-soft",
+  /** The one main action of a page in AceVector's look. */
+  accent: "bg-ace-red-dark text-white hover:bg-ace-red-deep",
 };
 
 const buttonShape =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-button px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   look?: keyof typeof buttonStyles;
@@ -54,6 +56,20 @@ export function Card({ title, children, className = "" }: {
       {title && <h2 className="mb-3 text-lg font-semibold">{title}</h2>}
       {children}
     </section>
+  );
+}
+
+/** A round marker with someone's initials, so people are easy to pick out in a list. */
+export function Avatar({ name, large }: { name: string; large?: boolean }) {
+  const words = name.split(" ").filter(Boolean);
+  const initials = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => w?.[0] ?? "");
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-bold ${large ? "size-16 bg-white text-xl text-ace-petrol" : "size-10 bg-brand-soft text-sm text-brand"}`}
+    >
+      {initials}
+    </span>
   );
 }
 

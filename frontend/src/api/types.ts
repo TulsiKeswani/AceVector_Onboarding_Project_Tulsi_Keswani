@@ -437,6 +437,10 @@ export interface Overview {
   surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
   feedback: { given: number; joiners: number; joiners_without: number };
   stages: Record<Stage, number>;
+  /** Steps finished in each of the last eight weeks, oldest first. */
+  weekly_steps: { start: string; steps: number }[];
+  /** Joiners by how much of their plan is done, in five equal groups. */
+  progress_spread: number[];
   pulse_trend: { checkpoint_day: number; responses: number; average: number | null }[];
   pulse_alerts: number;
   pending_escalations: number;

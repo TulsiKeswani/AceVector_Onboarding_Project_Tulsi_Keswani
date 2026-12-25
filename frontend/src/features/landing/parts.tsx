@@ -9,13 +9,15 @@ export const redButton =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ace-red-dark px-6 py-2 font-semibold text-white transition-colors duration-200 hover:bg-ace-red-deep";
 
 /** The logo, linked to the first page. Made for dark backgrounds. */
-export function Brand() {
+export function Brand({ logoOnly }: { logoOnly?: boolean }) {
   return (
     <Link to="/" className="flex shrink-0 items-center gap-2 sm:gap-3" aria-label="AceVector Onboarding home">
       <img src={logo} alt="" width={138} height={39} />
-      <span aria-hidden className="border-l border-white/30 pl-2 font-medium text-white max-[359px]:hidden sm:pl-3 sm:text-lg">
-        Onboarding
-      </span>
+      {!logoOnly && (
+        <span aria-hidden className="border-l border-white/30 pl-2 font-medium text-white max-[359px]:hidden sm:pl-3 sm:text-lg">
+          Onboarding
+        </span>
+      )}
     </Link>
   );
 }
