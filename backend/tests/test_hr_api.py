@@ -96,6 +96,15 @@ def test_overview_matches_the_sample_joiners(hr):
         "Technology": 2,
     }
     assert departments["Technology"]["completion_percent"] == 60
+    assert data["progress_spread"] == [0, 1, 1, 2, 1]  # 35, 45, 60 and 75, then 90.
+    weeks = data["weekly_steps"]
+    assert len(weeks) == 8
+    assert weeks == sorted(weeks, key=lambda w: w["start"])
+    finished = [
+        sum(d[key] for d in data["departments"])
+        for key in ("completed_previous_7_days", "completed_last_7_days")
+    ]
+    assert [w["steps"] for w in weeks[-2:]] == finished
 
 
 def test_survey_results_are_only_shown_for_groups(hr):

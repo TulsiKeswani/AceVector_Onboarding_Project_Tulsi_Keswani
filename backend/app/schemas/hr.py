@@ -91,6 +91,11 @@ class FeedbackInsightOut(BaseModel):
     joiners_without: int
 
 
+class WeekOut(BaseModel):
+    start: date
+    steps: int
+
+
 class OverviewOut(BaseModel):
     active_joiners: int
     completion_percent: int
@@ -104,6 +109,10 @@ class OverviewOut(BaseModel):
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
     stages: dict[Stage, int]
+    # Steps finished in each of the last weeks, oldest first.
+    weekly_steps: list[WeekOut]
+    # Joiners whose plan is 0-19%, 20-39%, 40-59%, 60-79% and 80-100% complete.
+    progress_spread: list[int]
     pulse_trend: list[CheckpointAverageOut]
     # Open items about low check-ins that joiners chose to show HR.
     pulse_alerts: int

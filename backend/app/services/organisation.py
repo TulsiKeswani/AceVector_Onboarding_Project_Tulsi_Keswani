@@ -57,6 +57,7 @@ from app.schemas.hr import (
     SupportStatusOut,
     SurveyInsightOut,
     TemplateChoiceOut,
+    WeekOut,
     WorkItemOut,
 )
 from app.schemas.joiner import PhaseProgressOut
@@ -76,6 +77,8 @@ from app.services.team import COMING_UP, active_alerts, buddy_candidates, histor
 
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
+TREND_WEEKS = 8
+PROGRESS_GROUPS = 5
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
@@ -200,12 +203,30 @@ def _completed_between(tasks: Iterable[TaskInstance], start: datetime, end: date
     return sum(t.completed_at is not None and start <= t.completed_at < end for t in tasks)
 
 
+def _end_of_today(settings: Settings) -> datetime:
+    """Whole days, ending tonight, so the figures do not shift during the day."""
+    tomorrow = settings.today() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(), ZoneInfo(settings.app_timezone))
+
+
+def _weekly_steps(tasks: Sequence[TaskInstance], settings: Settings) -> list[WeekOut]:
+    end, week = _end_of_today(settings), timedelta(days=7)
+    starts = [end - n * week for n in range(TREND_WEEKS, 0, -1)]
+    return [WeekOut(start=s.date(), steps=_completed_between(tasks, s, s + week)) for s in starts]
+
+
+def _progress_spread(joiners: Joiners) -> list[int]:
+    size = 100 // PROGRESS_GROUPS
+    # Someone at 100% belongs to the last group.
+    groups = Counter(min(completion_percent(a.tasks) // size, PROGRESS_GROUPS - 1) for a in joiners)
+    return [groups[n] for n in range(PROGRESS_GROUPS)]
+
+
 def _department(group: Joiners, survey_average: float | None, settings: Settings) -> DepartmentOut:
     today, tasks = settings.today(), _all_tasks(group)
     late = Counter(t.definition.phase for t in tasks if is_overdue(t, today))
     department = group[0].employee.department
-    # Whole days, ending tonight, so the figures do not shift during the day.
-    end = datetime.combine(today + timedelta(days=1), time(), ZoneInfo(settings.app_timezone))
+    end = _end_of_today(settings)
     week = timedelta(days=7)
     return DepartmentOut(
         id=department.id,
@@ -273,6 +294,8 @@ def overview(
             given=sum(given), joiners=len(given), joiners_without=len(joiners) - len(given)
         ),
         stages={stage: stages[stage] for stage in Stage},
+        weekly_steps=_weekly_steps(tasks, settings),
+        progress_spread=_progress_spread(joiners),
         pulse_trend=_pulse_trend(joiners, settings.survey_min_cohort),
         pulse_alerts=pulse_alerts,
         pending_escalations=pending,
