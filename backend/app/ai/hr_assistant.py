@@ -220,7 +220,7 @@ def gather(
         manager = managers.setdefault(row.manager_id, f"M{len(managers) + 1}")
         hide(row.full_name, label)
         hide(row.manager_name, manager)
-        late = late_tasks(by_id[row.assignment_id], today)
+        late = late_tasks(by_id[row.assignment_id].tasks, today)
         waits[label] = {owner: len(titles) for owner, titles in late.items()}
         if number > MAX_JOINERS:
             for owner in late:

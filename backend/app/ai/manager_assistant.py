@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.ai.client import Label, Provider, generate
 from app.ai.joiner_assistant import LINK, redact
-from app.models import OnboardingAssignment
+from app.models import OnboardingAssignment, TaskInstance
 from app.models.enums import AlertStatus, InterventionType, ReadinessBand, TaskParty
 from app.schemas.manager import (
     JoinerCardOut,
@@ -22,7 +22,7 @@ from app.schemas.manager import (
     TeamAnswerOut,
 )
 from app.services.progress import is_overdue, waiting_on
-from app.services.team import needs_manager_now
+from app.services.team import manager_steps, needs_manager_now
 
 ASK_SYSTEM = """You help a manager see which of their new joiners need attention and why.
 Use only the JOINERS facts provided. Never invent a fact, number, date, link or person.
@@ -98,9 +98,9 @@ class TeamFacts:
     private_names: dict[str, str] = field(repr=False)
 
 
-def late_tasks(assignment: OnboardingAssignment, today: date) -> dict[TaskParty, list[str]]:
+def late_tasks(tasks: Sequence[TaskInstance], today: date) -> dict[TaskParty, list[str]]:
     late: dict[TaskParty, list[str]] = {}
-    for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
+    for task in sorted(tasks, key=lambda t: t.definition.position):
         party = waiting_on(task)
         if party is not None and is_overdue(task, today):
             late.setdefault(party, []).append(task.definition.title)
@@ -125,7 +125,7 @@ def gather_team(
     for number, card in enumerate(cards, start=1):
         assignment, label = by_id[card.assignment_id], f"J{number}"
         signals = "; ".join(s.detail for s in card.signals)
-        late = _late_text(late_tasks(assignment, today))
+        late = _late_text(late_tasks(manager_steps(assignment), today))
         to_do = _manager_tasks(assignment, today)
         alert_open = card.alert_status == AlertStatus.OPEN
         text = (
@@ -289,7 +289,7 @@ def gather_support(
     assignment: OnboardingAssignment, card: JoinerCardOut, today: date
 ) -> SupportFacts:
     kind, plan, message = choose_support(
-        late_tasks(assignment, today), _manager_tasks(assignment, today)
+        late_tasks(manager_steps(assignment), today), _manager_tasks(assignment, today)
     )
     signals = {f"S{n}": s.detail for n, s in enumerate(card.signals, start=1)}
     return SupportFacts(signals, kind, plan, message)

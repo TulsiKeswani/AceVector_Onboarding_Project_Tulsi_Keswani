@@ -118,7 +118,8 @@
           "day": 30,
           "rating": 3,
           "blocker": "unclear_expectations",
-          "comment": "I would like feedback on my shadowing work."
+          "comment": "I would like feedback on my shadowing work.",
+          "visibility": "share_with_hr"
         }
       ]
     },

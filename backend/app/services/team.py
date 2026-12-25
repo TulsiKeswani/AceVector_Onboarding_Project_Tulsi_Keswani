@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.access import Actor
 from app.core.errors import ForbiddenError
@@ -16,6 +17,7 @@ from app.models import (
     Feedback,
     HrManagerNote,
     OnboardingAssignment,
+    PulseSurvey,
     RiskAlert,
     SupportIntervention,
     TaskInstance,
@@ -25,6 +27,7 @@ from app.models.enums import (
     AlertStatus,
     AssignmentStatus,
     ReadinessBand,
+    SurveyVisibility,
     TaskParty,
     TaskStatus,
     UserRole,
@@ -89,6 +92,42 @@ def team(session: Session, actor: Actor) -> Sequence[OnboardingAssignment]:
     return session.scalars(query.order_by(*order)).all()
 
 
+def manager_steps(assignment: OnboardingAssignment) -> list[TaskInstance]:
+    """The steps a manager may follow up on. Check-ins are between the joiner and HR."""
+    return [t for t in assignment.tasks if t.definition.survey_checkpoint is None]
+
+
+def _manager_view(assignment: OnboardingAssignment) -> list[TaskInstance]:
+    """The plan as the manager sees it, in order.
+
+    Check-in steps look unanswered unless the answer was shared with the manager. So a
+    confidential answer changes nothing here: not the step, the progress figure or the history.
+    """
+    answered = {s.checkpoint_day for s in _open_surveys(assignment)}
+    shown = []
+    for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
+        checkpoint = task.definition.survey_checkpoint
+        if checkpoint is not None and checkpoint not in answered:
+            # A plain copy that never joins the session, so nothing here can be saved.
+            copy = TaskInstance(
+                id=task.id,
+                assignment_id=task.assignment_id,
+                template_task_id=task.template_task_id,
+                status=TaskStatus.NOT_STARTED,
+                due_date=task.due_date,
+                rework_count=0,
+            )
+            set_committed_value(copy, "definition", task.definition)
+            set_committed_value(copy, "assignment", assignment)
+            task = copy
+        shown.append(task)
+    return shown
+
+
+def _open_surveys(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+    return [s for s in assignment.surveys if s.visibility != SurveyVisibility.HR_CONFIDENTIAL]
+
+
 def readiness_of(assignment: OnboardingAssignment, settings: Settings) -> Readiness:
     now = datetime.now(UTC)
     return assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
@@ -146,7 +185,7 @@ def joiner_card(
 ) -> JoinerCardOut:
     today = settings.today()
     readiness = readiness_of(assignment, settings)
-    late = [waiting_on(t) for t in assignment.tasks if is_overdue(t, today)]
+    late = [waiting_on(t) for t in manager_steps(assignment) if is_overdue(t, today)]
     mine = late.count(TaskParty.JOINER)
     day = current_day(assignment.joining_date, today)
     return JoinerCardOut(
@@ -156,7 +195,7 @@ def joiner_card(
         joining_date=assignment.joining_date,
         current_day=day,
         phase=phase_for(day),
-        completion_percent=completion_percent(assignment.tasks),
+        completion_percent=completion_percent(_manager_view(assignment)),
         expected_percent=expected_percent(assignment.tasks, today),
         band=readiness.band,
         signals=_signals(assignment, readiness),
@@ -325,12 +364,17 @@ def joiner_detail(
         .order_by(SupportIntervention.created_at.desc())
     )
     feedback = _feedback(session, assignment)
-    tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
+    shown = _manager_view(assignment)
+    tasks = [task_out(t, actor, settings.today(), feedback, exceptions=True) for t in shown]
+    answered = {t.id for t in tasks if t.survey_checkpoint is None or t.status != "not_started"}
     return JoinerDetailOut(
         **joiner_card(assignment, alert, settings).model_dump(),
         email=assignment.employee.email,
         department=assignment.employee.department.name,
-        tasks=[task_out(t, actor, settings.today(), feedback, exceptions=True) for t in tasks],
+        # A late check-in is not the manager's to chase.
+        tasks=[
+            t.model_copy(update={"is_overdue": False}) if t.survey_checkpoint else t for t in tasks
+        ],
         alert=_alert_out(alert, assignment) if alert else None,
         surveys=[
             SurveyAnswerOut(
@@ -340,12 +384,12 @@ def joiner_detail(
                 comment=s.comment,
                 created_at=s.created_at,
             )
-            for s in reversed(assignment.surveys)
+            for s in reversed(_open_surveys(assignment))
         ],
         feedback=feedback,
         interventions=[intervention_out(i) for i in interventions],
         # Task events only; the full audit log belongs to HR.
-        history=history(session, {t.id: t.definition.title for t in assignment.tasks}),
+        history=history(session, {t.id: t.title for t in tasks if t.id in answered}),
     )
 
 

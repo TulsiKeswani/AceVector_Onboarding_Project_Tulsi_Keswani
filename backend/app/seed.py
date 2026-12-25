@@ -27,7 +27,7 @@ from app.models import (
     TaskInstance,
     User,
 )
-from app.models.enums import BlockerTag, TaskParty, TaskStatus, UserRole
+from app.models.enums import BlockerTag, SurveyVisibility, TaskParty, TaskStatus, UserRole
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
 from app.services.progress import due_date_for
@@ -55,6 +55,7 @@ class SurveySpec(_Strict):
     rating: int
     blocker: BlockerTag = BlockerTag.NONE
     comment: str | None = None
+    visibility: SurveyVisibility = SurveyVisibility.PRIVATE
 
 
 class FeedbackSpec(_Strict):
@@ -138,6 +139,7 @@ def _apply_history(
             rating=s.rating,
             blocker_tag=s.blocker,
             comment=s.comment,
+            visibility=s.visibility,
             created_at=noon(due_date_for(assignment.joining_date, s.day)),
         )
         for s in spec.surveys

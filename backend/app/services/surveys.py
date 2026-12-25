@@ -34,6 +34,7 @@ def list_surveys(session: Session, actor: Actor, settings: Settings) -> list[Sur
                 rating=answer.rating if answer else None,
                 blocker_tag=answer.blocker_tag if answer else None,
                 comment=answer.comment if answer else None,
+                visibility=answer.visibility if answer else None,
             )
         )
     return result

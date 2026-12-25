@@ -164,7 +164,8 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
             actions.add(TaskAction.REQUEST_LINK)
 
     exception_owner = Relationship.HR if definition.is_compliance else Relationship.MANAGER
-    if relationship is exception_owner:
+    # Nobody else can answer a check-in. Refusing always also hides whether one was sent.
+    if relationship is exception_owner and definition.survey_checkpoint is None:
         actions.add(TaskAction.OVERRIDE)
         if is_open and not definition.is_compliance:
             actions.add(TaskAction.EXTEND)

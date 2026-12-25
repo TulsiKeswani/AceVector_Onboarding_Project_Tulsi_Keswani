@@ -8,7 +8,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.models import PulseSurvey, TaskInstance
-from app.models.enums import ReadinessBand, TaskParty, TaskStatus
+from app.models.enums import ReadinessBand, SurveyVisibility, TaskParty, TaskStatus
 from app.services.progress import completion_percent, expected_percent, is_overdue, waiting_on
 
 LINK_WAIT_LIMIT = timedelta(days=2)
@@ -83,7 +83,14 @@ def _ids(tasks: Sequence[TaskInstance]) -> tuple[str, ...]:
 def assess(
     tasks: Sequence[TaskInstance], surveys: Sequence[PulseSurvey], now: datetime, timezone: str
 ) -> Readiness:
+    """Managers and HR share this result, so it must not hint at a confidential check-in.
+
+    A check-in step that has not been sent is ignored as well. If it were not, its warning would
+    disappear when a confidential answer arrives, and that would give the answer away.
+    """
     today = now.astimezone(ZoneInfo(timezone)).date()
+    tasks = [t for t in tasks if t.definition.survey_checkpoint is None]
+    surveys = [s for s in surveys if s.visibility != SurveyVisibility.HR_CONFIDENTIAL]
     overdue = [t for t in tasks if is_overdue(t, today)]
     compliance = [t for t in overdue if t.definition.is_compliance]
     ordinary = [t for t in overdue if not t.definition.is_compliance]

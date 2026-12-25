@@ -13,6 +13,7 @@ from app.models.enums import (
     InterventionType,
     Phase,
     ResourceKind,
+    SurveyVisibility,
     TaskParty,
     TaskStatus,
 )
@@ -163,6 +164,7 @@ class SurveyOut(BaseModel):
     rating: int | None
     blocker_tag: BlockerTag | None
     comment: str | None
+    visibility: SurveyVisibility | None
 
 
 class MentoredJoinerOut(BaseModel):
@@ -213,3 +215,4 @@ class SurveyIn(RequestModel):
     rating: int = Field(ge=1, le=5, strict=True)
     blocker_tag: BlockerTag = BlockerTag.NONE
     comment: LongText | None = None
+    visibility: SurveyVisibility = SurveyVisibility.PRIVATE
