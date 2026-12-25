@@ -72,7 +72,8 @@ acevector-onboarding/
 - **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status.
 - **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `status` (`open` | `acknowledged` | `completed`).
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
-- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `submitted_at`.
+- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
+- **`escalations`:** Drafts for HR to approve: reason, message, who or what wrote it, and `status` (pending, sent, resolved or dismissed).
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
@@ -86,6 +87,8 @@ One static template per designation: Software Engineer, Product Engineer, Talent
 
 Each has 20 equally weighted tasks taken from AceVector's 22-activity reference plan. Two light activities are merged into neighbours: *Employee Support Directory* into *Welcome & Joining Essentials*, and *Week-4 Cohort* into *Functional Business Overview*. Job training, shadowing and business overview are specific to each designation.
 
+HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
+
 ---
 
 ## 5. Overall System Workflows
@@ -93,7 +96,8 @@ Each has 20 equally weighted tasks taken from AceVector's 22-activity reference 
 ### 5.1 Provisioning & Fixed Template Assignment (HR)
 1. HR submits `+ Add New Joiner` (name, email, department, `role`, joining date, `manager_id`).
 2. Inside a single DB transaction, backend creates the user/assignment, clones the static `raci_templates` tasks without mutating the template, sets initial `due_date` values, and writes an `audit_logs` entry.
-3. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
+3. After that is saved, a welcome email goes out through Brevo with a sign-up link that works once, for 48 hours. No password is ever emailed. If the email fails, the joiner is kept, the invite shows as failed, and HR can send it again or copy the link.
+4. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
 
 ### 5.2 Task Execution, JIT Link Requests & RACI Ownership
 1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
@@ -185,7 +189,7 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Profile | Full | Full | Limited: name, designation, current day | Full |
 | Tasks | Full | Full | Limited: buddy-owned tasks | Full |
 | Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
-| Survey answers | Full | Full | None | Limited: group averages |
+| Survey answers | Full | Limited: all except confidential ones | None | Limited: averages, and answers the joiner shared with HR |
 | Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
 | Support actions | Full | Full | None | Limited: type and status |
 | Buddy Q&A | Full | None | Full | None |
@@ -197,9 +201,12 @@ Everyone else, including other managers, sees nothing.
 ### 9.3 Privacy rules
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
-2. **No back-calculation:** HR sees the readiness band but not the numeric health score, because the score includes survey ratings.
-3. **Generalised signals:** low survey ratings and repeated rework appear to HR only as `support_suggested`. This hides which one occurred, but does reveal that support may be needed.
-4. **Tell the joiner:** the survey form must state that their manager sees the answers and HR sees group results.
+   An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
+2. **No back-calculation:** HR never sees the numeric health score. HR's readiness band, signals and alerts use only check-ins shared with HR, so a private low answer looks the same to HR as a good one.
+3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
+4. **The joiner chooses who reads each check-in:** their manager only (the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
+   - *Manager only:* HR sees that it was sent, and nothing else.
+   - *HR only:* the manager's screens, alerts, history and AI answers do not change at all. HR sees a "Confidential, do not notify manager" item. The answer opens on a click, which is recorded, and is never sent to an AI service.
 5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
 6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text or buddy messages.
 
@@ -220,7 +227,7 @@ Score starts at 100 and drops for each signal:
 - **At Risk:** score below 75, or any overdue compliance task.
 - **On Track:** everything else.
 
-An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. Both of these open an alert, so HR cannot tell from the alert which one happened.
+An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. These alerts are for the manager. HR is not shown an alert that exists only because of a check-in it may not read. A confidential check-in never affects the manager's score, band or alerts.
 
 These are starting values chosen for the prototype, not validated predictions. Review them against real outcomes before relying on them.
 

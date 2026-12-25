@@ -53,7 +53,7 @@
 
 ### C. HR Team
 * **Org-Wide KPI Strip:** Total active joiners, avg completion %, On Track / At Risk / Delayed counts, owner-wise overdue count, and Buddy coverage.
-* **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction (`Send Invite Email`).
+* **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
 * **Department Health & Funnel Charts:** Avg completion, overdue count, and bottleneck phases across departments.
@@ -138,6 +138,6 @@ The prototype is considered demo-ready when:
 2. Hidden/Dev-only **Demo Controls** can trigger live change requests in seconds:
    * Flag a missed **POSH training** (overdue + proposed escalation).
    * Inject **negative Day-30 feedback** (Manager Risk Alert + HR dept rollup).
-   * Provision a **Product** employee (new joiner on the static `Product` template; an existing joiner's template is never switched).
+   * Provision a **Product** employee (new joiner on the static `Product` template; HR can also move an existing joiner to another role's template, which keeps finished work and due dates).
    * Simulate **AI outage/429** (proves deterministic rule-based fallback with zero blank screens).
 3. A fresh clone with `.env.example`, pinned dependencies, `docker-compose.yml`, and idempotent `seed.py` boots end-to-end without undocumented manual steps.

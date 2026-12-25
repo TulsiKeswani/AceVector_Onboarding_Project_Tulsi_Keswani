@@ -97,15 +97,19 @@ Policy and resource text in `backend/app/data/` is sample wording. Replace it wi
 
 ## New joiners and sign-up links
 
-HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends the link themselves, because no email service is connected. Only a hash of the link is stored.
+When HR adds a candidate, a welcome email goes out through [Brevo](https://www.brevo.com) with a sign-up link that works once, for 48 hours. Passwords are never emailed, and only a hash of the link is stored.
+
+Email needs these settings, explained in [.env.example](.env.example): `BREVO_API_KEY`, `BREVO_BASE_URL`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `WEBSITE_URL`. Without them, candidates are still added. The invite shows "Email failed" and HR can copy the link.
+
+While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so emails go only to `EMAIL_ALLOWED_RECIPIENTS`.
 
 ## Deploying
 
 The website and the API run on Render, and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs. [render.yaml](render.yaml) holds the settings for both.
 
-1. In Render, choose **New > Blueprint** and pick this repository. Render asks for `DATABASE_URL`, `CORS_ORIGINS` and the two AI keys. The database tables are updated each time the API starts.
+1. In Render, choose **New > Blueprint** and pick this repository. Render asks for `DATABASE_URL`, `CORS_ORIGINS`, the two AI keys and the email settings. The database tables are updated each time the API starts.
 2. Set `CORS_ORIGINS` on the API to the website's address.
-3. If your API's address differs from the one under `routes` in `render.yaml`, change it there.
+3. If your API's address differs from the one under `routes` in `render.yaml`, change it there. Set `WEBSITE_URL` to your website's address.
 
 New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
 

@@ -5,6 +5,7 @@
 The **Hiring Manager** is accountable for team readiness, unblocking assigned joiners, verifying key milestones, executing targeted support interventions, and responding to risk alerts within their RBAC scope.
 
 * **What they own:** Viewing/managing only `manager_id`-scoped joiners, assigning/updating Buddies, setting/approving starter goals, attaching JIT links, reviewing/approving tasks, logging structured feedback, executing support interventions (`1:1`, extra KT/resources, buddy pairing, IT escalations), and resolving Risk Alerts.
+* **What they do NOT see:** Check-ins that a joiner sent to HR only.
 * **What they do NOT control:** Cross-manager employee records, mutating the base RACI template for YOE, silently erasing missed task dates, or issuing unilateral HR policy changes.
 
 ## 2. Core Features

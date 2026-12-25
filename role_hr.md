@@ -10,13 +10,14 @@
 ## 2. Core Features
 
 1. **Organisation-Wide KPI Strip:** Active joiners, average completion %, `On Track` / `At Risk` / `Delayed` counts, overdue tasks by owner role, and Buddy assignment coverage.
-2. **Provisioning & Assignment Panel:** `+ Add New Joiner` modal (name, email, department, `role`, joining date, department-filtered Manager) executing an atomic template clone + audit entry.
-3. **Employee-Wise & Phase-Wise Completion Table:** Searchable/filterable across `Pre-joining`, `Onboarding (D1–30)`, and `Post-onboarding (D31–90)` with a read-only drill-down drawer.
+2. **Provisioning & Assignment Panel:** `+ Add candidate` page (name, email, phone, role, start date, Manager, Buddy) with a live plan preview. It clones the template atomically, writes an audit entry and emails a one-time sign-up link.
+3. **Employee-Wise & Phase-Wise Completion Table:** Searchable/filterable across `Pre-joining`, `Onboarding (D1–30)`, and `Post-onboarding (D31–90)` with a tracker page for each candidate: timeline, overdue steps, feedback and audit trail.
 4. **Overdue Queue & Survey Insights:** Filters overdue activities by `owner_role` (highlighting Manager-owned or IT/compliance delays) and tracks pulse averages + low-rating alerts with cohort privacy aggregation.
 5. **Department Trends & Risk Feed:** Completion/overdue comparisons by department, phase bottleneck bars, and escalation-worthy risks (unattended alerts, compliance misses like POSH, systemic blockers).
 6. **AI Executive Summary & Interventions:** Grounded org/dept summaries with `Refresh Summary`, timestamps, fallback indicators, recommended HR actions, and **Share Note with Manager** (persisted to `hr_manager_notes` and `audit_logs`).
-
-7. **HR & IT Task Completion:** HR completes HR-owned tasks, records completion of IT-owned tasks (there is no IT login), and verifies compliance tasks such as POSH.
+7. **Escalation Queue:** Drafts for overdue steps and low shared check-ins wait for HR to approve, edit or dismiss. Confidential check-ins are marked and never reach the manager.
+8. **Templates:** HR views each role's plan with its RACI owners, and can add or edit steps for people added later.
+9. **HR & IT Task Completion:** HR completes HR-owned tasks, records completion of IT-owned tasks (there is no IT login), and verifies compliance tasks such as POSH.
 
 **Department is not a role.** Someone who works in the HR *department* (e.g., Rohan Gupta, Sneha Iyer, or manager Ananya Sharma) gets no HR *role* access. Only `users.role = hr` grants it, and nobody gets HR powers over their own onboarding.
 
