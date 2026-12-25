@@ -96,15 +96,31 @@ def test_overview_matches_the_sample_joiners(hr):
         "Technology": 2,
     }
     assert departments["Technology"]["completion_percent"] == 60
-    assert data["progress_spread"] == [0, 1, 1, 2, 1]  # 35, 45, 60 and 75, then 90.
-    weeks = data["weekly_steps"]
+    assert {n: d["completed"] for n, d in departments.items()} == {
+        "Customer Success": 12,
+        "HR": 25,
+        "Technology": 24,
+    }
+    assert sum(d["overdue"] for d in departments.values()) == data["overdue"]
+
+
+def test_daily_progress_ends_at_the_overall_figure(hr):
+    data = hr.data("/hr/overview")
+    days = data["daily_progress"]
+    assert len(days) == 30
+    assert days == sorted(days, key=lambda d: d["day"])
+    assert (days[-1]["percent"], days[-1]["joiners"]) == (data["completion_percent"], 5)
+    assert days[0]["joiners"] == 2  # The other three plans started later.
+    joiners = [d["joiners"] for d in days]
+    assert joiners == sorted(joiners)
+
+
+def test_weekly_check_ins_are_counts_by_department(hr):
+    weeks = hr.data("/hr/overview")["weekly_check_ins"]
     assert len(weeks) == 8
-    assert weeks == sorted(weeks, key=lambda w: w["start"])
-    finished = [
-        sum(d[key] for d in data["departments"])
-        for key in ("completed_previous_7_days", "completed_last_7_days")
-    ]
-    assert [w["steps"] for w in weeks[-2:]] == finished
+    assert all(set(week) == {"start", "answers"} for week in weeks)  # No scores.
+    totals = {name: sum(w["answers"][name] for w in weeks) for name in weeks[0]["answers"]}
+    assert totals == {"Customer Success": 1, "HR": 3, "Technology": 2}
 
 
 def test_survey_results_are_only_shown_for_groups(hr):

@@ -39,8 +39,8 @@ from app.models.enums import (
 from app.schemas.common import Pagination
 from app.schemas.hr import (
     BuddyChoiceOut,
-    CheckpointAverageOut,
     ChoiceOut,
+    DayProgressOut,
     DepartmentOut,
     EscalationOut,
     FeedbackInsightOut,
@@ -57,7 +57,7 @@ from app.schemas.hr import (
     SupportStatusOut,
     SurveyInsightOut,
     TemplateChoiceOut,
-    WeekOut,
+    WeekCheckInsOut,
     WorkItemOut,
 )
 from app.schemas.joiner import PhaseProgressOut
@@ -78,7 +78,7 @@ from app.services.team import COMING_UP, active_alerts, buddy_candidates, histor
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
 TREND_WEEKS = 8
-PROGRESS_GROUPS = 5
+PROGRESS_DAYS = 30
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
@@ -149,17 +149,6 @@ def _answer(survey: PulseSurvey) -> Answer:
     return Answer(survey.rating, survey.visibility == SurveyVisibility.PRIVATE)
 
 
-def _pulse_trend(joiners: Joiners, minimum: int) -> list[CheckpointAverageOut]:
-    trend = []
-    for day in CHECKPOINTS:
-        found = [_answer(s) for a in joiners for s in a.surveys if s.checkpoint_day == day]
-        average = summarise({"": found}, minimum).overall
-        trend.append(
-            CheckpointAverageOut(checkpoint_day=day, responses=len(found), average=average)
-        )
-    return trend
-
-
 def _bands(joiners: Joiners, settings: Settings) -> dict[ReadinessBand, int]:
     counts = Counter(hr_readiness(a, settings).band for a in joiners)
     return {band: counts[band] for band in ReadinessBand}
@@ -209,17 +198,46 @@ def _end_of_today(settings: Settings) -> datetime:
     return datetime.combine(tomorrow, time(), ZoneInfo(settings.app_timezone))
 
 
-def _weekly_steps(tasks: Sequence[TaskInstance], settings: Settings) -> list[WeekOut]:
+def _daily_progress(joiners: Joiners, settings: Settings) -> list[DayProgressOut]:
+    """Someone counts from the day their plan existed, so the line can dip when they start."""
+    zone, today = ZoneInfo(settings.app_timezone), settings.today()
+    plans = [
+        (
+            min(a.created_at.astimezone(zone).date(), *(t.due_date for t in a.tasks)),
+            [
+                t.completed_at.astimezone(zone).date()
+                for t in a.tasks
+                if t.status == TaskStatus.COMPLETED and t.completed_at is not None
+            ],
+            len(a.tasks),
+        )
+        for a in joiners
+        if a.tasks
+    ]
+    days = []
+    for day in (today - timedelta(days=n) for n in range(PROGRESS_DAYS - 1, -1, -1)):
+        running = [(done, steps) for start, done, steps in plans if start <= day]
+        if running:
+            finished = sum(d <= day for done, _ in running for d in done)
+            percent = round(100 * finished / sum(steps for _, steps in running))
+            days.append(DayProgressOut(day=day, percent=percent, joiners=len(running)))
+    return days
+
+
+def _weekly_check_ins(
+    groups: dict[str, list[OnboardingAssignment]], settings: Settings
+) -> list[WeekCheckInsOut]:
     end, week = _end_of_today(settings), timedelta(days=7)
-    starts = [end - n * week for n in range(TREND_WEEKS, 0, -1)]
-    return [WeekOut(start=s.date(), steps=_completed_between(tasks, s, s + week)) for s in starts]
-
-
-def _progress_spread(joiners: Joiners) -> list[int]:
-    size = 100 // PROGRESS_GROUPS
-    # Someone at 100% belongs to the last group.
-    groups = Counter(min(completion_percent(a.tasks) // size, PROGRESS_GROUPS - 1) for a in joiners)
-    return [groups[n] for n in range(PROGRESS_GROUPS)]
+    return [
+        WeekCheckInsOut(
+            start=start.date(),
+            answers={
+                name: sum(start <= s.created_at < start + week for a in group for s in a.surveys)
+                for name, group in groups.items()
+            },
+        )
+        for start in (end - n * week for n in range(TREND_WEEKS, 0, -1))
+    ]
 
 
 def _department(group: Joiners, survey_average: float | None, settings: Settings) -> DepartmentOut:
@@ -234,6 +252,7 @@ def _department(group: Joiners, survey_average: float | None, settings: Settings
         joiners=len(group),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
+        completed=sum(t.status == TaskStatus.COMPLETED for t in tasks),
         overdue=late.total(),
         bands=_bands(group, settings),
         slowest_phase=late.most_common(1)[0][0] if late else None,
@@ -294,9 +313,8 @@ def overview(
             given=sum(given), joiners=len(given), joiners_without=len(joiners) - len(given)
         ),
         stages={stage: stages[stage] for stage in Stage},
-        weekly_steps=_weekly_steps(tasks, settings),
-        progress_spread=_progress_spread(joiners),
-        pulse_trend=_pulse_trend(joiners, settings.survey_min_cohort),
+        daily_progress=_daily_progress(joiners, settings),
+        weekly_check_ins=_weekly_check_ins(groups, settings),
         pulse_alerts=pulse_alerts,
         pending_escalations=pending,
     )

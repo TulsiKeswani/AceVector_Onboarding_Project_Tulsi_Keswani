@@ -57,6 +57,7 @@ class DepartmentOut(BaseModel):
     joiners: int
     completion_percent: int
     expected_percent: int
+    completed: int
     overdue: int
     bands: dict[ReadinessBand, int]
     # The phase holding the most overdue work.
@@ -77,23 +78,25 @@ class SurveyInsightOut(BaseModel):
     blockers: list[BlockerTag]
 
 
-class CheckpointAverageOut(BaseModel):
-    """One check-in across the company. `average` is None when showing it is not safe."""
-
-    checkpoint_day: int
-    responses: int
-    average: float | None
-
-
 class FeedbackInsightOut(BaseModel):
     given: int
     joiners: int
     joiners_without: int
 
 
-class WeekOut(BaseModel):
+class DayProgressOut(BaseModel):
+    """How much of everyone's plan was done at the end of one day."""
+
+    day: date
+    percent: int
+    joiners: int
+
+
+class WeekCheckInsOut(BaseModel):
+    """Check-ins answered in one week, by department. Counts only, never scores."""
+
     start: date
-    steps: int
+    answers: dict[str, int]
 
 
 class OverviewOut(BaseModel):
@@ -109,11 +112,9 @@ class OverviewOut(BaseModel):
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
     stages: dict[Stage, int]
-    # Steps finished in each of the last weeks, oldest first.
-    weekly_steps: list[WeekOut]
-    # Joiners whose plan is 0-19%, 20-39%, 40-59%, 60-79% and 80-100% complete.
-    progress_spread: list[int]
-    pulse_trend: list[CheckpointAverageOut]
+    # Both oldest first.
+    daily_progress: list[DayProgressOut]
+    weekly_check_ins: list[WeekCheckInsOut]
     # Open items about low check-ins that joiners chose to show HR.
     pulse_alerts: int
     pending_escalations: int
