@@ -56,6 +56,7 @@ class TaskOut(BaseModel):
     status: TaskStatus
     due_date: date
     due_day: int
+    completed_at: datetime | None
     is_overdue: bool
     is_compliance: bool
     requires_review: bool

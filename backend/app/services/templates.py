@@ -24,15 +24,12 @@ def phase_of(due_day: int) -> Phase:
 
 
 def list_templates(session: Session) -> list[TemplateSummaryOut]:
-    steps = dict(
-        session.execute(
-            select(TemplateTask.template_id, func.count())
-            .where(TemplateTask.retired_at.is_(None))
-            .group_by(TemplateTask.template_id)
-        )
-        .tuples()
-        .all()
+    counts = session.execute(
+        select(TemplateTask.template_id, func.count())
+        .where(TemplateTask.retired_at.is_(None))
+        .group_by(TemplateTask.template_id)
     )
+    steps = {template_id: count for template_id, count in counts}
     joiners = _joiners(session)
     return [
         TemplateSummaryOut(
@@ -51,7 +48,7 @@ def _joiners(session: Session) -> dict[uuid.UUID, int]:
         .where(OnboardingAssignment.status == AssignmentStatus.ACTIVE)
         .group_by(OnboardingAssignment.template_id)
     )
-    return dict(session.execute(query).tuples().all())
+    return {template_id: count for template_id, count in session.execute(query)}
 
 
 def _find(session: Session, key: str, *, lock: bool = False) -> RaciTemplate:

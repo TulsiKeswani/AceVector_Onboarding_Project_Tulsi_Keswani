@@ -122,6 +122,7 @@ def task_out(
         status=task.status,
         due_date=task.due_date,
         due_day=definition.due_day,
+        completed_at=task.completed_at,
         is_overdue=is_overdue(task, today),
         is_compliance=definition.is_compliance,
         requires_review=definition.requires_review,

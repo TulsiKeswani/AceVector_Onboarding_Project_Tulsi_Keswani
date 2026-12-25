@@ -563,15 +563,12 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
 
 def options(session: Session) -> OptionsOut:
     managers = select(User).where(User.role == UserRole.MANAGER, User.is_active)
-    supporting = dict(
-        session.execute(
-            select(OnboardingAssignment.buddy_id, func.count())
-            .where(OnboardingAssignment.status == AssignmentStatus.ACTIVE)
-            .group_by(OnboardingAssignment.buddy_id)
-        )
-        .tuples()
-        .all()
+    counts = session.execute(
+        select(OnboardingAssignment.buddy_id, func.count())
+        .where(OnboardingAssignment.status == AssignmentStatus.ACTIVE)
+        .group_by(OnboardingAssignment.buddy_id)
     )
+    supporting = {buddy_id: count for buddy_id, count in counts}
     return OptionsOut(
         departments=[
             ChoiceOut(id=d.id, name=d.name)
