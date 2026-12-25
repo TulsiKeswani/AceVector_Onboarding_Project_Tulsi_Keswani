@@ -58,7 +58,7 @@ acevector-onboarding/
         ├── api/               # client, hooks, types (mirrors the backend shapes)
         ├── components/        # shared parts: Shell, AskDrawer, Toast, ui, format
         ├── features/          # joiner, manager, hr, and staff (shared by manager and hr)
-        ├── pages/             # one dashboard per role, sign-in and sign-up
+        ├── pages/             # landing page, sign-in, sign-up and one dashboard per role
         └── test/
 ```
 
