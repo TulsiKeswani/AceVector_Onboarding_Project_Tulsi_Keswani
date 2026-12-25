@@ -50,6 +50,7 @@ const task: Task = {
   phase: "onboarding",
   status: "submitted",
   due_date: "2026-01-20",
+  completed_at: null,
   due_day: 9,
   is_overdue: false,
   is_compliance: false,

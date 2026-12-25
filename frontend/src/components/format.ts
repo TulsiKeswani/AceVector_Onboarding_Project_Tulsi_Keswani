@@ -1,4 +1,4 @@
-import type { Band, Blocker, CallStatus, Intervention, Party, Phase, TaskStatus } from "../api/types";
+import type { Band, Blocker, CallStatus, Intervention, Party, Phase, Stage, TaskStatus, Visibility } from "../api/types";
 
 export const phaseName: Record<Phase, string> = {
   pre_joining: "Before you join",
@@ -11,6 +11,48 @@ export const stageName: Record<Phase, string> = {
   pre_joining: "Before joining",
   onboarding: "First 30 days",
   post_onboarding: "Day 31 to 90",
+};
+
+export const dayStageName: Record<Stage, string> = {
+  pre_joining: "Before joining",
+  day_1_15: "Day 1–15",
+  day_16_30: "Day 16–30",
+  day_31_60: "Day 31–60",
+  day_61_90: "Day 61–90",
+  after_90: "After Day 90",
+};
+
+/** Groups a plan the way HR talks about it. */
+const milestones = [
+  { last: 0, title: "Before joining" },
+  { last: 7, title: "Day 1–7" },
+  { last: 15, title: "Day 8–15" },
+  { last: 30, title: "Day 16–30" },
+  { last: 60, title: "Day 31–60" },
+  { last: 90, title: "Day 61–90" },
+];
+export function byMilestone<T extends { due_day: number }>(steps: T[]) {
+  return milestones
+    .map(({ last, title }, i) => ({
+      title,
+      steps: steps.filter((s) => s.due_day <= last && s.due_day > (milestones[i - 1]?.last ?? -999)),
+    }))
+    .filter((group) => group.steps.length > 0);
+}
+
+/** One person's part in a step. */
+export const partName: Record<Party, string> = {
+  joiner: "New joiner",
+  manager: "Manager",
+  buddy: "Buddy",
+  hr: "HR",
+  it: "IT",
+};
+
+export const visibilityName: Record<Visibility, string> = {
+  private: "Private",
+  share_with_hr: "Shared with HR",
+  hr_confidential_skip_manager: "Confidential",
 };
 
 export const ownerName: Record<Party, string> = {
@@ -81,6 +123,12 @@ const timeFormat = new Intl.DateTimeFormat("en-IN", {
 export function shortDate(date: string): string {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   return dayFormat.format(new Date(year, month - 1, day));
+}
+
+/** Such as "Day 9 of 90", or the start date before they join. */
+export function dayText(joiner: { current_day: number; joining_date: string }): string {
+  const day = joiner.current_day;
+  return day < 1 ? `Joins ${shortDate(joiner.joining_date)}` : `Day ${Math.min(day, 90)} / 90`;
 }
 
 export const dayOf = (moment: string) => dayFormat.format(new Date(moment));

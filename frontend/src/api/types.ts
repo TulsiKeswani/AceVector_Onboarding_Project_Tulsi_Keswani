@@ -19,6 +19,8 @@ export type Blocker =
   | "unclear_expectations"
   | "workload"
   | "missing_support";
+/** Who may read a check-in answer besides the group average. */
+export type Visibility = "private" | "share_with_hr" | "hr_confidential_skip_manager";
 export type CallStatus = "pending" | "confirmed" | "rescheduled" | "declined";
 export type Source = "groq" | "gemini" | "fallback";
 
@@ -64,6 +66,7 @@ export interface Task {
   status: TaskStatus;
   due_date: string;
   due_day: number;
+  completed_at: string | null;
   is_overdue: boolean;
   is_compliance: boolean;
   requires_review: boolean;
@@ -115,7 +118,13 @@ export interface Support {
   buddy: PersonCard | null;
   interventions: Intervention[];
   feedback: Feedback[];
-  hr_notes: { id: string; body: string; created_at: string; acknowledged: boolean }[];
+  hr_notes: {
+    id: string;
+    body: string;
+    created_at: string;
+    acknowledged: boolean;
+    confidential: boolean;
+  }[];
 }
 
 export interface Question {
@@ -148,6 +157,7 @@ export interface Survey {
   rating: number | null;
   blocker_tag: Blocker | null;
   comment: string | null;
+  visibility: Visibility | null;
 }
 
 export interface MentoredJoiner {
@@ -239,6 +249,7 @@ export interface HistoryEvent {
   id: string;
   at: string;
   who: string;
+  role: string | null;
   action: string;
   task_title: string;
   status_before: TaskStatus | null;
@@ -299,6 +310,101 @@ export interface SupportDraft {
 
 // HR dashboard
 
+export type Stage =
+  | "pre_joining"
+  | "day_1_15"
+  | "day_16_30"
+  | "day_31_60"
+  | "day_61_90"
+  | "after_90";
+
+export type EscalationKind =
+  | "compliance_overdue"
+  | "work_overdue"
+  | "low_check_in"
+  | "raised_by_hr";
+export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
+
+export interface Escalation {
+  id: string;
+  assignment_id: string;
+  joiner_name: string;
+  department: string;
+  manager_name: string;
+  kind: EscalationKind;
+  status: EscalationStatus;
+  severity: "high" | "medium";
+  /** The manager must not hear about it, so its message goes to the joiner. */
+  confidential: boolean;
+  send_to: "manager" | "joiner";
+  reason: string;
+  message: string;
+  tasks: string[];
+  survey_id: string | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  resolution: string | null;
+}
+
+export interface EscalationDraft {
+  reason: string;
+  message: string;
+  evidence: string[];
+  source: Source;
+  degraded: boolean;
+  generated_at: string;
+}
+
+export interface HrCheckIn {
+  id: string | null;
+  checkpoint_day: number;
+  state: "submitted" | "waiting" | "upcoming";
+  visibility: Visibility | null;
+  submitted_at: string | null;
+  rating: number | null;
+  blocker_tag: Blocker | null;
+  comment: string | null;
+}
+
+export interface ConfidentialAnswer {
+  checkpoint_day: number;
+  rating: number;
+  blocker_tag: Blocker;
+  comment: string | null;
+}
+
+export interface TemplateSummary {
+  key: string;
+  designation: string;
+  steps: number;
+  joiners: number;
+}
+
+export interface TemplateTask {
+  id: string;
+  title: string;
+  summary: string;
+  phase: Phase;
+  due_day: number;
+  responsible: Party;
+  accountable: Party;
+  consulted: Party[];
+  informed: Party[];
+  requires_review: boolean;
+  is_compliance: boolean;
+  needs_link: boolean;
+  survey_checkpoint: number | null;
+  guide: string | null;
+}
+
+export interface Template extends TemplateSummary {
+  tasks: TemplateTask[];
+}
+
 export interface PhaseProgress {
   phase: Phase;
   completed: number;
@@ -329,11 +435,16 @@ export interface Overview {
   }[];
   surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
   feedback: { given: number; joiners: number; joiners_without: number };
+  stages: Record<Stage, number>;
+  pulse_trend: { checkpoint_day: number; responses: number; average: number | null }[];
+  pulse_alerts: number;
+  pending_escalations: number;
 }
 
 export interface HrJoiner {
   assignment_id: string;
   full_name: string;
+  email: string;
   designation: string;
   department: string;
   manager_id: string;
@@ -342,6 +453,7 @@ export interface HrJoiner {
   joining_date: string;
   current_day: number;
   phase: Phase;
+  stage: Stage;
   completion_percent: number;
   expected_percent: number;
   band: Band;
@@ -363,11 +475,17 @@ export interface SentNote {
 }
 
 export interface HrJoinerDetail extends HrJoiner {
-  email: string;
+  phone: string | null;
+  buddy_id: string | null;
+  template_key: string;
+  invite_status: "not_sent" | "sent" | "failed" | "activated";
+  invite_sent_at: string | null;
   can_sign_in: boolean;
+  check_ins: HrCheckIn[];
+  escalations: Escalation[];
   tasks: Task[];
   feedback_count: number;
-  support: Pick<Intervention, "id" | "type" | "status" | "created_at">[];
+  support: Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at">[];
   notes: SentNote[];
   history: HistoryEvent[];
 }
@@ -399,6 +517,13 @@ export interface SuggestedNote {
 export interface HrOptions {
   departments: { id: string; name: string }[];
   managers: { id: string; name: string; department_id: string }[];
+  buddies: {
+    id: string;
+    name: string;
+    department_id: string;
+    designation: string;
+    supporting: number;
+  }[];
   templates: { key: string; designation: string }[];
   sample: {
     full_name: string;
@@ -412,6 +537,11 @@ export interface HrOptions {
 export interface Invite {
   token: string;
   expires_at: string;
+}
+
+export interface InviteEmail {
+  status: "sent" | "failed";
+  message: string;
 }
 
 export interface HrAnswer {

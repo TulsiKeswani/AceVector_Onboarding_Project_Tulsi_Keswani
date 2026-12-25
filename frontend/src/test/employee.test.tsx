@@ -21,6 +21,7 @@ const task: Task = {
   phase: "onboarding",
   status: "not_started",
   due_date: "2026-01-12",
+  completed_at: null,
   due_day: 1,
   is_overdue: true,
   is_compliance: false,
@@ -129,6 +130,7 @@ test("a check-in explains who sees it and needs a rating", async () => {
     rating: null,
     blocker_tag: null,
     comment: null,
+    visibility: null,
   };
   const { user, calls } = open("/check-ins", {
     ...signedIn,
@@ -137,7 +139,9 @@ test("a check-in explains who sees it and needs a rating", async () => {
   });
   const send = await screen.findByRole("button", { name: "Send check-in" });
   expect(send).toBeDisabled();
-  expect(screen.getByText(/Your manager can see your answers/)).toBeInTheDocument();
+  // Nothing goes to HR unless they choose it.
+  expect(screen.getByRole("radio", { name: /My manager only/ })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: /HR only, in confidence/ }));
   await user.click(screen.getByLabelText("Hard"));
   await user.selectOptions(screen.getByRole("combobox"), "access_delay");
   await user.click(send);
@@ -147,6 +151,7 @@ test("a check-in explains who sees it and needs a rating", async () => {
     rating: 2,
     blocker_tag: "access_delay",
     comment: null,
+    visibility: "hr_confidential_skip_manager",
   });
 });
 

@@ -73,6 +73,11 @@ function FromYourTeam({ support }: { support: Support }) {
           <div className="min-w-0 flex-1">
             <p>{note.body}</p>
             <p className="text-sm text-muted">From HR, {dayOf(note.created_at)}</p>
+            {note.confidential && (
+              <p className="mt-1 text-sm font-medium">
+                Private: only you and HR can see this. Your manager has not been told.
+              </p>
+            )}
           </div>
           {note.acknowledged ? (
             <Badge tone="good">Seen</Badge>

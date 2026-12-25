@@ -8,9 +8,11 @@ import type {
   BuddyOption,
   BuddyThread,
   DemoOptions,
+  Escalation,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
+  HrSummary,
   JoinerCard,
   JoinerDetail,
   Journey,
@@ -25,6 +27,8 @@ import type {
   SuggestedNote,
   Support,
   Survey,
+  Template,
+  TemplateSummary,
   WorkItem,
 } from "./types";
 
@@ -89,6 +93,14 @@ export const useWork = (filters: Record<string, string>, offset = 0) =>
 export const useSuggestedNotes = (offset = 0) =>
   usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
 export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+export const useQuickSummary = () => useData<HrSummary>("/hr/summary");
+export const useEscalations = (filters: Record<string, string>, offset = 0) =>
+  usePage<Escalation>("/hr/escalations", filters, offset);
+export const useTemplates = () => useData<TemplateSummary[]>("/hr/templates");
+export const useTemplate = (key: string) => {
+  const path = `/hr/templates/${encodeURIComponent(key)}`;
+  return useQuery({ queryKey: [path], queryFn: () => api.get<Template>(path), enabled: !!key });
+};
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
 
 interface ChangeRequest {
@@ -96,7 +108,7 @@ interface ChangeRequest {
   body?: unknown;
   method?: "POST" | "DELETE";
   /** Shown when the change is saved. */
-  success: string;
+  success: string | ((saved: Saved) => string);
 }
 
 /**
@@ -110,7 +122,8 @@ export function useChange() {
     mutationFn: ({ method = "POST", path, body, key }: ChangeRequest & { key: string }) =>
       api.change<Saved>(method, path, key, body),
     retry: (count, error) => error instanceof NetworkError && count < 2,
-    onSuccess: (_, { success }) => toast(success),
+    onSuccess: (saved, { success }) =>
+      toast(typeof success === "string" ? success : success(saved)),
     onError: (error) => toast(error.message, "error"),
     // Reload after errors too, because the screen may be out of date.
     onSettled: () => queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" }),
