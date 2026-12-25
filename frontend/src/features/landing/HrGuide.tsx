@@ -3,7 +3,6 @@ import {
   KeyRound,
   ListChecks,
   type LucideIcon,
-  MapPin,
   MessageSquareText,
   RotateCcw,
   Send,
@@ -11,68 +10,57 @@ import {
   TrendingUp,
   UserPlus,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
-import { Heading, redButton } from "./parts";
-
-const STEP_MS = 1100;
+const STEP_MS = 600;
 
 interface Step {
   icon: LucideIcon;
   title: string;
+  /** Kept to about two lines, because it opens in a small box. */
   text: string;
-  /** Where to find it, using the same words as the dashboard. */
-  where: string;
 }
 
 const steps: Step[] = [
   {
     icon: KeyRound,
     title: "Sign in",
-    text: "Continue with the sample HR account, or use your own.",
-    where: "At the top of this page",
+    text: "Use your own account, or try the sample HR account.",
   },
   {
     icon: UserPlus,
     title: "Add a new joiner",
-    text: "Enter their name, department, role, manager and joining date. The 90-day plan for that role is ready at once.",
-    where: "Overview, then Add new joiner",
+    text: "Enter their role, manager and joining date. Their 90-day plan is ready at once.",
   },
   {
     icon: Send,
     title: "Send their sign-up link",
-    text: "Create a private link and send it to them, so they can set a password. Their manager sees them right away and chooses a buddy.",
-    where: "Open the joiner, then Create sign-up link",
+    text: "Open the joiner, create a private link and send it, so they can set a password.",
   },
   {
     icon: ListChecks,
     title: "Finish HR and IT steps",
-    text: "Open a step, choose Start, then Mark as complete. When mandatory training such as POSH comes in for review, approve it.",
-    where: "Work, then Waiting on you",
+    text: "Under Work, complete the steps waiting on you and approve mandatory training.",
   },
   {
     icon: TrendingUp,
     title: "Follow everyone's progress",
-    text: "See who is on track, what is late and who it is waiting on. Filter by department, stage or status.",
-    where: "Overview and Joiners",
+    text: "See who is on track, what is late and who it is waiting on.",
   },
   {
     icon: Sparkles,
     title: "Ask what is stuck",
-    text: "Get a short AI summary, or ask a question such as “Where are the bottlenecks?”",
-    where: "Write a summary, or Ask a question",
+    text: "Get a short AI summary, or ask where the bottlenecks are.",
   },
   {
     icon: MessageSquareText,
     title: "Remind a manager",
-    text: "Review a suggested note, change it if you like, and send it. Nothing goes out until you send it.",
-    where: "Notes, then Review note",
+    text: "Under Notes, review a suggested note, change it if you like, and send it.",
   },
   {
     icon: Flag,
     title: "Close the 90 days",
-    text: "Talk through the progress with the joiner and complete the 90-Day Milestone Check. Every action stays in their history.",
-    where: "Open the joiner, then Tasks",
+    text: "Review progress with the joiner and complete their 90-Day Milestone Check.",
   },
 ];
 
@@ -82,11 +70,13 @@ const still = () =>
 
 /**
  * Shows how HR uses the dashboard, one step after another. The line runs on by itself, but waits
- * until the next step is on screen, so people never miss a part of it.
+ * until the next step is on screen. Pointing at a step, or choosing it, explains it.
  */
 export function HrGuide() {
   const [reached, setReached] = useState(() => (still() ? steps.length : 0));
+  const [open, setOpen] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const id = useId();
 
   useEffect(() => {
     const next = list.current?.children[reached];
@@ -95,9 +85,7 @@ export function HrGuide() {
     const observer = new IntersectionObserver(
       ([entry]) => {
         clearTimeout(timer);
-        if (entry?.isIntersecting) {
-          timer = setTimeout(() => setReached(reached + 1), reached === 0 ? 300 : STEP_MS);
-        }
+        if (entry?.isIntersecting) timer = setTimeout(() => setReached(reached + 1), STEP_MS);
       },
       { threshold: 0.6 },
     );
@@ -108,78 +96,107 @@ export function HrGuide() {
     };
   }, [reached]);
 
+  useEffect(() => {
+    if (open === null) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(null);
+    // On a phone there is no pointer to move away, so a tap elsewhere closes the box.
+    const onTap = (event: PointerEvent) =>
+      !list.current?.children[open]?.contains(event.target as Node) && setOpen(null);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onTap);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onTap);
+    };
+  }, [open]);
+
   return (
-    <section id="guide" className="bg-white">
-      <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6">
-        <Heading intro="Follow these steps in order the first time. After that, use any part when you need it.">
-          How to use the HR dashboard
-        </Heading>
-        <ol ref={list} className="relative">
-          {steps.map(({ icon: Icon, title, text, where }, i) => {
-            const on = i < reached;
-            const current = i === reached - 1 && reached < steps.length;
-            const left = i % 2 === 0;
-            return (
-              <li
-                key={title}
-                className="relative grid grid-cols-[3.5rem_1fr] pb-6 last:pb-0 md:-mb-9 md:grid-cols-[1fr_5rem_1fr] md:pb-0 md:last:mb-0"
-              >
-                {i < steps.length - 1 && (
-                  <span
-                    aria-hidden
-                    className="absolute top-7 -bottom-7 left-7 w-1 -translate-x-1/2 overflow-hidden rounded-full bg-ace-line md:bottom-2 md:left-1/2"
-                  >
-                    <span
-                      className={`block h-full origin-top bg-ace-red transition-transform ease-linear ${i < reached - 1 ? "scale-y-100 duration-0" : current ? "scale-y-100 duration-[1100ms]" : "scale-y-0 duration-0"}`}
-                    />
-                  </span>
-                )}
+    <section id="guide" aria-labelledby={`${id}-title`}>
+      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
+        <div>
+          <h2 id={`${id}-title`} className="text-xl font-bold">
+            How to use the HR dashboard
+          </h2>
+          <p className="text-sm text-ace-text">Point at a step, or tap it, to learn more.</p>
+        </div>
+        {!still() && (
+          <button
+            type="button"
+            onClick={() => setReached(0)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-ace-petrol transition-colors duration-200 hover:bg-ace-soft"
+          >
+            <RotateCcw size={16} aria-hidden /> Play again
+          </button>
+        )}
+      </div>
+      <ol ref={list} className="grid auto-rows-fr">
+        {steps.map(({ icon: Icon, title, text }, i) => {
+          const on = i < reached;
+          const current = i === reached - 1 && reached < steps.length;
+          const left = i % 2 === 0;
+          const shown = open === i;
+          const below = i < steps.length - 2;
+          return (
+            <li
+              key={title}
+              onPointerEnter={(event) => event.pointerType === "mouse" && setOpen(i)}
+              onPointerLeave={(event) => event.pointerType === "mouse" && setOpen(null)}
+              className="relative min-h-16"
+            >
+              {i < steps.length - 1 && (
                 <span
                   aria-hidden
-                  className={`relative z-10 col-start-1 row-start-1 grid size-14 place-items-center justify-self-center rounded-full border-4 transition duration-[260ms] md:col-start-2 ${on ? "border-ace-red bg-ace-petrol text-white" : "border-ace-line bg-white text-ace-text"} ${current ? "ace-pulse" : ""}`}
+                  className="absolute top-1/2 left-1/2 h-full w-1 -translate-x-1/2 bg-ace-line"
                 >
-                  <Icon size={22} />
+                  <span
+                    className={`block h-full origin-top bg-ace-red transition-transform ease-linear ${i < reached - 1 ? "scale-y-100 duration-0" : current ? "scale-y-100 duration-[600ms]" : "scale-y-0 duration-0"}`}
+                  />
                 </span>
-                <div
-                  className={`col-start-2 row-start-1 ml-3 rounded-2xl border bg-white p-5 transition duration-[260ms] md:ml-0 ${left ? "md:col-start-1" : "md:col-start-3"} ${on ? "border-ace-line shadow-md" : `border-ace-line opacity-60 ${left ? "md:-translate-x-2" : "md:translate-x-2"}`}`}
+              )}
+              <button
+                type="button"
+                aria-describedby={shown ? `${id}-${i}` : undefined}
+                onFocus={() => setOpen(i)}
+                onBlur={() => setOpen(null)}
+                onClick={() => setOpen(i)}
+                className="grid h-full w-full grid-cols-[1fr_3rem_1fr] items-center gap-3 rounded-xl"
+              >
+                <span
+                  aria-hidden
+                  className={`relative z-10 col-start-2 row-start-1 grid size-12 place-items-center rounded-full border-4 transition duration-[260ms] ${on ? "border-ace-red bg-ace-petrol text-white" : "border-ace-line bg-white text-ace-text"} ${current ? "ace-pulse" : ""} ${shown ? "scale-110" : ""}`}
                 >
-                  <h3 className="flex items-baseline gap-3 text-xl font-bold">
-                    <span aria-hidden className="font-display text-3xl font-semibold text-ace-red-dark">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    {title}
-                  </h3>
-                  <p className="mt-2">{text}</p>
-                  <p className="mt-3 flex items-start gap-2 text-sm font-semibold text-ace-petrol">
-                    <MapPin size={16} aria-hidden className="mt-0.5 shrink-0" />
-                    <span>
-                      <span className="sr-only">Where: </span>
-                      {where}
-                    </span>
+                  <Icon size={20} />
+                </span>
+                <span
+                  className={`row-start-1 flex items-center gap-2 leading-tight font-bold transition-colors duration-[260ms] ${left ? "col-start-1 justify-end text-right" : "col-start-3 text-left"} ${shown ? "text-ace-red-dark" : on ? "text-ace-navy" : "text-ace-text"}`}
+                >
+                  <span aria-hidden className={`font-display text-2xl font-semibold text-ace-red-dark ${left ? "order-2" : ""}`}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  {title}
+                </span>
+              </button>
+              {shown && (
+                <div
+                  className={`absolute z-20 w-76 max-w-full ${left ? "left-0" : "right-0"} ${below ? "top-full -mt-1 pt-2" : "bottom-full -mb-1 pb-2"}`}
+                >
+                  <p
+                    id={`${id}-${i}`}
+                    role="tooltip"
+                    className="ace-enter relative rounded-xl bg-ace-navy px-4 py-3 text-sm text-white shadow-xl"
+                  >
+                    <span
+                      aria-hidden
+                      className={`absolute size-3 rotate-45 bg-ace-navy ${left ? "left-1/4" : "right-1/4"} ${below ? "-top-1.5" : "-bottom-1.5"}`}
+                    />
+                    {text}
                   </p>
                 </div>
-              </li>
-            );
-          })}
-        </ol>
-        <div className="mt-10 flex min-h-11 flex-wrap items-center justify-center gap-3">
-          <a href="#sign-in" className={redButton}>
-            Sign in and start
-          </a>
-          {!still() && (
-            <button
-              type="button"
-              onClick={() => {
-                setReached(0);
-                list.current?.scrollIntoView();
-              }}
-              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ace-line px-5 font-semibold transition-colors duration-200 hover:bg-ace-soft"
-            >
-              <RotateCcw size={18} aria-hidden /> Play again
-            </button>
-          )}
-        </div>
-      </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
