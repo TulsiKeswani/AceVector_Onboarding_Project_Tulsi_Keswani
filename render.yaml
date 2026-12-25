@@ -35,6 +35,21 @@ services:
         value: gemini-3.5-flash-lite
       - key: GEMINI_BASE_URL
         value: https://generativelanguage.googleapis.com/v1beta
+      # Welcome emails. Leave the key empty to turn them off.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_BASE_URL
+        value: https://api.brevo.com/v3
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: AceVector Onboarding
+      # While DEMO_SIGN_IN is on, emails go only to these addresses.
+      - key: EMAIL_ALLOWED_RECIPIENTS
+        sync: false
+      # The website below. The links inside emails open it.
+      - key: WEBSITE_URL
+        value: https://acevector-onboarding-web-bbte.onrender.com
       # Visitors may open the sample accounts without a password. This is a public demo with
       # sample data only. Set to false before adding real people.
       - key: DEMO_SIGN_IN
