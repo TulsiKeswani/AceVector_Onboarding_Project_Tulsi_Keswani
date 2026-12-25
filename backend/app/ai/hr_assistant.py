@@ -182,7 +182,7 @@ def recommended_actions(data: OverviewOut, joiners: Sequence[HrJoinerOut]) -> li
         )
     if training := _late_titles(joiners, SignalCode.COMPLIANCE_OVERDUE):
         names = ", ".join(j.full_name for j in training[:3])
-        actions.append(f"Send a note about overdue mandatory training: {names}.")
+        actions.append(f"Review the escalation about overdue mandatory training: {names}.")
     if manager := owners.get(TaskParty.MANAGER):
         steps = _count(manager.tasks, "overdue step", "overdue steps")
         actions.append(f"Remind managers about {steps} waiting on them.")

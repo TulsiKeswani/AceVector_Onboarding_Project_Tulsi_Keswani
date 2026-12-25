@@ -36,9 +36,9 @@ from app.schemas.common import Pagination, Saved
 from app.schemas.hr import ConfidentialAnswerOut, EscalationIn, EscalationOut
 from app.services import audit
 from app.services.journey import assignment_details
-from app.services.organisation import Joiners, one_joiner
+from app.services.organisation import Joiners, hr_readiness, one_joiner
 from app.services.progress import is_overdue, waiting_on
-from app.services.team import manager_steps, readiness_of
+from app.services.team import manager_steps
 
 LOW_RATING = 2
 OPEN = (EscalationStatus.PENDING, EscalationStatus.SENT)
@@ -137,7 +137,7 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
             t for t in a.tasks if is_overdue(t, today) and t.overdue_logged_for != t.due_date
         ]
 
-        calm = readiness_of(a, settings).band == ReadinessBand.ON_TRACK
+        calm = hr_readiness(a, settings).band == ReadinessBand.ON_TRACK
         groups = {
             EscalationKind.COMPLIANCE_OVERDUE: [t for t in late if t.definition.is_compliance],
             EscalationKind.WORK_OVERDUE: []

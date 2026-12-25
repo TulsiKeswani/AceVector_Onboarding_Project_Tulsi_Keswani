@@ -1,6 +1,6 @@
 """Explainable readiness rules (architecture.md section 9.4). AI may explain, not decide."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -140,6 +140,25 @@ def assess(
     else:
         band = ReadinessBand.ON_TRACK
     return Readiness(band, score, tuple(signals))
+
+
+def known_to_hr(
+    band: ReadinessBand, signals: Sequence[dict[str, Any]], shared: Collection[str]
+) -> bool:
+    """Whether an alert would exist without check-ins that HR may not read.
+
+    If not, seeing the alert would tell HR that a private answer was low.
+    """
+    left = [
+        s
+        for s in signals
+        if s["code"] != SignalCode.PULSE_LOW or set(s["evidence_ids"]) <= set(shared)
+    ]
+    if len(left) == len(signals) or band == ReadinessBand.DELAYED:
+        return True
+    codes = {s["code"] for s in left}
+    score = 100 - sum(s["penalty"] for s in left)
+    return score < AT_RISK_BELOW or bool(codes & {SignalCode.COMPLIANCE_OVERDUE, SignalCode.REWORK})
 
 
 def for_hr(readiness: Readiness) -> HrReadiness:

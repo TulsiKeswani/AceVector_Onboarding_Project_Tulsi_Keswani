@@ -113,7 +113,7 @@ def test_a_new_product_joiner_goes_from_invite_to_support(browser, settings):
     link = {"link": "https://example.com/session"}
     assert manager.change(f"/tasks/{task['id']}/attach_link", link).status_code == 200
 
-    # A low check-in alerts the manager. HR only learns that support is suggested.
+    # A low check-in alerts the manager. It is private, so HR sees only that it was sent.
     low = {
         "checkpoint_day": 14,
         "rating": 2,
@@ -140,4 +140,6 @@ def test_a_new_product_joiner_goes_from_invite_to_support(browser, settings):
     # Everything is on record for HR, without the private words.
     history = {e["action"] for e in hr.data(f"/hr/joiners/{joiner_id}")["history"]}
     assert {"provision", "invite", "assign_buddy", "request_link", "attach_link"} <= history
-    assert {"open", "support_sent", "offer", "acknowledge"} <= history
+    assert {"offer", "acknowledge"} <= history
+    # The alert came from a private check-in, so HR is not told that there was one.
+    assert "open" not in history

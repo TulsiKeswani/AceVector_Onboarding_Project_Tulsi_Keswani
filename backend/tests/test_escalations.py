@@ -247,3 +247,45 @@ def test_a_bad_or_missing_ai_answer_falls_back_to_rules(ai, assignment, handler)
     draft = hr.post(path).json()["data"]
     assert (draft["source"], draft["degraded"]) == ("fallback", True)
     assert "POSH & PII Training is mandatory and overdue for Sneha" in draft["message"]
+
+
+# What HR may guess
+
+
+def _hr_sees(hr, name):
+    row = next(j for j in hr.data("/hr/joiners") if j["full_name"] == name)
+    detail = hr.data(f"/hr/joiners/{row['assignment_id']}")
+    entries = [(h["action"], h["task_title"], h["who"]) for h in detail["history"]]
+    keep = ("band", "signals", "alert_status", "overdue")
+    notes = [n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == name]
+    items = [i["reason"] for i in detail["escalations"]]
+    return {k: detail[k] for k in keep} | {"history": entries, "notes": notes, "items": items}
+
+
+@pytest.mark.parametrize("rating", [1, 3])
+def test_a_private_low_answer_looks_the_same_as_a_good_one(
+    hr, browser, session, assignment, rating
+):
+    """The manager gets an alert. HR must not be able to tell why, or that there is one."""
+    joiner = assignment("Kabir Malhotra")
+    for survey in list(joiner.surveys):
+        session.delete(survey)
+    session.commit()
+    _hr_sees(hr, "Kabir Malhotra")
+
+    def answer(value):
+        body = {"checkpoint_day": 14, "rating": value, "comment": SECRET}
+        assert browser("Kabir Malhotra").change("/me/surveys", body).status_code == 200
+        seen = _hr_sees(hr, "Kabir Malhotra")
+        alerts = browser("Vikram Singh").data("/manager/alerts")
+        assert bool(alerts) == (value <= 2)  # The manager does hear about it.
+        session.expire_all()
+        session.delete(joiner.surveys[-1])
+        session.commit()
+        return seen
+
+    good = answer(5)
+    low = answer(rating)
+    good["history"] = [h for h in good["history"] if h[1] != "Day 14 check-in"]
+    low["history"] = [h for h in low["history"] if h[1] != "Day 14 check-in"]
+    assert low == good

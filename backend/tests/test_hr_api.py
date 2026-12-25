@@ -72,7 +72,8 @@ def test_private_details_never_reach_hr(hr, browser):
     detail = pages[-1]
     assert detail["feedback_count"] == 1
     assert [(s["type"], s["status"]) for s in detail["support"]] == [("one_on_one", "open")]
-    assert "support_suggested" in {s["code"] for s in detail["signals"]}
+    # Her low check-in is private, so nothing hints at it.
+    assert "support_suggested" not in {s["code"] for s in detail["signals"]}
 
 
 # Overview
@@ -262,7 +263,7 @@ def test_a_new_product_joiner_appears_for_everyone(hr, browser, settings, sessio
     assert (detail["band"], detail["overdue"]) == ("on_track", 0)
     first = min(date.fromisoformat(t["due_date"]) for t in detail["tasks"])
     assert first == settings.today() + timedelta(days=2)
-    assert detail["history"][-1]["action"] == "provision"
+    assert "provision" in {h["action"] for h in detail["history"]}
     assert hr.data("/hr/overview")["without_buddy"] == 1
 
     manager = browser("Tara Bose")

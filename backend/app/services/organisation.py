@@ -69,10 +69,10 @@ from app.services.progress import (
     is_overdue,
     waiting_on,
 )
-from app.services.risk import HrReadiness, for_hr
+from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
 from app.services.survey_insights import Answer, summarise
 from app.services.surveys import CHECKPOINTS
-from app.services.team import COMING_UP, active_alerts, buddy_candidates, history, readiness_of
+from app.services.team import COMING_UP, active_alerts, buddy_candidates, history
 
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
@@ -106,8 +106,23 @@ def one_joiner(session: Session, actor: Actor, assignment_id: uuid.UUID) -> Onbo
     return found
 
 
+def _shared(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+    return [s for s in assignment.surveys if s.visibility == SurveyVisibility.SHARE_WITH_HR]
+
+
 def hr_readiness(assignment: OnboardingAssignment, settings: Settings) -> HrReadiness:
-    return for_hr(readiness_of(assignment, settings))
+    """Uses only the check-ins shared with HR, so a private one cannot be guessed from it."""
+    now = datetime.now(UTC)
+    return for_hr(assess(assignment.tasks, _shared(assignment), now, settings.app_timezone))
+
+
+def _known(alert: RiskAlert, assignment: OnboardingAssignment) -> bool:
+    return known_to_hr(alert.band, alert.signals, {str(s.id) for s in _shared(assignment)})
+
+
+def _alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, RiskAlert]:
+    found = active_alerts(session, [a.id for a in joiners])
+    return {a.id: found[a.id] for a in joiners if a.id in found and _known(found[a.id], a)}
 
 
 def _all_tasks(joiners: Joiners) -> list[TaskInstance]:
@@ -305,7 +320,7 @@ def joiner_row(
 
 def joiner_rows(session: Session, joiners: Joiners, settings: Settings) -> list[HrJoinerOut]:
     """Those who most need attention come first."""
-    alerts = active_alerts(session, [a.id for a in joiners])
+    alerts = _alerts(session, joiners)
     rows = [joiner_row(a, alerts.get(a.id), settings) for a in joiners]
     return sorted(rows, key=lambda r: (_BAND_ORDER[r.band], -r.overdue, r.full_name))
 
@@ -412,16 +427,15 @@ def joiner_detail(
     settings: Settings,
     escalations: list[EscalationOut],
 ) -> HrJoinerDetailOut:
-    alert = active_alerts(session, [assignment.id]).get(assignment.id)
+    alert = _alerts(session, [assignment]).get(assignment.id)
     support = session.scalars(
         select(SupportIntervention)
         .where(SupportIntervention.assignment_id == assignment.id)
         .order_by(SupportIntervention.created_at.desc())
     ).all()
     notes = _notes(session, notes_query().where(HrManagerNote.assignment_id == assignment.id))
-    alert_ids = session.scalars(
-        select(RiskAlert.id).where(RiskAlert.assignment_id == assignment.id)
-    )
+    alerts = session.scalars(select(RiskAlert).where(RiskAlert.assignment_id == assignment.id))
+    alert_ids = [a.id for a in alerts if _known(a, assignment)]
     titles = (
         {t.id: t.definition.title for t in assignment.tasks}
         | {assignment.id: "Onboarding plan"}
@@ -509,7 +523,7 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
     """Finds what is stuck, who owns it and what to say. One suggestion per joiner."""
     now = datetime.now(UTC)
     ids = [a.id for a in joiners]
-    alerts = active_alerts(session, ids)
+    alerts = _alerts(session, joiners)
     last_note: dict[uuid.UUID, datetime] = {}
     for assignment_id, sent in session.execute(
         select(HrManagerNote.assignment_id, func.max(HrManagerNote.created_at))
