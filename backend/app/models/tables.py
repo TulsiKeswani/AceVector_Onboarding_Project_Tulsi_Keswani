@@ -388,6 +388,8 @@ class Escalation(RecordMixin, Base):
     updated_at: Mapped[datetime]
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None]
+    # When the message went out: to the manager, or to the joiner if it is confidential.
+    sent_at: Mapped[datetime | None]
     resolution: Mapped[str | None] = mapped_column(String(2000))
     # The note the manager received, when it was sent to them.
     note_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hr_manager_notes.id"))

@@ -1,24 +1,46 @@
-"""What HR sees and sends. Survey answers and coaching details never appear here."""
+"""What HR sees and sends.
+
+Coaching details and private survey answers never appear here. An answer appears only when the
+joiner chose to share it with HR.
+"""
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.models.enums import (
     AlertStatus,
     BlockerTag,
+    EscalationKind,
+    EscalationStatus,
     InterventionStatus,
     InterventionType,
+    InviteStatus,
     Phase,
     ReadinessBand,
+    SurveyVisibility,
     TaskParty,
 )
 from app.schemas.assistant import Source
-from app.schemas.common import Email, LongText, RequestModel
+from app.schemas.common import Email, LongText, RequestModel, ShortText
 from app.schemas.joiner import PhaseProgressOut, TaskOut
 from app.schemas.manager import HistoryOut, SignalOut
+
+
+class Stage(StrEnum):
+    PRE_JOINING = "pre_joining"
+    DAY_1_15 = "day_1_15"
+    DAY_16_30 = "day_16_30"
+    DAY_31_60 = "day_31_60"
+    DAY_61_90 = "day_61_90"
+    AFTER_90 = "after_90"
+
+
+class Reason(RequestModel):
+    reason: ShortText
 
 
 class OwnerCountOut(BaseModel):
@@ -55,6 +77,14 @@ class SurveyInsightOut(BaseModel):
     blockers: list[BlockerTag]
 
 
+class CheckpointAverageOut(BaseModel):
+    """One check-in across the company. `average` is None when showing it is not safe."""
+
+    checkpoint_day: int
+    responses: int
+    average: float | None
+
+
 class FeedbackInsightOut(BaseModel):
     given: int
     joiners: int
@@ -73,11 +103,17 @@ class OverviewOut(BaseModel):
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
+    stages: dict[Stage, int]
+    pulse_trend: list[CheckpointAverageOut]
+    # Open items about low check-ins that joiners chose to show HR.
+    pulse_alerts: int
+    pending_escalations: int
 
 
 class HrJoinerOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
+    email: str
     designation: str
     department: str
     manager_id: uuid.UUID
@@ -86,6 +122,7 @@ class HrJoinerOut(BaseModel):
     joining_date: date
     current_day: int
     phase: Phase
+    stage: Stage
     completion_percent: int
     expected_percent: int
     band: ReadinessBand
@@ -101,6 +138,7 @@ class SupportStatusOut(BaseModel):
     id: uuid.UUID
     type: InterventionType
     status: InterventionStatus
+    scheduled_at: datetime | None
     created_at: datetime
 
 
@@ -115,9 +153,90 @@ class HrNoteSentOut(BaseModel):
     read: bool
 
 
+class HrCheckInOut(BaseModel):
+    """The answer is empty unless the joiner shared it with HR.
+
+    A confidential one is also empty: opening it is a separate, recorded step.
+    """
+
+    id: uuid.UUID | None
+    checkpoint_day: int
+    state: Literal["submitted", "waiting", "upcoming"]
+    visibility: SurveyVisibility | None
+    submitted_at: datetime | None
+    rating: int | None = None
+    blocker_tag: BlockerTag | None = None
+    comment: str | None = None
+
+
+class ConfidentialAnswerOut(BaseModel):
+    checkpoint_day: int
+    rating: int
+    blocker_tag: BlockerTag
+    comment: str | None
+
+
+class EscalationOut(BaseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    joiner_name: str
+    department: str
+    manager_name: str
+    kind: EscalationKind
+    status: EscalationStatus
+    severity: Literal["high", "medium"]
+    # The manager must not hear about a confidential item, so its message goes to the joiner.
+    confidential: bool
+    send_to: Literal["manager", "joiner"]
+    reason: str
+    message: str
+    tasks: list[str]
+    survey_id: uuid.UUID | None
+    source: str
+    created_at: datetime
+    updated_at: datetime
+    sent_at: datetime | None
+    decided_by: str | None
+    decided_at: datetime | None
+    resolution: str | None
+    requires_human_approval: Literal[True] = True
+
+
+class EscalationDraftOut(BaseModel):
+    """A suggestion. Nothing is saved or sent until HR does it."""
+
+    reason: str
+    message: str
+    evidence: list[str]
+    source: Source
+    degraded: bool
+    generated_at: datetime
+    requires_human_approval: Literal[True] = True
+
+
+class EscalationIn(RequestModel):
+    reason: ShortText
+    message: LongText
+
+
+class MessageIn(RequestModel):
+    message: LongText
+
+
+class ResolutionIn(RequestModel):
+    note: LongText
+
+
 class HrJoinerDetailOut(HrJoinerOut):
-    email: str
+    phone: str | None
+    buddy_id: uuid.UUID | None
+    template_key: str
+    # "activated" once the joiner has set a password.
+    invite_status: InviteStatus | Literal["activated"]
+    invite_sent_at: datetime | None
     can_sign_in: bool
+    check_ins: list[HrCheckInOut]
+    escalations: list[EscalationOut]
     tasks: list[TaskOut]
     feedback_count: int
     support: list[SupportStatusOut]
@@ -162,6 +281,64 @@ class ManagerChoiceOut(ChoiceOut):
     department_id: uuid.UUID
 
 
+class BuddyChoiceOut(ChoiceOut):
+    department_id: uuid.UUID
+    designation: str
+    # How many joiners they already support.
+    supporting: int
+
+
+class TemplateTaskOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    summary: str
+    phase: Phase
+    due_day: int
+    responsible: TaskParty
+    accountable: TaskParty
+    consulted: list[TaskParty]
+    informed: list[TaskParty]
+    requires_review: bool
+    is_compliance: bool
+    needs_link: bool
+    survey_checkpoint: int | None
+    guide: str | None
+
+
+class TemplateSummaryOut(BaseModel):
+    key: str
+    designation: str
+    steps: int
+    joiners: int
+
+
+class TemplateOut(TemplateSummaryOut):
+    tasks: list[TemplateTaskOut]
+
+
+class TemplateTaskIn(RequestModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+    summary: ShortText
+    due_day: int = Field(ge=-60, le=90)
+    responsible: TaskParty
+    accountable: Literal[TaskParty.MANAGER, TaskParty.HR]
+    consulted: list[TaskParty] = Field(default=[], max_length=5)
+    informed: list[TaskParty] = Field(default=[], max_length=5)
+    is_compliance: bool = False
+    requires_review: bool = False
+
+    @model_validator(mode="after")
+    def _makes_sense(self) -> Self:
+        if self.due_day == 0:
+            raise ValueError("Day 1 is the first day, so there is no day 0")
+        if self.requires_review and self.responsible == self.accountable:
+            raise ValueError("Someone else must check the work, so choose a different owner")
+        told = [*self.consulted, *self.informed]
+        if len(set(told)) < len(told) or self.responsible in told:
+            raise ValueError("Give each person one part only: responsible, consulted or informed")
+        return self
+
+
 class TemplateChoiceOut(BaseModel):
     key: str
     designation: str
@@ -178,6 +355,7 @@ class SampleJoinerOut(BaseModel):
 class OptionsOut(BaseModel):
     departments: list[ChoiceOut]
     managers: list[ManagerChoiceOut]
+    buddies: list[BuddyChoiceOut]
     templates: list[TemplateChoiceOut]
     # Made-up details for trying the form. Only where sample sign-in is on.
     sample: SampleJoinerOut | None = None
@@ -190,6 +368,16 @@ class InviteOut(BaseModel):
     expires_at: datetime
 
 
+class InviteEmailOut(BaseModel):
+    status: InviteStatus
+    message: str
+
+
+Phone = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^\+?[0-9][0-9 ()-]{5,17}[0-9]$")
+]
+
+
 class NewJoinerIn(RequestModel):
     full_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)
@@ -199,6 +387,18 @@ class NewJoinerIn(RequestModel):
     template_key: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     manager_id: uuid.UUID
     joining_date: date
+    buddy_id: uuid.UUID | None = None
+    phone: Phone | None = None
+    send_invite: bool = True
+
+
+class OwnersIn(Reason):
+    manager_id: uuid.UUID | None = None
+    buddy_id: uuid.UUID | None = None
+
+
+class SwitchTemplateIn(Reason):
+    template_key: Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class NoteIn(RequestModel):
