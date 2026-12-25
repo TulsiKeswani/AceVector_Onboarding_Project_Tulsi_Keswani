@@ -14,7 +14,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-
 import { useEscalations, useSuggestedNotes, useWork } from "../api/hooks";
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
-import { Shell } from "../components/Shell";
+import { SideShell } from "../components/SideShell";
 import { Button, ButtonLink } from "../components/ui";
 import { CandidateView } from "../features/hr/CandidateView";
 import { CandidatesView } from "../features/hr/CandidatesView";
@@ -88,14 +88,14 @@ export function HrDashboard({ me }: { me: Me }) {
           <FlaskConical size={16} aria-hidden /> Demo controls
         </Button>
       )}
-      <ButtonLink look="secondary" to="/hr/candidates/new">
+      <ButtonLink look="accent" to="/hr/candidates/new">
         <UserPlus size={16} aria-hidden /> Add candidate
       </ButtonLink>
     </>
   );
 
   return (
-    <Shell me={me} tabs={tabs} onAsk={() => setPanel("ask")}>
+    <SideShell me={me} tabs={tabs} onAsk={() => setPanel("ask")}>
       <Routes>
         <Route path="/hr" element={<HomeView actions={homeActions} />} />
         <Route path="/hr/candidates" element={<CandidatesView />} />
@@ -158,6 +158,6 @@ export function HrDashboard({ me }: { me: Me }) {
           }}
         </AskDrawer>
       )}
-    </Shell>
+    </SideShell>
   );
 }

@@ -8,7 +8,7 @@ import { useChange } from "../../api/hooks";
 import type { Escalation, EscalationDraft } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
 import { useToast } from "../../components/Toast";
-import { Badge, Button, Card, Field, inputStyle } from "../../components/ui";
+import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
 import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 
 type Step = "edit" | "dismiss" | "resolve" | null;
@@ -139,22 +139,25 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
         </p>
       )}
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">{item.reason}</h3>
-          <p className="text-sm text-muted">
-            {showName && (
-              <>
-                <Link
-                  to={`/hr/candidates/${item.assignment_id}`}
-                  className="font-medium text-brand underline"
-                >
-                  {item.joiner_name}
-                </Link>
-                {`, ${item.department} · `}
-              </>
-            )}
-            Hiring manager: {item.manager_name}
-          </p>
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {showName && <Avatar name={item.joiner_name} />}
+          <div className="min-w-0">
+            <h3 className="font-semibold">{item.reason}</h3>
+            <p className="text-sm text-muted">
+              {showName && (
+                <>
+                  <Link
+                    to={`/hr/candidates/${item.assignment_id}`}
+                    className="font-medium text-brand underline"
+                  >
+                    {item.joiner_name}
+                  </Link>
+                  {`, ${item.department} · `}
+                </>
+              )}
+              Hiring manager: {item.manager_name}
+            </p>
+          </div>
         </div>
         <Badge tone={item.severity === "high" ? "bad" : "warn"}>
           {item.severity === "high" ? "High" : "Medium"}

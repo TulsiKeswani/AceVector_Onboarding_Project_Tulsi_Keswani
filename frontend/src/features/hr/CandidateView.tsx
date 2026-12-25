@@ -18,7 +18,8 @@ import {
   supportName,
   visibilityName,
 } from "../../components/format";
-import { Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
+import { ChartCard, Columns, Donut, chartColor } from "../../components/charts";
+import { Avatar, Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
 import { History } from "../staff/History";
 import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
@@ -65,13 +66,14 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
     ...(joiner.phone ? [["Phone", joiner.phone]] : []),
   ];
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <Card className="overflow-hidden">
+      <div className="-mx-5 -mt-5 mb-5 flex flex-wrap items-center gap-4 bg-linear-to-br from-ace-navy to-ace-petrol p-5 text-white">
+        <Avatar name={joiner.full_name} large />
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">{joiner.full_name}</h1>
-          <p className="text-muted">
+          <p className="text-white/85">
             {dayText(joiner)} ·{" "}
-            <a href={`mailto:${joiner.email}`} className="break-all text-brand underline">
+            <a href={`mailto:${joiner.email}`} className="break-all underline focus-visible:outline-white">
               {joiner.email}
             </a>
           </p>
@@ -112,6 +114,57 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
       </div>
       {Panel && <Panel joiner={joiner} onClose={() => setAction(null)} />}
     </Card>
+  );
+}
+
+/** Every step is in exactly one of these groups. */
+function stepGroups(tasks: HrJoinerDetail["tasks"]) {
+  const done = tasks.filter((t) => t.status === "completed").length;
+  const late = tasks.filter((t) => t.is_overdue).length;
+  const review = tasks.filter((t) => t.status === "submitted" && !t.is_overdue).length;
+  return [
+    { label: "Done", value: done, color: chartColor.main },
+    { label: "In review", value: review, color: "#7d5bd0" },
+    { label: "Late", value: late, color: "#dc3c3d" },
+    { label: "Still to do", value: tasks.length - done - late - review, color: chartColor.soft },
+  ];
+}
+
+function PlanCharts({ joiner }: { joiner: HrJoinerDetail }) {
+  const groups = stepGroups(joiner.tasks);
+  const parts = byMilestone(joiner.tasks).map(({ title, steps }) => {
+    const done = steps.filter((s) => s.status === "completed").length;
+    return { title, done, total: steps.length, percent: Math.round((done / steps.length) * 100) };
+  });
+  return (
+    <div className="grid gap-5 lg:grid-cols-3">
+      <ChartCard
+        title="Progress through the plan"
+        note="Share of steps done in each part"
+        className="lg:col-span-2"
+        table={{
+          columns: ["Part", "Done", "Steps"],
+          rows: parts.map((p) => [p.title, p.done, p.total]),
+        }}
+      >
+        <Columns
+          tall
+          max={100}
+          unit="%"
+          items={parts.map(({ title, done, total, percent }) => ({
+            label: title,
+            values: [percent],
+            tip: `${title}\n${done} of ${total} steps done`,
+          }))}
+        />
+      </ChartCard>
+      <ChartCard
+        title="Steps by status"
+        table={{ columns: ["Status", "Steps"], rows: groups.map((g) => [g.label, g.value]) }}
+      >
+        <Donut unit="steps" slices={groups} />
+      </ChartCard>
+    </div>
   );
 }
 
@@ -328,7 +381,12 @@ export function CandidateView() {
               onChange={(name) => setParams({ tab: name }, { replace: true })}
             />
             <div role="tabpanel" aria-label={tabs[tab]} className="space-y-5">
-              {tab === "timeline" && <Timeline joiner={joiner} taskId={params.get("task")} />}
+              {tab === "timeline" && (
+                <>
+                  <PlanCharts joiner={joiner} />
+                  <Timeline joiner={joiner} taskId={params.get("task")} />
+                </>
+              )}
               {tab === "alerts" && <Alerts joiner={joiner} />}
               {tab === "feedback" && <FeedbackTab joiner={joiner} />}
               {tab === "audit" && (

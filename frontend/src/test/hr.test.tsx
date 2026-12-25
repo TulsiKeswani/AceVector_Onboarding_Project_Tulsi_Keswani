@@ -57,6 +57,11 @@ const overview: Overview = {
     day_61_90: 1,
     after_90: 0,
   },
+  weekly_steps: [
+    { start: "2026-01-08", steps: 1 },
+    { start: "2026-01-15", steps: 3 },
+  ],
+  progress_spread: [0, 1, 1, 2, 1],
   pulse_trend: [
     { checkpoint_day: 7, responses: 4, average: 3.5 },
     { checkpoint_day: 14, responses: 1, average: null },
@@ -312,11 +317,31 @@ test("home shows group figures and hides averages that could point to one person
   );
   expect(screen.getByRole("link", { name: /Pulse alerts/ })).toHaveTextContent("2");
   expect(screen.getByText(/1 joiner has no buddy yet/)).toBeVisible();
-  expect(screen.getByText(/up from 1 the week before/)).toBeVisible();
+  expect(screen.getByText("2 more than the week before")).toBeVisible();
   expect(screen.getByText("3.5")).toBeVisible();
   expect(screen.getByText("Hidden")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Demo controls" })).toBeNull();
   expect(await screen.findByRole("link", { name: /Review Sneha Iyer/ })).toBeVisible();
+});
+
+test("every chart can be read as a table, and its parts lead to the people behind them", async () => {
+  const { user } = open("/hr", routes);
+  const toggle = await screen.findByRole("button", {
+    name: "Show Progress by department as a table",
+  });
+  expect(screen.getByRole("link", { name: /2 joiners.*62% done, 75% planned/s })).toHaveAttribute(
+    "href",
+    "/hr/candidates?department=HR",
+  );
+  expect(screen.getByRole("link", { name: /Delayed/ })).toHaveAttribute(
+    "href",
+    "/hr/candidates?risk=delayed",
+  );
+  await user.click(toggle);
+  const row = screen.getByRole("row", { name: /^HR/ });
+  expect(row).toHaveTextContent("62%75%5");
+  // One person's score must not appear in the table either.
+  expect(row).toHaveTextContent("Hidden");
 });
 
 test("a failed load offers another try", async () => {

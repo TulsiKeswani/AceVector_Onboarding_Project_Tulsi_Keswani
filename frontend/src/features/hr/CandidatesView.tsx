@@ -5,6 +5,7 @@ import { PAGE_SIZE, useHrJoiners, useHrOptions } from "../../api/hooks";
 import type { HrJoiner, Stage } from "../../api/types";
 import { bandName, bandTone, dayStageName, dayText, shortDate } from "../../components/format";
 import {
+  Avatar,
   Badge,
   Button,
   ButtonLink,
@@ -32,11 +33,16 @@ function Row({ joiner }: { joiner: HrJoiner }) {
   return (
     <tr className="block border-t border-line p-4 first:border-t-0 md:table-row md:p-0">
       <th scope="row" className={`${cell} text-left font-normal`}>
-        <span className="block font-semibold">{joiner.full_name}</span>
-        <span className="block text-sm break-words text-muted">
-          {/* A long address breaks before the @, not in the middle of a word. */}
-          {joiner.email.split("@")[0]}
-          <wbr />@{joiner.email.split("@")[1]}
+        <span className="flex items-center gap-3">
+          <Avatar name={joiner.full_name} />
+          <span className="min-w-0">
+            <span className="block font-semibold">{joiner.full_name}</span>
+            <span className="block text-sm break-words text-muted">
+              {/* A long address breaks before the @, not in the middle of a word. */}
+              {joiner.email.split("@")[0]}
+              <wbr />@{joiner.email.split("@")[1]}
+            </span>
+          </span>
         </span>
       </th>
       <td className={cell}>
@@ -144,7 +150,7 @@ export function CandidatesView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Candidates</h1>
-        <ButtonLink to="/hr/candidates/new">
+        <ButtonLink look="accent" to="/hr/candidates/new">
           <UserPlus size={16} aria-hidden /> Add candidate
         </ButtonLink>
       </div>
@@ -183,7 +189,7 @@ export function CandidatesView() {
                 {filtered ? "Nobody matches these filters." : "Nobody is being onboarded right now."}
               </Empty>
             ) : (
-              <div className="rounded-xl border border-line bg-white">
+              <div className="rounded-xl border border-line bg-white shadow-sm">
                 <table className="block w-full md:table">
                   <caption className="sr-only">Everyone being onboarded</caption>
                   <thead className="sr-only md:not-sr-only md:table-header-group">
