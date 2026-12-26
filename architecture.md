@@ -215,6 +215,7 @@ Everyone else, including other managers, sees nothing.
 4. **The joiner chooses who reads each check-in:** their manager only (the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
    - *Manager only:* HR sees that it was sent, and nothing else.
    - *HR only:* the manager's screens, alerts, history and AI answers do not change at all. HR sees a "Confidential, do not notify manager" item. The answer opens on a click, which is recorded, and is never sent to an AI service.
+   - *Private messages to HR* follow the same rules and can be sent on any day. They are kept in `escalations.joiner_message`, which no list returns.
 5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
 6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text or buddy messages.
 

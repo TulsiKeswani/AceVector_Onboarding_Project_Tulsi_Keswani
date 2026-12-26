@@ -21,6 +21,7 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
    * **Buddy Q&A** (`Ask Buddy`) and **Schedule Buddy Call** slot picker against the Buddy's published availability.
 5. **Docs, Policies & Resources Tab:** Role-scoped compliance/handbook docs plus a clearly tagged section for Manager-allocated support resources.
 6. **Pulse Surveys Tab:** Phase check-ins (`Day 7`, `Day 14`, `Day 30`, `Day 60`, `Day 90`) with `1..5` rating, blocker tag, and comment. The joiner chooses who reads each one: manager only, manager and HR, or HR only.
+   * **Message HR privately** (Support tab): works on any day, not only at a check-in. Only HR can read it, and the joiner sees who answered.
 7. **Scoped AI Assistant Drawer:** Answers *"What should I complete this week?"*, cites task/doc evidence, and triggers deep links (e.g., open task drawer, request link, book buddy call).
 8. **Embedded `My Buddies` Block (Conditional):** Visible only when the employee has assigned joiners; shows name, designation, current day and buddy-owned tasks only (no ratings, feedback, alerts or overall progress), Q&A reply box, availability slot editor, and call accept/reschedule controls.
 
