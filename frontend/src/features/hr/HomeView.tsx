@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useToday } from "../../api/hooks";
-import type { BriefTopic, ComingUp, Need, Stuck, Today } from "../../api/types";
+import type { ComingUp, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
 import { Analysis } from "./Analysis";
@@ -16,13 +16,6 @@ const SHOWN = 3;
 type ListName = "needs" | "help" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
-const topicName: Record<BriefTopic, string> = {
-  where: "Most stuck",
-  cause: "Biggest blocker",
-  training: "Training",
-  outlook: "Trend",
-};
 
 /** The whole picture. The lists below it name people, so this never does. */
 function Brief({ today }: { today: Today }) {
@@ -40,22 +33,25 @@ function Brief({ today }: { today: Today }) {
       aria-label="Today's brief"
       className="flex flex-col rounded-xl bg-linear-to-br from-ace-navy to-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
     >
-      <dl className="flex flex-1 flex-col justify-between gap-2.5" aria-live="polite">
-        {brief.points.map(({ topic, text }) => (
-          <div key={topic} className="grid gap-x-4 sm:grid-cols-[8.5rem_1fr]">
-            <dt className="font-semibold text-ace-soft">{topicName[topic]}</dt>
-            <dd className="leading-snug">{text}</dd>
-          </div>
+      <ul className="flex flex-1 flex-col justify-center gap-2.5" aria-live="polite">
+        {brief.points.map(({ text, urgent }) => (
+          <li key={text} className="flex gap-3 leading-snug">
+            <span
+              aria-hidden
+              className={`mt-2 size-1.5 shrink-0 rounded-full ${urgent ? "bg-ace-red" : "bg-white/60"}`}
+            />
+            {text}
+          </li>
         ))}
-      </dl>
+      </ul>
       <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/15 pt-2 text-sm text-white/75">
         <span className="flex items-center gap-1.5">
           <Sparkles size={14} aria-hidden />
-          {!brief.degraded
+          {brief.source !== "fallback"
             ? "Written by AI, checked against records"
             : ai.isFetching
               ? "AI is reading today's records"
-              : ai.data || ai.isError
+              : brief.degraded && (ai.data || ai.isError)
                 ? "AI is not available, so this is the basic version"
                 : "Written from today's records"}
         </span>

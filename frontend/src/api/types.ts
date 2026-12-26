@@ -554,11 +554,9 @@ export interface HrAnswer {
   degraded: boolean;
 }
 
-export type BriefTopic = "where" | "cause" | "training" | "outlook";
-
-/** The whole picture, one sentence for each topic. */
+/** The few things that matter most, most urgent first. */
 export interface Brief {
-  points: { topic: BriefTopic; text: string }[];
+  points: { text: string; urgent: boolean }[];
   citations: HrAnswer["citations"];
   source: HrAnswer["source"];
   degraded: boolean;

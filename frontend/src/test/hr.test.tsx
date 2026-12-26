@@ -268,8 +268,8 @@ const template: Template = {
 
 const basic: Brief = {
   points: [
-    { topic: "where", text: "The Technology department has 3 late steps for each joiner." },
-    { topic: "training", text: "1 of 6 joiners is late on mandatory training." },
+    { urgent: false, text: "The Technology department has 3 late steps for each joiner." },
+    { urgent: true, text: "1 of 6 joiners is late on mandatory training." },
   ],
   citations: [],
   source: "fallback",
@@ -278,7 +278,7 @@ const basic: Brief = {
 };
 const written: Brief = {
   ...basic,
-  points: [{ topic: "where", text: "Technology is most stuck, with 3 late steps for each joiner." }],
+  points: [{ urgent: false, text: "Technology is most stuck, with 3 late steps for each joiner." }],
   citations: [{ text: "The Technology department has 3 late steps for each joiner.", assignment_id: null }],
   source: "groq",
   degraded: false,
@@ -409,7 +409,6 @@ test("home shows what needs HR first, then who is stuck and what is coming", asy
 test("the AI brief replaces the basic one by itself and shows what it is based on", async () => {
   const { user, calls } = open("/hr", { ...routes, "POST /hr/today/brief": written });
   expect(await screen.findByText(written.points[0]!.text)).toBeVisible();
-  expect(screen.getByText("Most stuck")).toBeVisible();
   expect(screen.getByText("Written by AI, checked against records")).toBeVisible();
   await user.click(screen.getByText("Based on 1 fact"));
   expect(screen.getByText(written.citations[0]!.text)).toBeVisible();
