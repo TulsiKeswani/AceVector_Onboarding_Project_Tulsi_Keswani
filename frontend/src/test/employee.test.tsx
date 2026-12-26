@@ -18,6 +18,7 @@ const task: Task = {
   id: "t1",
   title: "Business Orientation",
   summary: "Get to know the company.",
+  steps: [],
   phase: "onboarding",
   status: "not_started",
   due_date: "2026-01-12",

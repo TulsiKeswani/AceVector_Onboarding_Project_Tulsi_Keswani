@@ -168,6 +168,7 @@ const detail: HrJoinerDetail = {
       id: "t1",
       title: "Set Up Workspace",
       summary: "Get your laptop.",
+      steps: [],
       phase: "onboarding",
       status: "in_progress",
       due_date: "2026-01-13",
@@ -242,8 +243,18 @@ const suggestion: SuggestedNote = {
 };
 
 const template: Template = {
+  id: "tp1",
   key: "product_associate",
   designation: "Product Associate",
+  status: "published",
+  department_id: null,
+  department_name: null,
+  manager_id: null,
+  manager_name: null,
+  brief: null,
+  note: null,
+  role_steps: 0,
+  can_edit: true,
   steps: 1,
   joiners: 0,
   tasks: [
@@ -251,6 +262,10 @@ const template: Template = {
       id: "tt1",
       title: "Shadow a Product Session",
       summary: "Join one session.",
+      steps: [],
+      for_role: false,
+      can_edit: true,
+      can_remove: false,
       phase: "onboarding",
       due_day: 10,
       responsible: "joiner",

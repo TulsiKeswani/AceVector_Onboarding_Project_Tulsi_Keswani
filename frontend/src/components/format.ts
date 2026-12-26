@@ -40,6 +40,10 @@ export function byMilestone<T extends { due_day: number }>(steps: T[]) {
     .filter((group) => group.steps.length > 0);
 }
 
+/** When a step of a plan is due, before anyone has a joining date. */
+export const planDay = (day: number) =>
+  day < 1 ? `${-day} ${day === -1 ? "day" : "days"} before joining` : `Day ${day}`;
+
 /** One person's part in a step. */
 export const partName: Record<Party, string> = {
   joiner: "New joiner",

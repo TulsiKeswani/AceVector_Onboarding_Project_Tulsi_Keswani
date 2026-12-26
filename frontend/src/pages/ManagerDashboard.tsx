@@ -1,8 +1,8 @@
-import { Bell, MessageSquareText, Users } from "lucide-react";
+import { Bell, FileStack, MessageSquareText, Users } from "lucide-react";
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
-import { useAlerts, useNotes } from "../api/hooks";
+import { useAlerts, useNotes, useTemplates } from "../api/hooks";
 import type { Me, TeamAnswer } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { Shell } from "../components/Shell";
@@ -10,6 +10,7 @@ import { Button } from "../components/ui";
 import { AlertsView } from "../features/manager/AlertsView";
 import { JoinerDrawer } from "../features/manager/JoinerDrawer";
 import { NotesView } from "../features/manager/NotesView";
+import { PlansView } from "../features/manager/PlansView";
 import { TeamView } from "../features/manager/TeamView";
 
 export type OpenJoiner = (assignmentId: string, taskId?: string | null) => void;
@@ -22,6 +23,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
   const { search } = useLocation();
   const alerts = useAlerts();
   const notes = useNotes();
+  const plans = useTemplates("/manager/templates");
   const joinerId = params.get("joiner");
 
   const openJoiner: OpenJoiner = (assignmentId, taskId) => {
@@ -42,6 +44,17 @@ export function ManagerDashboard({ me }: { me: Me }) {
       icon: MessageSquareText,
       count: notes.data?.filter((n) => !n.read).length,
     },
+    // Only managers whom HR has asked to write a plan need this page.
+    ...(plans.data?.length
+      ? [
+          {
+            to: "/plans",
+            label: "Role plans",
+            icon: FileStack,
+            count: plans.data.filter((t) => t.status === "with_manager").length,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -50,6 +63,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
         <Route path="/team" element={<TeamView onOpen={openJoiner} />} />
         <Route path="/alerts" element={<AlertsView onOpen={openJoiner} />} />
         <Route path="/notes" element={<NotesView />} />
+        <Route path="/plans" element={<PlansView />} />
         <Route path="*" element={<Navigate to={{ pathname: "/team", search }} replace />} />
       </Routes>
 

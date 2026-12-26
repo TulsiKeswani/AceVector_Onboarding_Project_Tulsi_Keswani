@@ -62,6 +62,7 @@ export interface Task {
   id: string;
   title: string;
   summary: string;
+  steps: string[];
   phase: Phase;
   status: TaskStatus;
   due_date: string;
@@ -378,9 +379,15 @@ export interface ConfidentialAnswer {
   comment: string | null;
 }
 
+export type TemplateStatus = "draft" | "with_manager" | "returned" | "published";
+
 export interface TemplateSummary {
+  id: string;
   key: string;
   designation: string;
+  status: TemplateStatus;
+  department_name: string | null;
+  manager_name: string | null;
   steps: number;
   joiners: number;
 }
@@ -389,6 +396,7 @@ export interface TemplateTask {
   id: string;
   title: string;
   summary: string;
+  steps: string[];
   phase: Phase;
   due_day: number;
   responsible: Party;
@@ -400,9 +408,39 @@ export interface TemplateTask {
   needs_link: boolean;
   survey_checkpoint: number | null;
   guide: string | null;
+  /** Written for this role, not one of the steps every new joiner gets. */
+  for_role: boolean;
+  can_edit: boolean;
+  can_remove: boolean;
+}
+
+/** A step someone may choose to add. It is not saved until they do. */
+export interface Idea {
+  title: string;
+  summary: string;
+  steps: string[];
+  due_day: number;
+  responsible: Party;
+  accountable: Party;
+  consulted: Party[];
+  informed: Party[];
+  /** The role whose plan it is from, or null when AI wrote it. */
+  from_role: string | null;
+}
+
+export interface Ideas {
+  ideas: Idea[];
+  source: string;
+  degraded: boolean;
 }
 
 export interface Template extends TemplateSummary {
+  department_id: string | null;
+  manager_id: string | null;
+  brief: string | null;
+  note: string | null;
+  role_steps: number;
+  can_edit: boolean;
   tasks: TemplateTask[];
 }
 

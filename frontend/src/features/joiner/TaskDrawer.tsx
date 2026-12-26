@@ -93,6 +93,13 @@ function TaskDetails({ task }: { task: Task }) {
 
       <Section title="What to do">
         <p>{task.summary}</p>
+        {task.steps.length > 0 && (
+          <ol className="mt-3 list-decimal space-y-1 pl-5">
+            {task.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        )}
         <ExplainSteps task={task} />
       </Section>
 

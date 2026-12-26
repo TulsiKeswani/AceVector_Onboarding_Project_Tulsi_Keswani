@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useEscalations, useSuggestedNotes, useWork } from "../api/hooks";
+import { useEscalations, useSuggestedNotes, useTemplates, useWork } from "../api/hooks";
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
@@ -57,6 +57,7 @@ export function HrDashboard({ me }: { me: Me }) {
   const work = useWork({ for_hr: "true" });
   const waiting = useEscalations({ status: "pending" });
   const suggested = useSuggestedNotes();
+  const plans = useTemplates();
   const close = () => setPanel(null);
   const open: OpenHrJoiner = (assignmentId, taskId) => {
     close();
@@ -72,7 +73,12 @@ export function HrDashboard({ me }: { me: Me }) {
       icon: ShieldAlert,
       count: waiting.data?.total,
     },
-    { to: "/hr/templates", label: "Templates", icon: FileStack },
+    {
+      to: "/hr/templates",
+      label: "Templates",
+      icon: FileStack,
+      count: plans.data?.filter((t) => t.status === "returned").length,
+    },
     { to: "/hr/work", label: "Work", icon: ListTodo, count: work.data?.total },
     {
       to: "/hr/notes",

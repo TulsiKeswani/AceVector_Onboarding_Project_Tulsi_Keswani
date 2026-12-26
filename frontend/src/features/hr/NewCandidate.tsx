@@ -167,7 +167,7 @@ function CandidateForm({ options }: { options: HrOptions }) {
                 ))}
               </select>
             </Field>
-            <Field label="Role" hint="The matching plan is chosen for you.">
+            <Field label="Role" hint="Not in the list? Create it under Templates first.">
               <select {...input("template_key")}>
                 <option value="">Choose a role</option>
                 {options.templates.map((t) => (

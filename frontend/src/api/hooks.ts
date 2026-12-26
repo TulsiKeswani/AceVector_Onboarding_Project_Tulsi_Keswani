@@ -106,9 +106,12 @@ export const useBrief = (today: Today) =>
   });
 export const useEscalations = (filters: Record<string, string>, offset = 0) =>
   usePage<Escalation>("/hr/escalations", filters, offset);
-export const useTemplates = () => useData<TemplateSummary[]>("/hr/templates");
-export const useTemplate = (key: string) => {
-  const path = `/hr/templates/${encodeURIComponent(key)}`;
+/** Where the signed-in person works on templates. */
+export type TemplateHome = "/hr/templates" | "/manager/templates";
+export const useTemplates = (home: TemplateHome = "/hr/templates") =>
+  useData<TemplateSummary[]>(home);
+export const useTemplate = (key: string, home: TemplateHome = "/hr/templates") => {
+  const path = `${home}/${encodeURIComponent(key)}`;
   return useQuery({ queryKey: [path], queryFn: () => api.get<Template>(path), enabled: !!key });
 };
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");

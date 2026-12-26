@@ -47,6 +47,7 @@ const task: Task = {
   id: "t1",
   title: "Shadow an Interview",
   summary: "Watch and take notes.",
+  steps: [],
   phase: "onboarding",
   status: "submitted",
   due_date: "2026-01-20",
