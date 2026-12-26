@@ -219,3 +219,49 @@ test("when a session ends, the next person never sees the previous person's data
   expect(screen.getByText("Priya Nair")).toBeInTheDocument();
   expect(screen.queryByText("Hi Sneha")).not.toBeInTheDocument();
 });
+
+test("a joiner writes to HR in private and sees who answered", async () => {
+  const support = {
+    manager: { full_name: "Ananya Sharma", designation: "Manager", email: "a@example.com" },
+    buddy: null,
+    interventions: [],
+    feedback: [],
+    hr_notes: [],
+    hr_messages: [
+      {
+        id: "m2",
+        body: "Is my leave confirmed?",
+        created_at: "2026-01-20T10:00:00Z",
+        reply: null,
+        replied_by: null,
+        replied_at: null,
+        closed: false,
+      },
+      {
+        id: "m1",
+        body: "I need some advice",
+        created_at: "2026-01-19T10:00:00Z",
+        reply: "Can we talk on Friday?",
+        replied_by: "Meera Nair",
+        replied_at: "2026-01-19T12:00:00Z",
+        closed: true,
+      },
+    ],
+  };
+  const { user, calls } = open("/support", {
+    "GET /auth/me": me,
+    "GET /me/journey": journey,
+    "GET /me/support": support,
+    "POST /me/hr-messages": { id: "m3", status: "pending" },
+  });
+  const box = await screen.findByRole("textbox", { name: "Private message to HR" });
+  expect(box).toHaveAccessibleDescription(/Your manager and buddy are not told/);
+  expect(screen.getByText("Waiting for HR to reply")).toBeVisible();
+  expect(screen.getByText(/Meera Nair \(HR\)/)).toBeVisible();
+  const send = screen.getByRole("button", { name: "Send to HR" });
+  expect(send).toBeDisabled();
+  await user.type(box, "Please call me");
+  await user.click(send);
+  await waitFor(() => expect(box).toHaveValue(""));
+  expect(JSON.parse(calls("POST")[0]![1].body as string)).toEqual({ message: "Please call me" });
+});

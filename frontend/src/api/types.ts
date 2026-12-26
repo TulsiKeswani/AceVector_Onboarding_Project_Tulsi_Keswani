@@ -114,11 +114,23 @@ export interface Intervention {
   created_at: string;
 }
 
+/** What the joiner wrote to HR in private, and the answer. */
+export interface HrMessage {
+  id: string;
+  body: string;
+  created_at: string;
+  reply: string | null;
+  replied_by: string | null;
+  replied_at: string | null;
+  closed: boolean;
+}
+
 export interface Support {
   manager: PersonCard;
   buddy: PersonCard | null;
   interventions: Intervention[];
   feedback: Feedback[];
+  hr_messages: HrMessage[];
   hr_notes: {
     id: string;
     body: string;
@@ -324,7 +336,8 @@ export type EscalationKind =
   | "compliance_overdue"
   | "work_overdue"
   | "low_check_in"
-  | "raised_by_hr";
+  | "raised_by_hr"
+  | "joiner_message";
 export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
 
 export interface Escalation {
@@ -347,6 +360,7 @@ export interface Escalation {
   created_at: string;
   updated_at: string;
   sent_at: string | null;
+  sent_by: string | null;
   decided_by: string | null;
   decided_at: string | null;
   resolution: string | null;
@@ -604,7 +618,7 @@ export interface Brief {
 
 /** Something only HR can move. */
 export interface Need {
-  kind: "check_in" | "sign_up" | "approval" | "step" | "follow_up" | "reminder" | "buddy";
+  kind: "message" | "check_in" | "sign_up" | "approval" | "step" | "follow_up" | "reminder" | "buddy";
   assignment_id: string;
   task_id: string | null;
   joiner_name: string;

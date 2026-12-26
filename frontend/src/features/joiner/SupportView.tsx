@@ -1,8 +1,8 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Lock } from "lucide-react";
 import { useState } from "react";
 
 import { useBuddyThread, useChange, useSupport } from "../../api/hooks";
-import type { Intervention, PersonCard, Support } from "../../api/types";
+import type { HrMessage, Intervention, PersonCard, Support } from "../../api/types";
 import { callName, dateAndTime, dayOf, firstName } from "../../components/format";
 import { Badge, Button, Card, Empty, Loaded, inputStyle } from "../../components/ui";
 
@@ -87,6 +87,69 @@ function FromYourTeam({ support }: { support: Support }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A way to reach HR on any day, for things the joiner does not want their manager to know. */
+function PrivateToHr({ messages }: { messages: HrMessage[] }) {
+  const change = useChange();
+  const [message, setMessage] = useState("");
+  return (
+    <Card title="Message HR privately">
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.save(
+            { path: "/me/hr-messages", body: { message }, success: "Sent to HR in private" },
+            () => setMessage(""),
+          );
+        }}
+      >
+        <p id="private-to-hr" className="flex items-start gap-2 text-sm text-muted">
+          <Lock size={16} aria-hidden className="mt-0.5 shrink-0" />
+          Only HR can read this. Your manager and buddy are not told. Each time HR opens it, that is
+          recorded.
+        </p>
+        <textarea
+          rows={3}
+          maxLength={2000}
+          required
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          aria-label="Private message to HR"
+          aria-describedby="private-to-hr"
+          className={inputStyle}
+        />
+        <Button type="submit" busy={change.isPending} disabled={!message.trim()}>
+          Send to HR
+        </Button>
+      </form>
+      {messages.length > 0 && (
+        <ul className="mt-4 divide-y divide-line">
+          {messages.map((item) => (
+            <li key={item.id} className="space-y-2 py-3">
+              <div>
+                <p className="break-words whitespace-pre-line">{item.body}</p>
+                <p className="text-sm text-muted">You, {dayOf(item.created_at)}</p>
+              </div>
+              {item.reply ? (
+                <div className="rounded-lg bg-canvas px-4 py-3">
+                  <p className="break-words whitespace-pre-line">{item.reply}</p>
+                  <p className="text-sm text-muted">
+                    {item.replied_by ?? "HR"} (HR), {dayOf(item.replied_at!)}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm font-medium">
+                  {item.closed ? "HR has closed this message." : "Waiting for HR to reply"}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -203,6 +266,7 @@ export function SupportView() {
           <Card title="From your manager and HR">
             <FromYourTeam support={support} />
           </Card>
+          <PrivateToHr messages={support.hr_messages} />
           {support.buddy && <BuddySection buddyName={firstName(support.buddy.full_name)} />}
           {support.feedback.length > 0 && (
             <Card title="Feedback for you">
