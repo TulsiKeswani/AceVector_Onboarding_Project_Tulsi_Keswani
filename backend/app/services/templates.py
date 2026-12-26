@@ -131,6 +131,7 @@ def _task_out(actor: Actor, template: RaciTemplate, task: TemplateTask) -> Templ
         needs_link=task.is_dynamic_slot,
         survey_checkpoint=task.survey_checkpoint,
         guide=task.resource.title if task.resource else None,
+        for_role=task.key.startswith(ROLE_STEP),
         can_edit=can_edit and _can_change_step(actor, task),
         can_remove=can_edit and _can_remove(actor, template, task),
     )

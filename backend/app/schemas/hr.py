@@ -308,6 +308,8 @@ class TemplateTaskOut(BaseModel):
     needs_link: bool
     survey_checkpoint: int | None
     guide: str | None
+    # Written for this role, not one of the steps every new joiner gets.
+    for_role: bool
     # What the person asking may do with this step.
     can_edit: bool
     can_remove: bool

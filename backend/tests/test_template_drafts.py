@@ -245,7 +245,6 @@ def _idea(title, **changes):
         "summary": "Do this with your team.",
         "parts": ["Look at an example.", "Try it yourself."],
         "due_day": 20,
-        "done_by": "joiner",
     }
     return idea | changes
 
@@ -264,30 +263,26 @@ def test_ai_ideas_are_checked_one_by_one(ai, draft):
         "Meera Nair",
         _groq(
             *GOOD,
-            _idea("Set up your data access", due_day=3, done_by="it"),
+            _idea("Meet the sales team", due_day=3),
             _idea("POSH & PII Training"),  # Already planned.
             _idea("Learn sales data"),  # The first idea again.
             _idea("Open the wiki", summary="Go to https://evil.example.com now."),
             _idea("On day zero", due_day=0),
             _idea("Much later", due_day=200),
-            _idea("Ask the boss", done_by="ceo"),
             _idea("Too thin", parts=["One."]),
         ),
     )
     found = hr.change(f"{KEY}/ideas", {}).json()["data"]
     assert (found["source"], found["degraded"]) == ("groq", False)
     assert [i["title"] for i in found["ideas"]] == [
-        "Set up your data access",
+        "Meet the sales team",
         "Learn the sales data",
         "Build a small report",
     ]
-    access, learn, _ = found["ideas"]
-    assert (access["responsible"], access["accountable"]) == ("it", "hr")
-    assert (learn["accountable"], learn["consulted"], learn["from_role"]) == (
-        "manager",
-        ["buddy"],
-        None,
-    )
+    for idea in found["ideas"]:
+        owners = (idea["responsible"], idea["accountable"], idea["consulted"], idea["informed"])
+        assert owners == ("joiner", "manager", ["buddy"], ["hr"])
+        assert idea["from_role"] is None
     prompt = sent[0].content.decode()
     assert "Data Analyst" in prompt and "marketplace team" in prompt
     assert "Meera" not in prompt and "@" not in prompt
