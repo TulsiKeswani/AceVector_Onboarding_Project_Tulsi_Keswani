@@ -627,7 +627,7 @@ test("private answers stay private, and opening a confidential one needs a secon
       comment: "Please keep this quiet",
     },
   });
-  expect(await screen.findByText("They chose not to show this answer to HR.")).toBeVisible();
+  expect(await screen.findByText("They kept this answer private. Their manager cannot read it either.")).toBeVisible();
   expect(screen.getByText("CONFIDENTIAL — DO NOT NOTIFY MANAGER")).toBeVisible();
   expect(screen.getByText(/What was said stays between Sneha and their manager/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Read their answer" }));

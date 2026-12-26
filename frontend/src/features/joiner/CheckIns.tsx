@@ -16,13 +16,13 @@ const ratings = [
 const choices: { value: Visibility; label: string; help: string }[] = [
   {
     value: "private",
-    label: "My manager only",
-    help: "HR sees only that you sent it, not what you said.",
+    label: "Keep it private",
+    help: "Nobody reads your answers. Your manager and HR see only that you sent it.",
   },
   {
     value: "share_with_hr",
     label: "My manager and HR",
-    help: "Both can read your answers and help.",
+    help: "Both can read your answers. Choose this if you want help.",
   },
   {
     value: "hr_confidential_skip_manager",
@@ -122,6 +122,12 @@ function CheckInForm({ day }: { day: number }) {
             ))}
           </div>
         </fieldset>
+        {visibility === "private" && rating !== null && rating <= 2 && (
+          <p role="status" className="rounded-lg bg-brand-soft px-4 py-3">
+            Nobody will be told that you are finding it hard. If you want help, choose who should
+            know.
+          </p>
+        )}
         <p className="rounded-lg bg-canvas px-4 py-3 text-sm text-muted">
           Your rating also counts in a group average, shown only when at least three people have
           answered. You cannot change your answers or who sees them after sending.
@@ -152,7 +158,9 @@ function SurveyRow({ survey }: { survey: Survey }) {
           {blocker && blocker !== "none" && ` · ${blockerName[blocker]}`}
           {survey.visibility && (
             <span className="block text-sm">
-              Seen by: {choices.find((c) => c.value === survey.visibility)?.label}
+              {survey.visibility === "private"
+                ? "Private. Nobody can read this answer."
+                : `Seen by: ${choices.find((c) => c.value === survey.visibility)?.label}`}
             </span>
           )}
           {comment && <span className="block break-words">“{comment}”</span>}

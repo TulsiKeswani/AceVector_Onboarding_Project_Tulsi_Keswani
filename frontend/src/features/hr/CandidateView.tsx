@@ -278,7 +278,7 @@ function CheckIn({ joiner, answer }: { joiner: HrJoinerDetail; answer: HrCheckIn
         </p>
       )}
       {visibility === "private" && (
-        <p className="mt-1 text-sm text-muted">They chose not to show this answer to HR.</p>
+        <p className="mt-1 text-sm text-muted">They kept this answer private. Their manager cannot read it either.</p>
       )}
       {secret && (
         <div className="mt-2 space-y-2">
