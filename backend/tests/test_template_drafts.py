@@ -1,5 +1,8 @@
 """A plan for a new role: HR or one chosen manager drafts it, and only HR publishes it."""
 
+import json
+
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -236,6 +239,78 @@ def test_smaller_steps_are_checked(hr, draft):
         assert hr.change(f"{KEY}/tasks", STEP | {"steps": bad}).status_code == 422, bad
 
 
+def _idea(title, **changes):
+    idea = {
+        "title": title,
+        "summary": "Do this with your team.",
+        "parts": ["Look at an example.", "Try it yourself."],
+        "due_day": 20,
+        "done_by": "joiner",
+    }
+    return idea | changes
+
+
+def _groq(*ideas):
+    content = json.dumps({"ideas": list(ideas)})
+    return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+
+GOOD = [_idea("Learn the sales data"), _idea("Build a small report", due_day=40)]
+
+
+def test_ai_ideas_are_checked_one_by_one(ai, draft):
+    draft()
+    hr, sent = ai(
+        "Meera Nair",
+        _groq(
+            *GOOD,
+            _idea("Set up your data access", due_day=3, done_by="it"),
+            _idea("POSH & PII Training"),  # Already planned.
+            _idea("Learn sales data"),  # The first idea again.
+            _idea("Open the wiki", summary="Go to https://evil.example.com now."),
+            _idea("On day zero", due_day=0),
+            _idea("Much later", due_day=200),
+            _idea("Ask the boss", done_by="ceo"),
+            _idea("Too thin", parts=["One."]),
+        ),
+    )
+    found = hr.change(f"{KEY}/ideas", {}).json()["data"]
+    assert (found["source"], found["degraded"]) == ("groq", False)
+    assert [i["title"] for i in found["ideas"]] == [
+        "Set up your data access",
+        "Learn the sales data",
+        "Build a small report",
+    ]
+    access, learn, _ = found["ideas"]
+    assert (access["responsible"], access["accountable"]) == ("it", "hr")
+    assert (learn["accountable"], learn["consulted"], learn["from_role"]) == (
+        "manager",
+        ["buddy"],
+        None,
+    )
+    prompt = sent[0].content.decode()
+    assert "Data Analyst" in prompt and "marketplace team" in prompt
+    assert "Meera" not in prompt and "@" not in prompt
+    # Nothing is saved until a person chooses.
+    assert hr.data(KEY)["role_steps"] == 0
+
+
+def test_without_ai_ideas_come_from_other_roles(ai, draft):
+    draft(brief="Reads product numbers. Ask me at meera@example.com")
+    for handler in (None, _groq(*GOOD), lambda _: httpx.Response(429)):
+        hr, _ = ai("Meera Nair", handler)
+        found = hr.change(f"{KEY}/ideas", {}).json()["data"]
+        assert (found["source"], found["degraded"]) == ("fallback", True)
+        assert 1 <= len(found["ideas"]) <= 6
+        assert all(i["from_role"] for i in found["ideas"])
+        titles = {i["title"] for i in found["ideas"]}
+        assert not titles & {t["title"] for t in hr.data(KEY)["tasks"]}
+    assert not titles & {
+        i["title"]
+        for i in hr.change(f"{KEY}/ideas", {"seen": list(titles)}).json()["data"]["ideas"]
+    }
+
+
 def test_chosen_ideas_are_added_together_or_not_at_all(browser, draft, session):
     draft(manager="Rahul Verma")
     rahul = browser("Rahul Verma")
@@ -251,3 +326,8 @@ def test_chosen_ideas_are_added_together_or_not_at_all(browser, draft, session):
     assert days == sorted(days)
     added = session.scalars(select(AuditLog.after).where(AuditLog.entity_type == "template_task"))
     assert sum(bool(a and a.get("suggested")) for a in added) == 2
+
+
+def test_ideas_need_the_right_to_change_the_plan(hr, draft):
+    draft(manager="Rahul Verma")
+    assert hr.change(f"{KEY}/ideas", {}).status_code == 409

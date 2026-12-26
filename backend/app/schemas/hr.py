@@ -396,6 +396,30 @@ class SeveralTasksIn(RequestModel):
     tasks: list[TemplateTaskIn] = Field(min_length=1, max_length=10)
 
 
+class IdeasIn(RequestModel):
+    # Ideas already on the screen, so new ones are different.
+    seen: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default=[], max_length=40)
+
+
+class IdeaOut(BaseModel):
+    title: str
+    summary: str
+    steps: list[str]
+    due_day: int
+    responsible: TaskParty
+    accountable: TaskParty
+    consulted: list[TaskParty]
+    informed: list[TaskParty]
+    # The role whose plan this step is from. Empty when the AI wrote it.
+    from_role: str | None
+
+
+class IdeasOut(BaseModel):
+    ideas: list[IdeaOut]
+    source: Source
+    degraded: bool
+
+
 class TemplateChoiceOut(BaseModel):
     key: str
     designation: str
