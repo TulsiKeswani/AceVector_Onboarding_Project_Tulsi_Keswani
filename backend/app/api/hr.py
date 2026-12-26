@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.ai import escalation_writer
 from app.ai.daily_brief import BriefCache, BriefFacts, brief_by_rules, gather_brief, write_brief
 from app.ai.hr_assistant import HrFacts, answer_hr_question, gather
+from app.api import template_routes
 from app.api.assistant import AiOff, Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.access import Actor
@@ -33,6 +34,7 @@ from app.schemas.hr import (
     EscalationDraftOut,
     EscalationIn,
     EscalationOut,
+    HandOverIn,
     HomeOut,
     HrAnswerOut,
     HrJoinerDetailOut,
@@ -42,6 +44,7 @@ from app.schemas.hr import (
     InviteOut,
     MessageIn,
     NewJoinerIn,
+    NewTemplateIn,
     NoteIn,
     OptionsOut,
     OverviewOut,
@@ -50,9 +53,7 @@ from app.schemas.hr import (
     Stage,
     SuggestedNoteOut,
     SwitchTemplateIn,
-    TemplateOut,
-    TemplateSummaryOut,
-    TemplateTaskIn,
+    TemplateRoleIn,
     TodayOut,
     WorkItemOut,
 )
@@ -62,7 +63,7 @@ from app.services import (
     organisation,
     people_ops,
     samples,
-    templates,
+    template_drafts,
     today,
 )
 from app.services.readiness import refresh_readiness
@@ -307,30 +308,45 @@ def dismiss_escalation(item_id: uuid.UUID, body: ResolutionIn, change: Change) -
     )
 
 
-@router.get("/templates")
-def list_templates(session: DbSession) -> Envelope[list[TemplateSummaryOut]]:
-    return ok(templates.list_templates(session))
+router.include_router(template_routes.router)
 
 
-@router.get("/templates/{key}")
-def get_template(key: str, session: DbSession) -> Envelope[TemplateOut]:
-    return ok(templates.get_template(session, key))
+@router.post("/templates")
+def create_template(body: NewTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: template_drafts.create(change.session, change.actor, body)))
 
 
-@router.post("/templates/{key}/tasks")
-def add_template_task(key: str, body: TemplateTaskIn, change: Change) -> Envelope[Saved]:
-    return ok(change.run(body, lambda: templates.add_task(change.session, change.actor, key, body)))
-
-
-@router.post("/templates/{key}/tasks/{task_id}")
-def edit_template_task(
-    key: str, task_id: uuid.UUID, body: TemplateTaskIn, change: Change
-) -> Envelope[Saved]:
+@router.post("/templates/{key}/role")
+def change_template_role(key: str, body: TemplateRoleIn, change: Change) -> Envelope[Saved]:
     return ok(
         change.run(
-            body, lambda: templates.edit_task(change.session, change.actor, key, task_id, body)
+            body, lambda: template_drafts.change_role(change.session, change.actor, key, body)
         )
     )
+
+
+@router.post("/templates/{key}/hand-over")
+def hand_over_template(key: str, body: HandOverIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(body, lambda: template_drafts.hand_over(change.session, change.actor, key, body))
+    )
+
+
+@router.post("/templates/{key}/take-back")
+def take_back_template(key: str, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: template_drafts.take_back(change.session, change.actor, key))
+    )
+
+
+@router.post("/templates/{key}/publish")
+def publish_template(key: str, change: Change) -> Envelope[Saved]:
+    return ok(change.run(None, lambda: template_drafts.publish(change.session, change.actor, key)))
+
+
+@router.delete("/templates/{key}")
+def discard_template(key: str, change: Change) -> Envelope[Saved]:
+    return ok(change.run(None, lambda: template_drafts.discard(change.session, change.actor, key)))
 
 
 @router.get("/work")

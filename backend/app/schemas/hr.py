@@ -9,7 +9,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from app.models.enums import (
     AlertStatus,
@@ -23,6 +23,7 @@ from app.models.enums import (
     ReadinessBand,
     SurveyVisibility,
     TaskParty,
+    TemplateStatus,
 )
 from app.schemas.assistant import Source
 from app.schemas.common import Email, LongText, RequestModel, ShortText
@@ -295,6 +296,7 @@ class TemplateTaskOut(BaseModel):
     id: uuid.UUID
     title: str
     summary: str
+    steps: list[str]
     phase: Phase
     due_day: int
     responsible: TaskParty
@@ -306,22 +308,68 @@ class TemplateTaskOut(BaseModel):
     needs_link: bool
     survey_checkpoint: int | None
     guide: str | None
+    # What the person asking may do with this step.
+    can_edit: bool
+    can_remove: bool
 
 
 class TemplateSummaryOut(BaseModel):
+    id: uuid.UUID
     key: str
     designation: str
+    status: TemplateStatus
+    department_name: str | None
+    manager_name: str | None
     steps: int
     joiners: int
 
 
 class TemplateOut(TemplateSummaryOut):
+    department_id: uuid.UUID | None
+    manager_id: uuid.UUID | None
+    brief: str | None
+    note: str | None
+    # Steps written for this role, not counting the ones every new joiner gets.
+    role_steps: int
+    can_edit: bool
     tasks: list[TemplateTaskOut]
+
+
+RoleName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=120, pattern=r"^[^<>\r\n]+$"),
+    AfterValidator(lambda name: " ".join(name.split())),
+]
+
+
+class TemplateRoleIn(RequestModel):
+    designation: RoleName
+    department_id: uuid.UUID
+    brief: ShortText | None = None
+
+
+class HandOverIn(RequestModel):
+    manager_id: uuid.UUID
+    note: ShortText | None = None
+
+
+class NewTemplateIn(TemplateRoleIn):
+    # Empty when HR fills in the plan.
+    hand_over: HandOverIn | None = None
+
+
+class ReturnTemplateIn(RequestModel):
+    note: ShortText | None = None
+
+
+MAX_SMALL_STEPS = 8
+SmallStep = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 
 
 class TemplateTaskIn(RequestModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
     summary: ShortText
+    steps: list[SmallStep] = Field(default=[], max_length=MAX_SMALL_STEPS)
     due_day: int = Field(ge=-60, le=90)
     responsible: TaskParty
     accountable: Literal[TaskParty.MANAGER, TaskParty.HR]
@@ -340,6 +388,12 @@ class TemplateTaskIn(RequestModel):
         if len(set(told)) < len(told) or self.responsible in told:
             raise ValueError("Give each person one part only: responsible, consulted or informed")
         return self
+
+
+class SeveralTasksIn(RequestModel):
+    """The suggestions a person chose, as they left them."""
+
+    tasks: list[TemplateTaskIn] = Field(min_length=1, max_length=10)
 
 
 class TemplateChoiceOut(BaseModel):

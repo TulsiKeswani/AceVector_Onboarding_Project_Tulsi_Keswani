@@ -118,6 +118,7 @@ def task_out(
         id=task.id,
         title=definition.title,
         summary=definition.summary,
+        steps=definition.steps,
         phase=definition.phase,
         status=task.status,
         due_date=task.due_date,

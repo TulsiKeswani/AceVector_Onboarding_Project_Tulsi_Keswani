@@ -1,20 +1,24 @@
-"""The fixed plan for each role. HR may change what future joiners get, never a running plan."""
+"""The fixed plan for each role. HR may change what future joiners get, never a running plan.
+
+A hiring manager may fill in the draft HR asked them for, and nothing else."""
 
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.access import Actor
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.models import OnboardingAssignment, RaciTemplate, TemplateTask
-from app.models.enums import AssignmentStatus, Phase, TaskParty
+from app.models.enums import AssignmentStatus, Phase, TaskParty, TemplateStatus, UserRole
 from app.schemas.common import Saved
 from app.schemas.hr import TemplateOut, TemplateSummaryOut, TemplateTaskIn, TemplateTaskOut
 from app.services import audit
 
 MAX_STEPS = 60
+# Steps written for one role. The rest are the ones every new joiner gets.
+ROLE_STEP = "custom_"
 
 
 def phase_of(due_day: int) -> Phase:
@@ -23,7 +27,13 @@ def phase_of(due_day: int) -> Phase:
     return Phase.ONBOARDING if due_day <= 30 else Phase.POST_ONBOARDING
 
 
-def list_templates(session: Session) -> list[TemplateSummaryOut]:
+def _visible(actor: Actor) -> Select[RaciTemplate]:
+    """HR sees every template. A manager sees only the ones HR handed to them."""
+    query = select(RaciTemplate)
+    return query if actor.role == UserRole.HR else query.where(RaciTemplate.manager_id == actor.id)
+
+
+def list_templates(session: Session, actor: Actor) -> list[TemplateSummaryOut]:
     counts = session.execute(
         select(TemplateTask.template_id, func.count())
         .where(TemplateTask.retired_at.is_(None))
@@ -32,14 +42,26 @@ def list_templates(session: Session) -> list[TemplateSummaryOut]:
     steps = {template_id: count for template_id, count in counts}
     joiners = _joiners(session)
     return [
-        TemplateSummaryOut(
-            key=t.key,
-            designation=t.designation,
-            steps=steps.get(t.id, 0),
-            joiners=joiners.get(t.id, 0),
+        _summary(t, steps.get(t.id, 0), joiners.get(t.id, 0))
+        for t in session.scalars(
+            _visible(actor)
+            .options(joinedload(RaciTemplate.department), joinedload(RaciTemplate.manager))
+            .order_by(RaciTemplate.designation)
         )
-        for t in session.scalars(select(RaciTemplate).order_by(RaciTemplate.designation))
     ]
+
+
+def _summary(template: RaciTemplate, steps: int, joiners: int) -> TemplateSummaryOut:
+    return TemplateSummaryOut(
+        id=template.id,
+        key=template.key,
+        designation=template.designation,
+        status=template.status,
+        department_name=template.department.name if template.department else None,
+        manager_name=template.manager.full_name if template.manager else None,
+        steps=steps,
+        joiners=joiners,
+    )
 
 
 def _joiners(session: Session) -> dict[uuid.UUID, int]:
@@ -51,19 +73,53 @@ def _joiners(session: Session) -> dict[uuid.UUID, int]:
     return {template_id: count for template_id, count in session.execute(query)}
 
 
-def _find(session: Session, key: str, *, lock: bool = False) -> RaciTemplate:
-    query = select(RaciTemplate).where(RaciTemplate.key == key)
+def find_template(session: Session, actor: Actor, key: str, *, lock: bool = False) -> RaciTemplate:
+    query = _visible(actor).where(RaciTemplate.key == key)
     template = session.scalar(query.with_for_update() if lock else query)
     if template is None:
         raise NotFoundError("That template was not found.")
     return template
 
 
-def _task_out(task: TemplateTask) -> TemplateTaskOut:
+def _can_edit(actor: Actor, template: RaciTemplate) -> bool:
+    """One person holds a draft at a time, so two people never overwrite each other."""
+    with_manager = template.status == TemplateStatus.WITH_MANAGER
+    if actor.role == UserRole.HR:
+        return not with_manager
+    return with_manager and template.manager_id == actor.id
+
+
+def editable_template(
+    session: Session, actor: Actor, key: str, *, lock: bool = True
+) -> RaciTemplate:
+    template = find_template(session, actor, key, lock=lock)
+    if _can_edit(actor, template):
+        return template
+    if actor.role == UserRole.HR:
+        raise ConflictError("A manager has this draft now. Take it back to change it.")
+    raise ConflictError("HR has this plan now, so you can no longer change it.")
+
+
+def _can_change_step(actor: Actor, task: TemplateTask) -> bool:
+    """The company's own steps, such as mandatory training, are HR's to change."""
+    return actor.role == UserRole.HR or task.key.startswith(ROLE_STEP)
+
+
+def _can_remove(actor: Actor, template: RaciTemplate, task: TemplateTask) -> bool:
+    return (
+        template.status != TemplateStatus.PUBLISHED
+        and task.survey_checkpoint is None
+        and _can_change_step(actor, task)
+    )
+
+
+def _task_out(actor: Actor, template: RaciTemplate, task: TemplateTask) -> TemplateTaskOut:
+    can_edit = _can_edit(actor, template)
     return TemplateTaskOut(
         id=task.id,
         title=task.title,
         summary=task.summary,
+        steps=task.steps,
         phase=task.phase,
         due_day=task.due_day,
         responsible=task.responsible,
@@ -75,10 +131,12 @@ def _task_out(task: TemplateTask) -> TemplateTaskOut:
         needs_link=task.is_dynamic_slot,
         survey_checkpoint=task.survey_checkpoint,
         guide=task.resource.title if task.resource else None,
+        can_edit=can_edit and _can_change_step(actor, task),
+        can_remove=can_edit and _can_remove(actor, template, task),
     )
 
 
-def _current(session: Session, template: RaciTemplate) -> list[TemplateTask]:
+def current_tasks(session: Session, template: RaciTemplate) -> list[TemplateTask]:
     query = (
         select(TemplateTask)
         .where(TemplateTask.template_id == template.id, TemplateTask.retired_at.is_(None))
@@ -88,16 +146,24 @@ def _current(session: Session, template: RaciTemplate) -> list[TemplateTask]:
     return list(session.scalars(query))
 
 
-def get_template(session: Session, key: str) -> TemplateOut:
-    template = _find(session, key)
-    tasks = _current(session, template)
+def get_template(session: Session, actor: Actor, key: str) -> TemplateOut:
+    template = find_template(session, actor, key)
+    tasks = current_tasks(session, template)
     return TemplateOut(
-        key=template.key,
-        designation=template.designation,
-        steps=len(tasks),
-        joiners=_joiners(session).get(template.id, 0),
-        tasks=[_task_out(t) for t in tasks],
+        **dict(_summary(template, len(tasks), _joiners(session).get(template.id, 0))),
+        department_id=template.department_id,
+        manager_id=template.manager_id,
+        brief=template.brief,
+        note=template.note,
+        role_steps=sum(t.key.startswith(ROLE_STEP) for t in tasks),
+        can_edit=_can_edit(actor, template),
+        tasks=[_task_out(actor, template, t) for t in tasks],
     )
+
+
+def _check_mandatory(actor: Actor, body: TemplateTaskIn) -> None:
+    if body.is_compliance and actor.role != UserRole.HR:
+        raise InvalidRequestError("Only HR can make a step mandatory training.")
 
 
 def _details(body: TemplateTaskIn) -> dict[str, object]:
@@ -110,12 +176,32 @@ def _details(body: TemplateTaskIn) -> dict[str, object]:
 
 def add_task(session: Session, actor: Actor, key: str, body: TemplateTaskIn) -> Saved:
     """New joiners get this step. Plans already running stay as they are."""
-    template = _find(session, key, lock=True)
-    tasks = _current(session, template)
+    task = _add(session, actor, editable_template(session, actor, key), body)
+    return Saved(id=task.id, status="added")
+
+
+def add_suggested(session: Session, actor: Actor, key: str, bodies: list[TemplateTaskIn]) -> Saved:
+    """Every idea the person chose, or none of them if one cannot be added."""
+    template = editable_template(session, actor, key)
+    for body in bodies:
+        _add(session, actor, template, body, suggested=True)
+    return Saved(id=template.id, status="added")
+
+
+def _add(
+    session: Session,
+    actor: Actor,
+    template: RaciTemplate,
+    body: TemplateTaskIn,
+    *,
+    suggested: bool = False,
+) -> TemplateTask:
+    _check_mandatory(actor, body)
+    tasks = current_tasks(session, template)
     if len(tasks) >= MAX_STEPS:
         raise InvalidRequestError(f"A template can have up to {MAX_STEPS} steps.")
     if body.title.casefold() in {t.title.casefold() for t in tasks}:
-        raise ConflictError("This template already has a step with that title.")
+        raise ConflictError(f"This template already has a step called “{body.title}”.")
     before = [t for t in tasks if t.due_day <= body.due_day]
     position = before[-1].position + 1 if before else 1
     # Older versions move too, so running plans keep their order.
@@ -127,27 +213,48 @@ def add_task(session: Session, actor: Actor, key: str, body: TemplateTaskIn) -> 
     task = TemplateTask(
         **_details(body),
         template_id=template.id,
-        key=f"custom_{uuid.uuid4().hex[:12]}",
+        key=f"{ROLE_STEP}{uuid.uuid4().hex[:12]}",
         position=position,
     )
     session.add(task)
     session.flush()
-    after = {"title": task.title, "due_day": task.due_day}
+    after = {"title": task.title, "due_day": task.due_day, "suggested": suggested}
     audit.record(session, actor, "template_task", task.id, "add", after=after)
-    return Saved(id=task.id, status="added")
+    return task
+
+
+def _one_step(tasks: list[TemplateTask], task_id: uuid.UUID) -> TemplateTask:
+    task = next((t for t in tasks if t.id == task_id), None)
+    if task is None:
+        raise NotFoundError("That step was changed or removed. Please refresh.")
+    return task
+
+
+def remove_task(session: Session, actor: Actor, key: str, task_id: uuid.UUID) -> Saved:
+    """Only while the plan is a draft. The step is kept out of sight, as with any old version."""
+    template = editable_template(session, actor, key)
+    if template.status == TemplateStatus.PUBLISHED:
+        raise ConflictError("This plan is in use, so its steps cannot be removed.")
+    task = _one_step(current_tasks(session, template), task_id)
+    if not _can_remove(actor, template, task):
+        raise InvalidRequestError("Every joiner gets this step, so it cannot be removed here.")
+    task.retired_at = datetime.now(UTC)
+    audit.record(session, actor, "template_task", task.id, "remove", before={"title": task.title})
+    return Saved(id=task.id, status="removed")
 
 
 def edit_task(
     session: Session, actor: Actor, key: str, task_id: uuid.UUID, body: TemplateTaskIn
 ) -> Saved:
     """Save a new version for future joiners. Plans already running keep the old one."""
-    template = _find(session, key, lock=True)
-    tasks = _current(session, template)
-    old = next((t for t in tasks if t.id == task_id), None)
-    if old is None:
-        raise NotFoundError("That step was changed or removed. Please refresh.")
+    template = editable_template(session, actor, key)
+    tasks = current_tasks(session, template)
+    old = _one_step(tasks, task_id)
+    if not _can_change_step(actor, old):
+        raise InvalidRequestError("Every joiner gets this step, so only HR can change it.")
+    _check_mandatory(actor, body)
     if body.title.casefold() in {t.title.casefold() for t in tasks if t is not old}:
-        raise ConflictError("This template already has a step with that title.")
+        raise ConflictError(f"This template already has a step called “{body.title}”.")
     if old.survey_checkpoint is not None:
         _keeps_check_in(old, body)
     details = _details(body)

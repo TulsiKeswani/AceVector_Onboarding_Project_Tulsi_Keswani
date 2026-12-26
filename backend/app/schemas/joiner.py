@@ -52,6 +52,8 @@ class TaskOut(BaseModel):
     id: uuid.UUID
     title: str
     summary: str
+    # The same task in smaller parts, if whoever planned it split it up.
+    steps: list[str]
     phase: Phase
     status: TaskStatus
     due_date: date

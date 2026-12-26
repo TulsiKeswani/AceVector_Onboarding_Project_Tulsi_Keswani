@@ -34,6 +34,7 @@ from app.models.enums import (
     SurveyVisibility,
     TaskParty,
     TaskStatus,
+    TemplateStatus,
     UserRole,
 )
 from app.schemas.common import Pagination
@@ -637,6 +638,10 @@ def options(session: Session) -> OptionsOut:
         ],
         templates=[
             TemplateChoiceOut(key=t.key, designation=t.designation)
-            for t in session.scalars(select(RaciTemplate).order_by(RaciTemplate.designation))
+            for t in session.scalars(
+                select(RaciTemplate)
+                .where(RaciTemplate.status == TemplateStatus.PUBLISHED)
+                .order_by(RaciTemplate.designation)
+            )
         ],
     )

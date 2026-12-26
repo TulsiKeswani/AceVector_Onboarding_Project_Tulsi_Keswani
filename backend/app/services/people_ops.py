@@ -16,7 +16,7 @@ from app.models import (
     TaskInstance,
     User,
 )
-from app.models.enums import TaskStatus, UserRole
+from app.models.enums import TaskStatus, TemplateStatus, UserRole
 from app.schemas.common import Saved
 from app.schemas.hr import NewJoinerIn, NoteIn, OwnersIn, SwitchTemplateIn
 from app.services import audit
@@ -105,7 +105,7 @@ def switch_template(
     """
     assignment = _locked_joiner(session, actor, assignment_id)
     template = session.scalar(select(RaciTemplate).where(RaciTemplate.key == body.template_key))
-    if template is None or not template.tasks:
+    if template is None or template.status != TemplateStatus.PUBLISHED or not template.tasks:
         raise InvalidRequestError("Choose an existing onboarding template.")
     if template.id == assignment.template_id:
         raise ConflictError("This joiner is already on that template.")

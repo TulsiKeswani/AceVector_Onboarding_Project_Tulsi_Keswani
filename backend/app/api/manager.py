@@ -8,12 +8,14 @@ from app.ai.manager_assistant import (
     gather_support,
     gather_team,
 )
+from app.api import template_routes
 from app.api.assistant import Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
+from app.schemas.hr import ReturnTemplateIn
 from app.schemas.manager import (
     ActionItemOut,
     AlertOut,
@@ -28,7 +30,7 @@ from app.schemas.manager import (
     SupportDraftOut,
     TeamAnswerOut,
 )
-from app.services import coaching, team
+from app.services import coaching, team, template_drafts
 from app.services.readiness import refresh_readiness
 
 
@@ -161,6 +163,19 @@ def notes(
 @router.post("/notes/{note_id}/read")
 def read_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(change.run(None, lambda: coaching.read_note(change.session, change.actor, note_id)))
+
+
+router.include_router(template_routes.router)
+
+
+@router.post("/templates/{key}/send-back")
+def send_template_back(key: str, body: ReturnTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: template_drafts.send_back(change.session, change.actor, key, body.note),
+        )
+    )
 
 
 @router.post("/ask")
