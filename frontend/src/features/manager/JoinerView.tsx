@@ -30,7 +30,7 @@ type Tab = keyof typeof tabs;
 function Header({ joiner }: { joiner: JoinerDetail }) {
   return (
     <Card className="overflow-hidden">
-      <div className="-mx-5 -mt-5 mb-5 flex flex-wrap items-center gap-4 bg-linear-to-br from-ace-navy to-ace-petrol p-5 text-white">
+      <div className="-mx-5 -mt-5 mb-5 flex flex-wrap items-center gap-4 bg-ace-petrol p-5 text-white">
         <Avatar name={joiner.full_name} large />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">{joiner.full_name}</h1>

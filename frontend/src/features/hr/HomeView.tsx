@@ -50,7 +50,7 @@ function Brief({ today }: { today: Today }) {
   return (
     <section
       aria-label="Today's brief"
-      className="flex flex-col rounded-xl bg-linear-to-br from-ace-navy to-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
+      className="flex flex-col rounded-xl bg-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
     >
       <ul className="flex flex-1 flex-col justify-center gap-2.5" aria-live="polite">
         {brief.points.map(({ text, urgent }) => (

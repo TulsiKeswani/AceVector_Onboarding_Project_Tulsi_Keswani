@@ -18,7 +18,7 @@
 
   --radius-button: 0.5rem;
 
-  /* AceVector's own look, used on the landing and sign-in pages and the HR dashboard. */
+  /* AceVector's own look. Their site uses petrol flat, never blended with navy. */
   --font-ace: "Quicksand Variable", system-ui, sans-serif;
   --font-display: "Fraunces Variable", Georgia, serif;
   --color-ace-navy: #001d2b;
