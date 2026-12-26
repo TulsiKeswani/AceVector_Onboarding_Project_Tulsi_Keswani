@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import type { Idea, Me, Template, TemplateSummary, TemplateTask } from "../api/types";
+import type { Idea, Me, PlanWriter, Template, TemplateSummary, TemplateTask } from "../api/types";
 import { open, reply } from "./open";
 
 const person = (role: "hr" | "manager"): Me => ({
@@ -58,6 +58,7 @@ const draft = (more: Partial<Template> = {}): Template => {
     manager_name: null,
     brief: null,
     note: null,
+    declines: [],
     steps: tasks.length,
     joiners: 0,
     role_steps: tasks.filter((t) => t.for_role).length,
@@ -95,6 +96,25 @@ const options = {
   sample: null,
 };
 
+const writer = (id: string, name: string, more: Partial<PlanWriter> = {}): PlanWriter => ({
+  id,
+  name,
+  department_name: "Technology",
+  in_department: true,
+  plans_to_write: 0,
+  joiners: 1,
+  similar_role: null,
+  declined: false,
+  ...more,
+});
+
+const writers = [
+  writer("m3", "Neha Kapoor", { similar_role: "Product Analyst" }),
+  writer("m1", "Rahul Verma", { plans_to_write: 2 }),
+  writer("m2", "Ananya Sharma", { department_name: "HR", in_department: false }),
+  writer("m4", "Vikram Singh", { declined: true }),
+];
+
 const asHr = (plan: Template | null) => ({
   "GET /auth/me": person("hr"),
   "GET /hr/options": options,
@@ -113,6 +133,7 @@ const body = (call: [string, RequestInit]) => JSON.parse(String(call[1].body));
 test("HR creates a draft for a new role and hands it to a manager", async () => {
   const { user, calls } = open("/hr/templates", {
     ...asHr(null),
+    [`GET /hr/plan-writers?department_id=d1&role=Data+Analyst`]: writers,
     "POST /hr/templates": { id: "t1", status: "with_manager" },
   });
   expect(await screen.findByText(/no templates yet/i)).toBeVisible();
@@ -121,10 +142,20 @@ test("HR creates a draft for a new role and hands it to a manager", async () => 
   await user.type(await within(form).findByLabelText("Job role"), "Data Analyst");
   await user.selectOptions(within(form).getByLabelText("Department"), "Technology");
   await user.click(within(form).getByRole("radio", { name: /A hiring manager/ }));
-  // Managers from the role's own department are offered first.
-  const groups = within(form).getAllByRole("group").map((g) => g.getAttribute("label"));
-  expect(groups.filter(Boolean)).toEqual(["In this department", "Other departments"]);
-  await user.selectOptions(within(form).getByLabelText("Hiring manager"), "Rahul Verma");
+  const options = await within(form).findAllByRole("radio", { name: /^(Neha|Rahul|Ananya)/ });
+  // The most suitable comes first, and nobody is chosen for HR.
+  expect(options.map((o) => o.getAttribute("aria-label"))).toEqual([
+    "Neha Kapoor",
+    "Rahul Verma",
+    "Ananya Sharma",
+  ]);
+  expect(options.some((o) => (o as HTMLInputElement).checked)).toBe(false);
+  expect(within(form).getByRole("button", { name: "Create and send" })).toBeDisabled();
+  expect(within(form).getAllByText("Suggested")).toHaveLength(1);
+  await user.click(within(form).getByRole("radio", { name: "Rahul Verma" }));
+  expect(within(form).getByRole("status")).toHaveTextContent(
+    "Rahul already has 2 plans to write. Neha has none.",
+  );
   await user.click(within(form).getByRole("button", { name: "Create and send" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(1));
   expect(body(calls("POST")[0] as [string, RequestInit])).toEqual({
@@ -244,4 +275,46 @@ test("a manager with nothing to write does not see the page in the menu", async 
   open("/plans", asManager(null));
   expect(await screen.findByText("HR has not asked you to write a plan.")).toBeVisible();
   expect(screen.queryByRole("link", { name: /Role plans/ })).toBeNull();
+});
+
+test("a manager who cannot write a plan tells HR why", async () => {
+  const { user, calls } = open("/plans", {
+    ...asManager(draft({ status: "with_manager" })),
+    "POST /manager/templates/data_analyst/decline": { id: "t1", status: "declined" },
+  });
+  await user.click(await screen.findByRole("button", { name: "I cannot write this plan" }));
+  const send = screen.getAllByRole("button", { name: "Send to HR" });
+  expect(send[0]).toBeDisabled();
+  await user.type(screen.getByLabelText(/^Why not/), "We have a release this month.");
+  await user.click(send[0]!);
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(body(calls("POST")[0] as [string, RequestInit])).toEqual({
+    note: "We have a release this month.",
+  });
+});
+
+test("HR reads why, and can ask someone else", async () => {
+  const { user, calls } = open("/hr/templates", {
+    ...asHr(
+      draft({
+        status: "declined",
+        declines: [
+          { manager_name: "Vikram Singh", note: "I am on leave.", created_at: "2026-01-20T10:00:00Z" },
+        ],
+      }),
+    ),
+    "GET /hr/plan-writers?department_id=d1&role=Data+Analyst&template=data_analyst": writers,
+    "POST /hr/templates/data_analyst/hand-over": { id: "t1", status: "with_manager" },
+  });
+  expect(await screen.findByText(/Vikram Singh cannot write this plan/)).toBeVisible();
+  expect(screen.getByText("I am on leave.")).toBeVisible();
+  expect(screen.getByRole("link", { name: /Templates/ })).toHaveTextContent("1");
+  await user.click(screen.getByRole("button", { name: "Ask someone else" }));
+  const form = within(screen.getByRole("dialog"));
+  await user.click(await form.findByRole("button", { name: "Show all 4 managers" }));
+  expect(form.getByText("Said they cannot write this plan")).toBeVisible();
+  await user.click(form.getByRole("radio", { name: "Neha Kapoor" }));
+  await user.click(form.getByRole("button", { name: "Send draft" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(body(calls("POST")[0] as [string, RequestInit])).toEqual({ manager_id: "m3", note: null });
 });

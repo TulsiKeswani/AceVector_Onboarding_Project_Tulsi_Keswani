@@ -20,6 +20,7 @@ import type {
   Me,
   Mentoring,
   Overview,
+  PlanWriter,
   Resource,
   SampleAccount,
   Saved,
@@ -116,6 +117,10 @@ export const useTemplate = (key: string, home: TemplateHome = "/hr/templates") =
   const path = `${home}/${encodeURIComponent(key)}`;
   return useQuery({ queryKey: [path], queryFn: () => api.get<Template>(path), enabled: !!key });
 };
+export const usePlanWriters = (departmentId: string, role: string, template = "") =>
+  useData<PlanWriter[]>(
+    `/hr/plan-writers?${new URLSearchParams({ department_id: departmentId, role, ...(template && { template }) })}`,
+  );
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
 
 interface ChangeRequest {

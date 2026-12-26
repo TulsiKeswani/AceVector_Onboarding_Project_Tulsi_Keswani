@@ -9,7 +9,7 @@ import { PlanList } from "../templates/PlanList";
 const HOME = "/manager/templates";
 
 const note = ({ status }: TemplateSummary) =>
-  ({ with_manager: "Waiting for you", returned: "Sent to HR", published: "In use", draft: "With HR" })[
+  ({ with_manager: "Waiting for you", returned: "Sent to HR", published: "In use", draft: "With HR", declined: "With HR" })[
     status
   ];
 
@@ -51,6 +51,59 @@ function SendBack({ template }: { template: Template }) {
   );
 }
 
+function CannotWrite({ template }: { template: Template }) {
+  const change = useChange();
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  if (!open) {
+    return (
+      <Button look="quiet" onClick={() => setOpen(true)}>
+        I cannot write this plan
+      </Button>
+    );
+  }
+  return (
+    <Card title="Tell HR you cannot write this">
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.save({
+            path: `${HOME}/${template.key}/decline`,
+            body: { note: why.trim() },
+            success: "HR has been told and will ask someone else",
+          });
+        }}
+      >
+        <Field
+          label="Why not?"
+          hint="Only HR reads this. You can also name someone who could write it."
+        >
+          <textarea
+            rows={3}
+            required
+            maxLength={500}
+            className={inputStyle}
+            value={why}
+            onChange={(event) => setWhy(event.target.value)}
+          />
+        </Field>
+        <p className="text-sm text-muted">
+          The plan leaves your list. Any steps you added are kept for the next person.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" busy={change.isPending} disabled={!why.trim()}>
+            Send to HR
+          </Button>
+          <Button look="quiet" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 function Plan({ templateKey }: { templateKey: string }) {
   return (
     <Loaded query={useTemplate(templateKey, HOME)}>
@@ -80,6 +133,7 @@ function Plan({ templateKey }: { templateKey: string }) {
                 : "You sent this to HR. They will check it and publish it."}
             </p>
           )}
+          {template.can_edit && <CannotWrite template={template} />}
           <PlanSteps home={HOME} template={template} />
           {template.can_edit && <SendBack template={template} />}
         </div>

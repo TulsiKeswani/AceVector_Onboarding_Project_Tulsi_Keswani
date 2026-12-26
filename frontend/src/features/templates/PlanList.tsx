@@ -4,7 +4,7 @@ import type { TemplateStatus, TemplateSummary } from "../../api/types";
 import { inputStyle } from "../../components/ui";
 
 /** What needs a decision comes first. */
-const order: TemplateStatus[] = ["returned", "draft", "with_manager", "published"];
+const order: TemplateStatus[] = ["returned", "declined", "draft", "with_manager", "published"];
 const SEARCH_FROM = 9;
 
 export const byStatus = (plans: TemplateSummary[]) =>

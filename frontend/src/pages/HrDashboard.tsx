@@ -77,7 +77,7 @@ export function HrDashboard({ me }: { me: Me }) {
       to: "/hr/templates",
       label: "Templates",
       icon: FileStack,
-      count: plans.data?.filter((t) => t.status === "returned").length,
+      count: plans.data?.filter((t) => ["returned", "declined"].includes(t.status)).length,
     },
     { to: "/hr/work", label: "Work", icon: ListTodo, count: work.data?.total },
     {

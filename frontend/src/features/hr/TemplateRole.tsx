@@ -3,39 +3,7 @@ import { useState } from "react";
 import { useChange, useHrOptions } from "../../api/hooks";
 import type { HrOptions, Template } from "../../api/types";
 import { Button, Drawer, Field, Loaded, inputStyle } from "../../components/ui";
-
-/** Managers of the role's own department come first, as they usually know the work best. */
-export function ManagerSelect({ options, departmentId, value, onChange }: {
-  options: HrOptions;
-  departmentId: string | null;
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const near = options.managers.filter((m) => m.department_id === departmentId);
-  const others = options.managers.filter((m) => m.department_id !== departmentId);
-  const group = (label: string, managers: HrOptions["managers"]) =>
-    managers.length > 0 && (
-      <optgroup label={label}>
-        {managers.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-      </optgroup>
-    );
-  return (
-    <select
-      required
-      className={inputStyle}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">Choose a manager</option>
-      {group("In this department", near)}
-      {group("Other departments", others)}
-    </select>
-  );
-}
+import { WriterPicker } from "./WriterPicker";
 
 function RoleForm({ template, options, onSaved }: {
   template: Template | null;
@@ -49,7 +17,9 @@ function RoleForm({ template, options, onSaved }: {
     brief: template?.brief ?? "",
   });
   const [ask, setAsk] = useState(false);
-  const [manager, setManager] = useState("");
+  const [manager, setManager] = useState<{ id: string; name: string } | null>(null);
+  // Looked up once typing stops, so each letter is not a request.
+  const [role, setRole] = useState("");
   const [note, setNote] = useState("");
   const input = (name: keyof typeof values) => ({
     value: values[name],
@@ -57,7 +27,6 @@ function RoleForm({ template, options, onSaved }: {
     onChange: (event: { target: { value: string } }) =>
       setValues({ ...values, [name]: event.target.value }),
   });
-  const name = options.managers.find((m) => m.id === manager)?.name;
   return (
     <form
       className="space-y-5"
@@ -71,9 +40,10 @@ function RoleForm({ template, options, onSaved }: {
                 path: "/hr/templates",
                 body: {
                   ...role,
-                  hand_over: ask ? { manager_id: manager, note: note.trim() || null } : null,
+                  hand_over:
+                    ask && manager ? { manager_id: manager.id, note: note.trim() || null } : null,
                 },
-                success: ask ? `Draft sent to ${name}` : "Draft created",
+                success: ask ? `Draft sent to ${manager?.name}` : "Draft created",
               },
           (saved) => onSaved(saved.id),
         );
@@ -86,6 +56,7 @@ function RoleForm({ template, options, onSaved }: {
           maxLength={120}
           placeholder="For example, Data Analyst"
           {...input("designation")}
+          onBlur={() => setRole(values.designation.trim())}
         />
       </Field>
       <Field label="Department">
@@ -130,14 +101,16 @@ function RoleForm({ template, options, onSaved }: {
           ))}
           {ask && (
             <>
-              <Field label="Hiring manager">
-                <ManagerSelect
-                  options={options}
+              {values.department_id ? (
+                <WriterPicker
                   departmentId={values.department_id}
-                  value={manager}
+                  role={role}
+                  value={manager?.id ?? ""}
                   onChange={setManager}
                 />
-              </Field>
+              ) : (
+                <p className="text-muted">Choose a department first to see who suits this role.</p>
+              )}
               <Field label="Message to them (optional)">
                 <textarea
                   rows={2}
@@ -151,7 +124,7 @@ function RoleForm({ template, options, onSaved }: {
           )}
         </fieldset>
       )}
-      <Button type="submit" busy={change.isPending}>
+      <Button type="submit" busy={change.isPending} disabled={ask && !manager}>
         {template ? "Save" : ask ? "Create and send" : "Create draft"}
       </Button>
     </form>

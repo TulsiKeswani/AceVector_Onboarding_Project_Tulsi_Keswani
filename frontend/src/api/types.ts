@@ -430,7 +430,7 @@ export interface ConfidentialAnswer {
   comment: string | null;
 }
 
-export type TemplateStatus = "draft" | "with_manager" | "returned" | "published";
+export type TemplateStatus = "draft" | "with_manager" | "returned" | "declined" | "published";
 
 export interface TemplateSummary {
   id: string;
@@ -488,11 +488,25 @@ export interface Ideas {
   degraded: boolean;
 }
 
+/** A manager HR could ask for a plan, most suitable first. */
+export interface PlanWriter {
+  id: string;
+  name: string;
+  department_name: string;
+  in_department: boolean;
+  plans_to_write: number;
+  joiners: number;
+  similar_role: string | null;
+  declined: boolean;
+}
+
 export interface Template extends TemplateSummary {
   department_id: string | null;
   manager_id: string | null;
   brief: string | null;
   note: string | null;
+  /** Managers who could not write it, latest first. Only for HR. */
+  declines: { manager_name: string; note: string; created_at: string }[];
   role_steps: number;
   can_edit: boolean;
   tasks: TemplateTask[];

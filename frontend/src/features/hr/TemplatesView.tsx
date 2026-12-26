@@ -19,6 +19,7 @@ const note = ({ status, steps, manager_name: manager }: TemplateSummary) =>
     draft: "Draft",
     with_manager: `Draft with ${manager}`,
     returned: "Ready for you to check",
+    declined: "Choose who writes it",
   })[status];
 
 function Plan({ template }: { template: Template }) {

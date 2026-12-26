@@ -260,6 +260,7 @@ const template: Template = {
   manager_name: null,
   brief: null,
   note: null,
+  declines: [],
   role_steps: 0,
   can_edit: true,
   steps: 1,
