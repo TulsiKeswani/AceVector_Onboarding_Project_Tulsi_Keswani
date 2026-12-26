@@ -57,7 +57,7 @@
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
 * **Look deeper (lower on Home):** Done against planned, late steps by department and 90-day stages.
-* **AI Daily Brief & `Share Note with Manager`:** Where onboarding is stuck, why, and where it is heading, across departments and never about one person. Each sentence is tied to live facts, and direct note push to managers.
+* **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: escalations, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---
 
