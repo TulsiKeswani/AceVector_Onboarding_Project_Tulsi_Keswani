@@ -117,6 +117,7 @@ class OverviewOut(BaseModel):
 class HrJoinerOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
+    photo_id: uuid.UUID | None
     email: str
     designation: str
     department: str
@@ -576,12 +577,37 @@ class ComingUpOut(BaseModel):
     ready: bool
 
 
+class PersonProgressOut(BaseModel):
+    """One joiner's own steps. Steps waiting on other people are never held against them."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    photo_id: uuid.UUID | None
+    role: str
+    current_day: int
+    joining_date: date
+    steps: int
+    done: int
+    # Theirs to do by today, of which `late` are past their date.
+    due: int
+    late: int
+    # Out of 100. Empty in the first days, when there is too little to compare.
+    score: int | None
+
+
+class PhotoIn(RequestModel):
+    # The website shrinks the photo first. Base64 adds a third to the size.
+    image: Annotated[str, StringConstraints(min_length=16, max_length=44_000)]
+
+
 class TodayOut(BaseModel):
     day: date
     figures: TodayFiguresOut
     needs: list[NeedOut]
     stuck: list[StuckOut]
     coming_up: list[ComingUpOut]
+    # Lowest score first.
+    progress: list[PersonProgressOut]
 
 
 class HomeOut(TodayOut):

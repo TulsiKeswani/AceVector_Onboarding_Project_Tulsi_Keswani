@@ -28,6 +28,7 @@ from app.schemas.hr import (
     TodayOut,
 )
 from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
+from app.services.performance import compare
 from app.services.progress import is_overdue, waiting_on
 from app.services.risk import SignalCode
 
@@ -303,4 +304,5 @@ def build(
         needs=[need for _, _, need in sorted(needs, key=lambda n: (*n[:2], n[2].joiner_name))],
         stuck=stuck,
         coming_up=sorted(coming, key=lambda c: (c.day, c.kind != "joins", c.joiner_name)),
+        progress=compare(joiners, today, zone),
     )

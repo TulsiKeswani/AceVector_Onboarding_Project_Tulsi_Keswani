@@ -329,6 +329,7 @@ def joiner_row(
     return HrJoinerOut(
         assignment_id=assignment.id,
         full_name=assignment.employee.full_name,
+        photo_id=assignment.employee.photo_id,
         email=assignment.employee.email,
         designation=assignment.employee.designation,
         department=assignment.employee.department.name,
