@@ -200,9 +200,3 @@ def test_candidates_can_be_found_by_role_stage_email_and_late_work(hr):
     assert "Sneha Iyer" not in names("overdue=false")
     stages = hr.data("/hr/overview")["stages"]
     assert (stages["day_1_15"], stages["day_31_60"], stages["pre_joining"]) == (3, 1, 0)
-
-
-def test_the_first_summary_needs_no_ai(hr):
-    summary = hr.data("/hr/summary")
-    assert (summary["source"], summary["degraded"]) == ("fallback", True)
-    assert summary["answer"] and summary["citations"] and summary["generated_at"]

@@ -110,17 +110,10 @@ def test_daily_progress_ends_at_the_overall_figure(hr):
     assert len(days) == 30
     assert days == sorted(days, key=lambda d: d["day"])
     assert (days[-1]["percent"], days[-1]["joiners"]) == (data["completion_percent"], 5)
+    assert days[-1]["planned"] == data["expected_percent"]
     assert days[0]["joiners"] == 2  # The other three plans started later.
     joiners = [d["joiners"] for d in days]
     assert joiners == sorted(joiners)
-
-
-def test_weekly_check_ins_are_counts_by_department(hr):
-    weeks = hr.data("/hr/overview")["weekly_check_ins"]
-    assert len(weeks) == 8
-    assert all(set(week) == {"start", "answers"} for week in weeks)  # No scores.
-    totals = {name: sum(w["answers"][name] for w in weeks) for name in weeks[0]["answers"]}
-    assert totals == {"Customer Success": 1, "HR": 3, "Technology": 2}
 
 
 def test_survey_results_are_only_shown_for_groups(hr):

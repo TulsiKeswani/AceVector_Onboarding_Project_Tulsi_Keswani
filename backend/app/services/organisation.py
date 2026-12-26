@@ -57,7 +57,6 @@ from app.schemas.hr import (
     SupportStatusOut,
     SurveyInsightOut,
     TemplateChoiceOut,
-    WeekCheckInsOut,
     WorkItemOut,
 )
 from app.schemas.joiner import PhaseProgressOut
@@ -77,7 +76,6 @@ from app.services.team import COMING_UP, active_alerts, buddy_candidates, histor
 
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
-TREND_WEEKS = 8
 PROGRESS_DAYS = 30
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
@@ -209,35 +207,27 @@ def _daily_progress(joiners: Joiners, settings: Settings) -> list[DayProgressOut
                 for t in a.tasks
                 if t.status == TaskStatus.COMPLETED and t.completed_at is not None
             ],
-            len(a.tasks),
+            [t.due_date for t in a.tasks],
         )
         for a in joiners
         if a.tasks
     ]
     days = []
     for day in (today - timedelta(days=n) for n in range(PROGRESS_DAYS - 1, -1, -1)):
-        running = [(done, steps) for start, done, steps in plans if start <= day]
+        running = [(done, due) for start, done, due in plans if start <= day]
         if running:
+            total = sum(len(due) for _, due in running)
             finished = sum(d <= day for done, _ in running for d in done)
-            percent = round(100 * finished / sum(steps for _, steps in running))
-            days.append(DayProgressOut(day=day, percent=percent, joiners=len(running)))
+            planned = sum(d < day for _, due in running for d in due)
+            days.append(
+                DayProgressOut(
+                    day=day,
+                    percent=round(100 * finished / total),
+                    planned=round(100 * planned / total),
+                    joiners=len(running),
+                )
+            )
     return days
-
-
-def _weekly_check_ins(
-    groups: dict[str, list[OnboardingAssignment]], settings: Settings
-) -> list[WeekCheckInsOut]:
-    end, week = _end_of_today(settings), timedelta(days=7)
-    return [
-        WeekCheckInsOut(
-            start=start.date(),
-            answers={
-                name: sum(start <= s.created_at < start + week for a in group for s in a.surveys)
-                for name, group in groups.items()
-            },
-        )
-        for start in (end - n * week for n in range(TREND_WEEKS, 0, -1))
-    ]
 
 
 def _department(group: Joiners, survey_average: float | None, settings: Settings) -> DepartmentOut:
@@ -314,7 +304,6 @@ def overview(
         ),
         stages={stage: stages[stage] for stage in Stage},
         daily_progress=_daily_progress(joiners, settings),
-        weekly_check_ins=_weekly_check_ins(groups, settings),
         pulse_alerts=pulse_alerts,
         pending_escalations=pending,
     )
@@ -518,7 +507,7 @@ def joiner_detail(
     )
 
 
-def _owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
+def owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
     if owner == TaskParty.JOINER:
         return assignment.employee.full_name
     if owner == TaskParty.MANAGER:
@@ -546,7 +535,7 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     department=assignment.employee.department.name,
                     title=task.definition.title,
                     owner=owner,
-                    owner_name=_owner_name(owner, assignment),
+                    owner_name=owner_name(owner, assignment),
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),

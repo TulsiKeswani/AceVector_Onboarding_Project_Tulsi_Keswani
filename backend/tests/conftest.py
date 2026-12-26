@@ -142,8 +142,10 @@ def browser(session: Session, settings: Settings) -> Callable[[str | None], Brow
 
 
 @pytest.fixture
-def ai(browser, settings, monkeypatch):
+def ai(browser, settings, monkeypatch, engine):
     """Replaces the AI services. Each handler gets the request and returns a response."""
+    with engine.begin() as connection:  # Tests share one person, but not their hourly limit.
+        connection.execute(delete(RateLimit))
     monkeypatch.setattr(ai_client, "RETRY_DELAY_SECONDS", 0)
     sent: list[httpx.Request] = []
 

@@ -89,14 +89,8 @@ class DayProgressOut(BaseModel):
 
     day: date
     percent: int
+    planned: int
     joiners: int
-
-
-class WeekCheckInsOut(BaseModel):
-    """Check-ins answered in one week, by department. Counts only, never scores."""
-
-    start: date
-    answers: dict[str, int]
 
 
 class OverviewOut(BaseModel):
@@ -112,9 +106,8 @@ class OverviewOut(BaseModel):
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
     stages: dict[Stage, int]
-    # Both oldest first.
+    # Oldest first.
     daily_progress: list[DayProgressOut]
-    weekly_check_ins: list[WeekCheckInsOut]
     # Open items about low check-ins that joiners chose to show HR.
     pulse_alerts: int
     pending_escalations: int
@@ -433,9 +426,82 @@ class HrAnswerOut(BaseModel):
     requires_human_approval: Literal[True] = True
 
 
-class HrSummaryOut(HrAnswerOut):
-    actions: list[str]
+class BriefOut(BaseModel):
+    """What matters most today, short enough to read in a minute."""
+
+    headline: str
+    points: list[str]
+    citations: list[HrCitationOut]
+    source: Source
+    degraded: bool
     generated_at: datetime
+    requires_human_approval: Literal[True] = True
+
+
+class TodayFiguresOut(BaseModel):
+    joiners: int
+    on_track: int
+    at_risk: int
+    delayed: int
+    late_steps: int
+    # Joiners with mandatory training past its date.
+    training_late: int
+    # Late steps that a manager or buddy should have spent with a joiner.
+    sessions_missed: int
+    finished_today: int
+
+
+class NeedOut(BaseModel):
+    """Something only HR can move. A person always takes the action."""
+
+    kind: Literal["check_in", "sign_up", "approval", "step", "buddy"]
+    assignment_id: uuid.UUID
+    task_id: uuid.UUID | None = None
+    joiner_name: str
+    title: str
+    detail: str
+    confidential: bool = False
+    urgent: bool
+
+
+class StuckOut(BaseModel):
+    """A joiner with late steps: what is missing and who has to act."""
+
+    assignment_id: uuid.UUID
+    joiner_name: str
+    band: ReadinessBand
+    late_steps: int
+    days_late: int
+    # Mandatory training first, then the oldest.
+    missing: list[str]
+    training: list[str]
+    training_days_late: int
+    sessions: list[str]
+    waiting_on: list[str]
+
+
+class ComingUpOut(BaseModel):
+    kind: Literal["joins", "review", "check_in", "training"]
+    day: date
+    assignment_id: uuid.UUID
+    joiner_name: str
+    title: str
+    detail: str
+    ready: bool
+
+
+class TodayOut(BaseModel):
+    day: date
+    figures: TodayFiguresOut
+    needs: list[NeedOut]
+    stuck: list[StuckOut]
+    coming_up: list[ComingUpOut]
+
+
+class HomeOut(TodayOut):
+    brief: BriefOut
+    # Changes when the facts change, so the AI is asked again only then.
+    version: str
 
 
 class DemoPersonOut(BaseModel):
