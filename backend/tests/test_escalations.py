@@ -267,7 +267,7 @@ def _hr_sees(hr, name):
 def test_a_private_low_answer_looks_the_same_as_a_good_one(
     hr, browser, session, assignment, rating
 ):
-    """The manager gets an alert. HR must not be able to tell why, or that there is one."""
+    """Nobody is alerted, so neither HR nor the manager can tell that it was low."""
     joiner = assignment("Kabir Malhotra")
     for survey in list(joiner.surveys):
         session.delete(survey)
@@ -279,7 +279,7 @@ def test_a_private_low_answer_looks_the_same_as_a_good_one(
         assert browser("Kabir Malhotra").change("/me/surveys", body).status_code == 200
         seen = _hr_sees(hr, "Kabir Malhotra")
         alerts = browser("Vikram Singh").data("/manager/alerts")
-        assert bool(alerts) == (value <= 2)  # The manager does hear about it.
+        assert alerts == []
         session.expire_all()
         session.delete(joiner.surveys[-1])
         session.commit()

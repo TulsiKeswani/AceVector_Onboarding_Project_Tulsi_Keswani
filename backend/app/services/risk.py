@@ -83,14 +83,14 @@ def _ids(tasks: Sequence[TaskInstance]) -> tuple[str, ...]:
 def assess(
     tasks: Sequence[TaskInstance], surveys: Sequence[PulseSurvey], now: datetime, timezone: str
 ) -> Readiness:
-    """Managers and HR share this result, so it must not hint at a confidential check-in.
+    """Only check-ins the joiner shared are used, so this never hints at any other answer.
 
     A check-in step that has not been sent is ignored as well. If it were not, its warning would
-    disappear when a confidential answer arrives, and that would give the answer away.
+    disappear when a confidential answer arrives, and that would give it away.
     """
     today = now.astimezone(ZoneInfo(timezone)).date()
     tasks = [t for t in tasks if t.definition.survey_checkpoint is None]
-    surveys = [s for s in surveys if s.visibility != SurveyVisibility.HR_CONFIDENTIAL]
+    surveys = [s for s in surveys if s.visibility == SurveyVisibility.SHARE_WITH_HR]
     overdue = [t for t in tasks if is_overdue(t, today)]
     compliance = [t for t in overdue if t.definition.is_compliance]
     ordinary = [t for t in overdue if not t.definition.is_compliance]
@@ -147,7 +147,8 @@ def known_to_hr(
 ) -> bool:
     """Whether an alert would exist without check-ins that HR may not read.
 
-    If not, seeing the alert would tell HR that a private answer was low.
+    Alerts no longer use those, but resolved ones from before still may. Seeing such an alert
+    would tell HR that a private answer was low.
     """
     left = [
         s

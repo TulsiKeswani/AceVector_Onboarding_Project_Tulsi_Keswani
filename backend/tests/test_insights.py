@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.settings import Settings
-from app.models.enums import AlertStatus, ReadinessBand, TaskParty
+from app.models.enums import AlertStatus, ReadinessBand, SurveyVisibility, TaskParty
 from app.services.alerts import sync_alert
 from app.services.progress import current_day, due_date_for, is_overdue, waiting_on
 from app.services.risk import Readiness, Signal, SignalCode, assess, for_hr
@@ -35,8 +35,20 @@ def _codes(readiness):
     return {s.code for s in readiness.signals}
 
 
-def test_sneha_signals_are_explained(assignment, settings):
+def _with_shared_answer(assignment):
     a = assignment("Sneha Iyer")
+    a.surveys[0].visibility = SurveyVisibility.SHARE_WITH_HR
+    return a
+
+
+def test_a_private_check_in_never_counts(assignment, settings):
+    a = assignment("Sneha Iyer")
+    result = assess(a.tasks, a.surveys, NOW, settings.app_timezone)
+    assert result == assess(a.tasks, [], NOW, settings.app_timezone)
+
+
+def test_sneha_signals_are_explained(assignment, settings):
+    a = _with_shared_answer(assignment)
     result = assess(a.tasks, a.surveys, NOW, settings.app_timezone)
     assert _codes(result) == {
         SignalCode.COMPLIANCE_OVERDUE,
@@ -49,7 +61,7 @@ def test_sneha_signals_are_explained(assignment, settings):
 
 
 def test_hr_view_hides_score_and_survey(assignment, settings):
-    a = assignment("Sneha Iyer")
+    a = _with_shared_answer(assignment)
     view = for_hr(assess(a.tasks, a.surveys, NOW, settings.app_timezone))
     assert SignalCode.SUPPORT_SUGGESTED in _codes(view)
     exposed = str(asdict(view))

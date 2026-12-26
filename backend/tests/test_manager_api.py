@@ -100,7 +100,7 @@ def test_joiners_who_need_help_come_first(browser):
     assert (first["full_name"], first["alert_status"]) == ("Sneha Iyer", "open")
     assert first["band"] in {"at_risk", "delayed"}
     codes = {s["code"] for s in first["signals"]}
-    assert {"compliance_overdue", "pulse_low", "others_overdue"} <= codes
+    assert {"compliance_overdue", "others_overdue"} <= codes
     posh = next(s for s in first["signals"] if s["code"] == "compliance_overdue")
     assert posh["tasks"] == ["POSH & PII Training"]
     assert (second["full_name"], second["band"]) == ("Rohan Gupta", "on_track")

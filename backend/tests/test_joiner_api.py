@@ -207,6 +207,7 @@ def test_survey_completes_its_task_and_raises_risk(browser, session, assignment)
         "rating": 1,
         "blocker_tag": "missing_support",
         "comment": "PRIVATE-COMMENT",
+        "visibility": "share_with_hr",
     }
     assert client.change("/me/surveys", body).status_code == 200
     assert client.data("/me/journey")["completion_percent"] == 75

@@ -66,9 +66,31 @@ def test_the_managers_ai_is_never_told(ai, browser, ready_for_day_30):
     assert "check-in" not in text.lower()
 
 
-@pytest.mark.parametrize("visibility", [None, "private", "share_with_hr"])
-def test_other_answers_still_reach_the_manager(browser, ready_for_day_30, visibility):
-    _answer(browser, visibility, rating=2)
+def test_a_private_answer_shows_the_manager_only_that_it_was_sent(browser, ready_for_day_30):
+    manager = browser("Rahul Verma")
+    before = _everything(manager, ready_for_day_30.id)
+    _answer(browser, "private")
+    after = _everything(manager, ready_for_day_30.id)
+    detail = after[f"joiners/{ready_for_day_30.id}"]
+    sent = detail["surveys"][0]
+    assert sent.pop("created_at")
+    assert sent == {"checkpoint_day": 30, "rating": None, "blocker_tag": None, "comment": None}
+    # No warning, alert or status that would tell them the answer was a low one.
+    assert after["alerts"] == before["alerts"]
+    assert "pulse_low" not in json.dumps(after)
+    assert "SECRET" not in json.dumps(after)
+
+
+def test_the_managers_ai_never_sees_a_private_answer(ai, browser, ready_for_day_30):
+    _answer(browser, "private")
+    manager, sent = ai("Rahul Verma", lambda _: pytest.fail("not reached"))
+    manager.change("/manager/ask", {"question": "How was their check-in?"})
+    facts = " ".join(request.content.decode() for request in sent)
+    assert sent and "SECRET" not in facts and "rated" not in facts.lower()
+
+
+def test_a_shared_answer_reaches_the_manager(browser, ready_for_day_30):
+    _answer(browser, "share_with_hr", rating=2)
     detail = browser("Rahul Verma").data(f"/manager/joiners/{ready_for_day_30.id}")
     assert detail["surveys"][0]["comment"] == SECRET
     assert detail["completion_percent"] == 75

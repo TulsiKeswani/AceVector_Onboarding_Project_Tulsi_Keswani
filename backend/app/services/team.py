@@ -108,10 +108,10 @@ def manager_steps(assignment: OnboardingAssignment) -> list[TaskInstance]:
 def _manager_view(assignment: OnboardingAssignment) -> list[TaskInstance]:
     """The plan as the manager sees it, in order.
 
-    Check-in steps look unanswered unless the answer was shared with the manager. So a
-    confidential answer changes nothing here: not the step, the progress figure or the history.
+    Check-in steps look unanswered when the answer is confidential. So such an answer changes
+    nothing here: not the step, the progress figure or the history.
     """
-    answered = {s.checkpoint_day for s in _open_surveys(assignment)}
+    answered = {s.checkpoint_day for s in _known_surveys(assignment)}
     shown = []
     for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
         checkpoint = task.definition.survey_checkpoint
@@ -132,8 +132,21 @@ def _manager_view(assignment: OnboardingAssignment) -> list[TaskInstance]:
     return shown
 
 
-def _open_surveys(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+def _known_surveys(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+    """The check-ins a manager may know were sent. A confidential one is not among them."""
     return [s for s in assignment.surveys if s.visibility != SurveyVisibility.HR_CONFIDENTIAL]
+
+
+def _survey_out(survey: PulseSurvey) -> SurveyAnswerOut:
+    """What was said is included only if the joiner shared it."""
+    shared = survey.visibility == SurveyVisibility.SHARE_WITH_HR
+    return SurveyAnswerOut(
+        checkpoint_day=survey.checkpoint_day,
+        created_at=survey.created_at,
+        rating=survey.rating if shared else None,
+        blocker_tag=survey.blocker_tag if shared else None,
+        comment=survey.comment if shared else None,
+    )
 
 
 def readiness_of(assignment: OnboardingAssignment, settings: Settings) -> Readiness:
@@ -387,16 +400,7 @@ def joiner_detail(
             t.model_copy(update={"is_overdue": False}) if t.survey_checkpoint else t for t in tasks
         ],
         alert=_alert_out(alert, assignment) if alert else None,
-        surveys=[
-            SurveyAnswerOut(
-                checkpoint_day=s.checkpoint_day,
-                rating=s.rating,
-                blocker_tag=s.blocker_tag,
-                comment=s.comment,
-                created_at=s.created_at,
-            )
-            for s in reversed(_open_surveys(assignment))
-        ],
+        surveys=[_survey_out(s) for s in reversed(_known_surveys(assignment))],
         feedback=feedback,
         interventions=[intervention_out(i) for i in interventions],
         # Task events only; the full audit log belongs to HR.

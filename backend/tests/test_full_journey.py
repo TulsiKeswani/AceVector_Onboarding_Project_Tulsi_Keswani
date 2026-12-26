@@ -113,21 +113,22 @@ def test_a_new_product_joiner_goes_from_invite_to_support(browser, settings):
     link = {"link": "https://example.com/session"}
     assert manager.change(f"/tasks/{task['id']}/attach_link", link).status_code == 200
 
-    # A low check-in alerts the manager. It is private, so HR sees only that it was sent.
+    # A low check-in shared with both of them alerts the manager.
     low = {
         "checkpoint_day": 14,
         "rating": 2,
         "blocker_tag": "missing_support",
-        "comment": "PRIVATE-WORDS",
+        "comment": "SHARED-WORDS",
+        "visibility": "share_with_hr",
     }
     assert devika.change("/me/surveys", low).status_code == 200
     detail = manager.data(f"/manager/joiners/{joiner_id}")
-    assert detail["surveys"][0]["comment"] == "PRIVATE-WORDS"
+    assert detail["surveys"][0]["comment"] == "SHARED-WORDS"
     # Their plan is on time, but the manager still hears about it.
     assert (detail["band"], detail["alert"]["status"]) == ("on_track", "open")
     asked = manager.post("/api/manager/ask", json={"question": "Who needs attention?"})
     assert "Devika Shah" in asked.json()["data"]["answer"]
-    assert "PRIVATE-WORDS" not in hr.get(f"/api/hr/joiners/{joiner_id}").text
+    assert "SHARED-WORDS" in hr.get(f"/api/hr/joiners/{joiner_id}").text
 
     offer = {"type": "one_on_one", "message": "Let us talk tomorrow."}
     path = f"/manager/joiners/{joiner_id}/support"
@@ -137,9 +138,9 @@ def test_a_new_product_joiner_goes_from_invite_to_support(browser, settings):
     seen = hr.data(f"/hr/joiners/{joiner_id}")["support"]
     assert [(s["type"], s["status"]) for s in seen] == [("one_on_one", "acknowledged")]
 
-    # Everything is on record for HR, without the private words.
+    # Everything is on record for HR, without the words anyone wrote.
     history = {e["action"] for e in hr.data(f"/hr/joiners/{joiner_id}")["history"]}
     assert {"provision", "invite", "assign_buddy", "request_link", "attach_link"} <= history
     assert {"offer", "acknowledge"} <= history
-    # The alert came from a private check-in, so HR is not told that there was one.
-    assert "open" not in history
+    assert "open" in history
+    assert "Let us talk tomorrow" not in hr.get(f"/api/hr/joiners/{joiner_id}").text

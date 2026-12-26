@@ -68,11 +68,13 @@ class AlertOut(BaseModel):
 
 
 class SurveyAnswerOut(BaseModel):
+    """A private one says only that it was sent. A confidential one is never in the list."""
+
     checkpoint_day: int
-    rating: int
-    blocker_tag: BlockerTag
-    comment: str | None
     created_at: datetime
+    rating: int | None = None
+    blocker_tag: BlockerTag | None = None
+    comment: str | None = None
 
 
 class ManagerFeedbackOut(SharedFeedbackOut):
