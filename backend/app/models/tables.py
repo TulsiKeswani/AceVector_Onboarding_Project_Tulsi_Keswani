@@ -43,6 +43,15 @@ class Department(RecordMixin, Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
 
 
+class Photo(RecordMixin, Base):
+    """Kept apart from people, so reading a list of people never loads their photos."""
+
+    __tablename__ = "photos"
+
+    content: Mapped[bytes]
+    kind: Mapped[str] = mapped_column(String(32))
+
+
 class User(RecordMixin, Base):
     """A person. `role` grants access; `department` is only where they work."""
 
@@ -67,6 +76,7 @@ class User(RecordMixin, Base):
     )
     invite_sent_at: Mapped[datetime | None]
     phone: Mapped[str | None] = mapped_column(String(20))
+    photo_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("photos.id"), unique=True)
 
     department: Mapped[Department] = relationship()
 
