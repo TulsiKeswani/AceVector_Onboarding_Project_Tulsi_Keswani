@@ -57,5 +57,5 @@ Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 1. Email or Slack delivery for sign-up links and notes.
 2. Company sign-in (SSO) instead of passwords.
 3. A calendar connection for buddy calls and one-to-ones.
-4. An editor for HR to change onboarding templates, with version history.
+4. A page that shows how a role's plan changed over time.
 5. A set of saved questions that checks AI answer quality on every change.
