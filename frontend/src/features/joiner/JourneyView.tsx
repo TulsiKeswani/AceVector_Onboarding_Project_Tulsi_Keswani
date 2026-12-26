@@ -1,8 +1,17 @@
-import { ArrowRight, Check, ChevronDown, Circle, CircleDashed, Clock } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, ChevronDown, Circle, CircleDashed, Clock } from "lucide-react";
 
 import { useJourney } from "../../api/hooks";
 import type { Journey, Task } from "../../api/types";
-import { firstName, partyName, phaseName, shortDate, statusName } from "../../components/format";
+import {
+  dateAndTime,
+  firstName,
+  partyName,
+  phaseName,
+  shortDate,
+  statusName,
+  timeOf,
+} from "../../components/format";
+import { Place } from "../../components/Session";
 import { Badge, Button, Card, Loaded, type Tone } from "../../components/ui";
 
 const paceText: Record<Journey["pace"], { label: string; tone: Tone }> = {
@@ -40,6 +49,9 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void })
             {statusName[task.status]} · Due {shortDate(task.due_date)}
             {others && ` · Waiting on ${partyName[others]}`}
           </span>
+          {task.session && (task.status === "not_started" || task.status === "in_progress") && (
+            <span className="block text-sm font-medium">{dateAndTime(task.session.starts_at)}</span>
+          )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
           {task.is_compliance && task.status !== "completed" && (
@@ -59,6 +71,34 @@ function TaskList({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => vo
         <TaskRow key={task.id} task={task} onOpen={onOpen} />
       ))}
     </ul>
+  );
+}
+
+/** Today's and tomorrow's sessions, so none is missed. */
+function Sessions({ sessions, onOpen }: {
+  sessions: Journey["sessions"];
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <section
+      aria-label="Your sessions"
+      className="divide-y divide-line rounded-xl border-2 border-brand bg-white px-5"
+    >
+      {sessions.map((item) => (
+        <div key={item.task_id} className="flex flex-wrap items-center gap-4 py-4">
+          <CalendarClock size={24} aria-hidden className="shrink-0 text-brand" />
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold">
+              {item.is_today ? "Today" : "Tomorrow"}, {timeOf(item.starts_at)}: {item.title}
+            </p>
+            <Place place={item.place} />
+          </div>
+          <Button look="secondary" onClick={() => onOpen(item.task_id)}>
+            Open task
+          </Button>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -111,6 +151,9 @@ export function JourneyView({ onOpenTask }: { onOpenTask: (id: string) => void }
         return (
           <div className="space-y-5">
             <Progress journey={journey} />
+            {journey.sessions.length > 0 && (
+              <Sessions sessions={journey.sessions} onOpen={onOpenTask} />
+            )}
 
             <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-brand bg-white p-5">
               <div className="min-w-0">

@@ -40,6 +40,9 @@ function Step({ step, onEdit, onRemove, busy }: {
               ))}
             </ol>
           )}
+          {step.needs_session && (
+            <p className="text-sm">{partName[step.accountable]} sets a time for this session.</p>
+          )}
           {step.needs_link && <p className="text-sm">The manager adds a link for this step.</p>}
           {step.guide && <p className="text-sm">Guide: {step.guide}</p>}
         </div>

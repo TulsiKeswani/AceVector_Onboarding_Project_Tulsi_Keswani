@@ -62,6 +62,9 @@ const task: Task = {
   needs_link: true,
   external_link: null,
   link_requested: true,
+  needs_session: false,
+  session: null,
+  reminded_at: null,
   submission: null,
   contacts: [],
   resource: null,
@@ -333,4 +336,53 @@ test("a long list of work opens in a searchable window", async () => {
   await user.type(list.getByRole("searchbox"), "Work 8");
   expect(list.getByText("Work 8")).toBeVisible();
   expect(list.queryByText("Work 1")).not.toBeInTheDocument();
+});
+
+test("a manager sets a session time, and reminds HR once about late work", async () => {
+  const [first] = joiner.tasks;
+  const base = { ...first!, needs_link: false, submission: null, status: "not_started" as const };
+  const training = {
+    ...base,
+    id: "s1",
+    title: "Role Training",
+    needs_session: true,
+    due_date: "2026-01-20",
+    actions: ["set_session" as const],
+  };
+  const setup = {
+    ...base,
+    id: "s2",
+    title: "Workspace Setup",
+    responsible: "it" as const,
+    waiting_on: "it" as const,
+    is_overdue: true,
+    actions: ["remind" as const],
+  };
+  const reminded = { ...setup, id: "s3", title: "Laptop", reminded_at: new Date().toISOString() };
+  const { user, calls } = open("/manager/joiners/a1?task=s1", {
+    ...signedIn,
+    "GET /manager/joiners/a1": { ...joiner, tasks: [training, setup, reminded] },
+    "POST /tasks/s1/set_session": { id: "s1", status: "not_started" },
+    "POST /tasks/s2/remind": { id: "s2", status: "not_started" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Set a time" }));
+  await user.type(screen.getByLabelText("Date and time"), "2099-01-21T11:00");
+  expect(screen.getByText(/after the due date/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Place or meeting link"), "Room 2");
+  await user.click(screen.getByRole("button", { name: "Save time" }));
+  expect(await screen.findByText("Time saved. The new joiner can see it.")).toBeInTheDocument();
+
+  // The one already reminded today has no button.
+  const remind = screen.getAllByRole("button", { name: "Remind HR", hidden: true });
+  expect(remind).toHaveLength(1);
+  expect(screen.getByText(/You sent a reminder today/)).toBeInTheDocument();
+  await user.click(remind[0]!);
+  expect(await screen.findByText("Reminder sent")).toBeInTheDocument();
+  expect(sent(calls)).toEqual([
+    [
+      expect.stringContaining("/tasks/s1/set_session"),
+      { session_at: new Date("2099-01-21T11:00").toISOString(), place: "Room 2" },
+    ],
+    [expect.stringContaining("/tasks/s2/remind"), null],
+  ]);
 });

@@ -8,6 +8,7 @@ import { useChange, useJourney } from "../../api/hooks";
 import type { Explanation, Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
 import { SourceNote } from "../../components/SourceNote";
+import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded } from "../../components/ui";
 
@@ -90,8 +91,24 @@ function TaskDetails({ task }: { task: Task }) {
       {waitingOnOthers && (
         <p className="rounded-lg bg-brand-soft px-4 py-3">
           Waiting on {partyName[task.waiting_on!]}.
-          {task.responsible !== "joiner" && " You do not need to do anything."}
+          {task.responsible !== "joiner"
+            ? " You do not need to do anything."
+            : task.needs_session &&
+              task.status === "not_started" &&
+              (task.session
+                ? " The session is after the due date, so this delay does not count against you."
+                : " No time has been set for this session yet, so this delay does not count against you.")}
         </p>
+      )}
+
+      {task.needs_session && task.status !== "completed" && task.status !== "submitted" && (
+        <Section title="When and where">
+          {task.session ? (
+            <SessionTime session={task.session} />
+          ) : (
+            <p className="text-muted">The time will appear here once it is set.</p>
+          )}
+        </Section>
       )}
 
       {task.feedback.length > 0 && (

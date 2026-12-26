@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { PAGE_SIZE, useHrOptions, useWork } from "../../api/hooks";
 import type { Party, WorkItem } from "../../api/types";
-import { ownerName, shortDate } from "../../components/format";
+import { dayOf, ownerName, shortDate } from "../../components/format";
 import { Badge, Card, Empty, Loaded, Pager, inputStyle } from "../../components/ui";
 import type { OpenHrJoiner } from "../../pages/HrDashboard";
 import { useFilters } from "./useFilters";
@@ -22,7 +22,10 @@ function Items({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
               <span className="block text-sm text-muted">
                 For {item.joiner_name}, {item.department} · Due {shortDate(item.due_date)}
               </span>
-              <span className="block text-sm">Waiting on {item.owner_name}</span>
+              <span className="block text-sm">
+                Waiting on {item.owner_name}
+                {item.reminded_at && ` · Manager sent a reminder on ${dayOf(item.reminded_at)}`}
+              </span>
             </span>
             <span className="flex flex-col items-end gap-1">
               {item.is_overdue && <Badge tone="bad">Overdue</Badge>}

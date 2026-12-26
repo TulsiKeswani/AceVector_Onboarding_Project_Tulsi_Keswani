@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useChange } from "../../api/hooks";
 import type { Party, Task, TaskAction } from "../../api/types";
-import { dateAndTime, partName, shortDate, statusName } from "../../components/format";
+import { dateAndTime, dayOf, partName, shortDate, statusName } from "../../components/format";
+import { SessionForm, SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, inputStyle } from "../../components/ui";
 
@@ -26,6 +27,8 @@ const actionText: Partial<Record<TaskAction, ActionText>> = {
   start: { label: "Start", success: "Task started" },
   complete: { label: "Mark as complete", success: "Task completed" },
   submit: { label: "Send for review", success: "Sent for review", fields: ["text"] },
+  set_session: { label: "Set a time", success: "Time saved", fields: [] },
+  remind: { label: "Send a reminder", success: "Reminder sent" },
   attach_link: { label: "Add link", success: "Link added", fields: ["link"] },
   extend: {
     label: "Move due date",
@@ -135,9 +138,19 @@ export function StaffTask({ task, viewer, joinerName, open }: {
   }, [open]);
 
   const waiting = task.waiting_on && waitingName(task.waiting_on, viewer, joinerName);
-  const actions = order.filter((name) => task.actions.includes(name));
-  const labelOf = (name: TaskAction) =>
-    name === "attach_link" && task.external_link ? "Change link" : actionText[name]!.label;
+  const remindedToday =
+    task.reminded_at !== null && dayOf(task.reminded_at) === dayOf(new Date().toISOString());
+  const actions = order
+    .filter((name) => task.actions.includes(name))
+    // Once a day, and only when it is late.
+    .filter((name) => name !== "remind" || (task.is_overdue && !remindedToday));
+  const labelOf = (name: TaskAction) => {
+    if (name === "attach_link" && task.external_link) return "Change link";
+    if (name === "set_session" && task.session) return "Change time";
+    // HR looks after IT's work, as IT does not sign in.
+    if (name === "remind") return task.waiting_on === "buddy" ? "Remind the buddy" : "Remind HR";
+    return actionText[name]!.label;
+  };
 
   return (
     <details ref={ref} open={open} className="group/task py-1">
@@ -159,6 +172,21 @@ export function StaffTask({ task, viewer, joinerName, open }: {
         <p className="text-muted">
           {joinerName} sees: {task.summary}
         </p>
+        {task.needs_session && task.status !== "completed" && (
+          <div className="mt-2">
+            {task.session ? (
+              <SessionTime session={task.session} />
+            ) : (
+              <p className="font-medium">No time has been set for this session.</p>
+            )}
+          </div>
+        )}
+        {task.reminded_at && task.status !== "completed" && (
+          <p className="mt-2 font-medium">
+            {viewer === "manager" ? "You" : "The manager"} sent a reminder{" "}
+            {remindedToday ? "today" : `on ${dayOf(task.reminded_at)}`}.
+          </p>
+        )}
         {task.link_requested && !task.external_link && (
           <p className="mt-2 font-medium">
             {joinerName} needs a link from {viewer === "manager" ? "you" : "their manager"} for this
@@ -197,6 +225,8 @@ export function StaffTask({ task, viewer, joinerName, open }: {
           <div className="mt-3">
             <SubmitForm task={task} onDone={() => setForm(null)} />
           </div>
+        ) : form === "set_session" ? (
+          <SessionForm task={task} onDone={() => setForm(null)} />
         ) : form ? (
           <ActionForm task={task} action={form} onDone={() => setForm(null)} />
         ) : (

@@ -11,6 +11,8 @@ const eventText: Record<string, string> = {
   request_changes: "asked for changes to",
   request_link: "asked for a link for",
   attach_link: "added a link to",
+  set_session: "set a time for",
+  remind: "sent a reminder about",
   extend: "moved the due date of",
   override: "corrected the status of",
   survey: "sent the check-in for",

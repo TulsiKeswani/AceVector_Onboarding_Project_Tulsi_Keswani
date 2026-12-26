@@ -147,6 +147,10 @@ export function dayText(joiner: { current_day: number; joining_date: string }): 
   return day < 1 ? `Joins ${shortDate(joiner.joining_date)}` : `Day ${Math.min(day, 90)} / 90`;
 }
 
+/** A moment on this computer's clock, in the form a date field needs. */
+export const nowHere = (moment = new Date()) =>
+  new Date(moment.getTime() - moment.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
 export const dayOf = (moment: string) => dayFormat.format(new Date(moment));
 export const dateAndTime = (moment: string) => timeFormat.format(new Date(moment));
 const clockFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });

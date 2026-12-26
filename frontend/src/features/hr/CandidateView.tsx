@@ -2,7 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { useHrJoiner } from "../../api/hooks";
+import { useChange, useHrJoiner } from "../../api/hooks";
 import type { HrCheckIn, HrJoinerDetail } from "../../api/types";
 import {
   bandName,
@@ -295,6 +295,7 @@ function CheckIn({ joiner, answer }: { joiner: HrJoinerDetail; answer: HrCheckIn
 }
 
 function FeedbackTab({ joiner }: { joiner: HrJoinerDetail }) {
+  const change = useChange();
   const [writing, setWriting] = useState(false);
   const name = firstName(joiner.full_name);
   const support = joiner.support.filter((s) => s.type !== "one_on_one");
@@ -310,10 +311,23 @@ function FeedbackTab({ joiner }: { joiner: HrJoinerDetail }) {
                 ? `Planned for ${dateAndTime(item.scheduled_at)}`
                 : `Offered ${dayOf(item.created_at)}`}
             </span>
+            {item.message && <span className="mt-1 block break-words">{item.message}</span>}
           </span>
-          <Badge tone={item.status === "completed" ? "good" : "neutral"}>
-            {supportStatus[item.status]}
-          </Badge>
+          {item.message && item.status !== "completed" ? (
+            <Button
+              look="secondary"
+              busy={change.isPending}
+              onClick={() =>
+                change.save({ path: `/hr/support/${item.id}/complete`, success: "Marked as done" })
+              }
+            >
+              Mark as done
+            </Button>
+          ) : (
+            <Badge tone={item.status === "completed" ? "good" : "neutral"}>
+              {supportStatus[item.status]}
+            </Badge>
+          )}
         </li>
       ))}
     </ul>

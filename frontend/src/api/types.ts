@@ -11,6 +11,8 @@ export type TaskAction =
   | "request_changes"
   | "request_link"
   | "attach_link"
+  | "set_session"
+  | "remind"
   | "extend"
   | "override";
 export type Blocker =
@@ -77,6 +79,11 @@ export interface Task {
   needs_link: boolean;
   external_link: string | null;
   link_requested: boolean;
+  /** Held at a set time. `session` is empty until someone sets it. */
+  needs_session: boolean;
+  session: { starts_at: string; place: string } | null;
+  /** When the manager last reminded whoever this waits on. Always empty for the joiner. */
+  reminded_at: string | null;
   /** What was sent for review. Only for whoever did the work and whoever approves it. */
   submission: { note: string; link: string | null; submitted_at: string | null } | null;
   contacts: { relation: "manager" | "buddy" | "hr" | "it"; name: string }[];
@@ -97,6 +104,14 @@ export interface Journey {
   pace: "on_pace" | "catch_up" | "waiting";
   phases: { phase: Phase; completed: number; total: number }[];
   focus: { title: string; message: string; task_id: string | null };
+  /** Today's and tomorrow's, soonest first. */
+  sessions: {
+    task_id: string;
+    title: string;
+    starts_at: string;
+    place: string;
+    is_today: boolean;
+  }[];
   tasks: Task[];
 }
 
@@ -241,7 +256,14 @@ export interface JoinerCard {
 }
 
 export interface ActionItem {
-  kind: "review" | "link" | "task" | "assign_buddy" | "plan_one_on_one" | "finish_one_on_one";
+  kind:
+    | "review"
+    | "link"
+    | "session"
+    | "task"
+    | "assign_buddy"
+    | "plan_one_on_one"
+    | "finish_one_on_one";
   assignment_id: string;
   joiner_name: string;
   task_id: string | null;
@@ -435,6 +457,7 @@ export interface TemplateTask {
   requires_review: boolean;
   is_compliance: boolean;
   needs_link: boolean;
+  needs_session: boolean;
   survey_checkpoint: number | null;
   guide: string | null;
   /** Written for this role, not one of the steps every new joiner gets. */
@@ -454,6 +477,7 @@ export interface Idea {
   consulted: Party[];
   informed: Party[];
   needs_link: boolean;
+  needs_session: boolean;
   /** The role whose plan it is from, or null when AI wrote it. */
   from_role: string | null;
 }
@@ -557,7 +581,10 @@ export interface HrJoinerDetail extends HrJoiner {
   escalations: Escalation[];
   tasks: Task[];
   feedback_count: number;
-  support: Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at">[];
+  support: (Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at"> & {
+    /** Only for a request to IT or HR. */
+    message: string | null;
+  })[];
   notes: SentNote[];
   history: HistoryEvent[];
 }
@@ -573,6 +600,7 @@ export interface WorkItem {
   is_compliance: boolean;
   due_date: string;
   is_overdue: boolean;
+  reminded_at: string | null;
   for_hr: boolean;
 }
 
@@ -634,7 +662,17 @@ export interface Brief {
 
 /** Something only HR can move. */
 export interface Need {
-  kind: "message" | "check_in" | "sign_up" | "approval" | "step" | "follow_up" | "reminder" | "buddy";
+  kind:
+    | "message"
+    | "check_in"
+    | "sign_up"
+    | "approval"
+    | "help"
+    | "session"
+    | "step"
+    | "follow_up"
+    | "reminder"
+    | "buddy";
   assignment_id: string;
   task_id: string | null;
   joiner_name: string;

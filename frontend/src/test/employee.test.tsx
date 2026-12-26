@@ -33,6 +33,9 @@ const task: Task = {
   needs_link: true,
   external_link: null,
   link_requested: false,
+  needs_session: false,
+  session: null,
+  reminded_at: null,
   submission: null,
   contacts: [{ relation: "manager", name: "Ananya Sharma" }],
   resource: null,
@@ -52,6 +55,7 @@ const journey: Journey = {
   pace: "catch_up",
   phases: [{ phase: "onboarding", completed: 0, total: 2 }],
   focus: { title: "Business Orientation", message: "This is your oldest overdue task.", task_id: "t1" },
+  sessions: [],
   tasks: [
     task,
     { ...task, id: "t2", title: "Workspace Setup", responsible: "it", waiting_on: "it", actions: [] },
@@ -305,4 +309,41 @@ test("a joiner writes to HR in private and sees who answered", async () => {
   await user.click(send);
   await waitFor(() => expect(box).toHaveValue(""));
   expect(JSON.parse(calls("POST")[0]![1].body as string)).toEqual({ message: "Please call me" });
+});
+
+test("today's session is shown first, and a missing time is not held against the joiner", async () => {
+  const late: Task = { ...task, needs_link: false, needs_session: true, waiting_on: "hr" };
+  open("/journey?task=t1", {
+    ...signedIn,
+    "GET /me/journey": {
+      ...journey,
+      tasks: [late],
+      sessions: [
+        {
+          task_id: "t2",
+          title: "POSH Training",
+          starts_at: "2026-01-20T05:30:00Z",
+          place: "https://example.com/meet",
+          is_today: true,
+        },
+        {
+          task_id: "t3",
+          title: "Team Lunch",
+          starts_at: "2026-01-21T07:30:00Z",
+          place: "javascript:alert(1)",
+          is_today: false,
+        },
+      ],
+    },
+  });
+  const sessions = within(await screen.findByRole("region", { name: "Your sessions", hidden: true }));
+  expect(sessions.getByText(/^Today, .*: POSH Training$/)).toBeInTheDocument();
+  expect(sessions.getByText(/^Tomorrow, .*: Team Lunch$/)).toBeInTheDocument();
+  // Only a web address becomes a link.
+  const links = sessions.getAllByRole("link", { hidden: true });
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://example.com/meet"]);
+
+  const drawer = within(screen.getByRole("dialog"));
+  expect(drawer.getByText(/does not count against you/)).toBeInTheDocument();
+  expect(drawer.getByText("The time will appear here once it is set.")).toBeInTheDocument();
 });

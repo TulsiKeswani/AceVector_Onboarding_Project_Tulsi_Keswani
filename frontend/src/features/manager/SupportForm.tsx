@@ -95,6 +95,9 @@ export function SupportForm({ assignmentId, fullName, draftNow, onDone }: {
               </option>
             ))}
           </select>
+          {type === "escalation" && (
+            <span className="mt-1 block text-sm text-muted">HR gets this message too.</span>
+          )}
         </label>
         {type === "one_on_one" && (
           <label className="block">

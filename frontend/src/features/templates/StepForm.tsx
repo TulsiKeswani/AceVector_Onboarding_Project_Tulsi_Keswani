@@ -29,6 +29,7 @@ export function StepForm({ home, template, step, onClose }: {
     is_compliance: step?.is_compliance ?? false,
     requires_review: step?.requires_review ?? false,
     needs_link: step?.needs_link ?? false,
+    needs_session: step?.needs_session ?? false,
   });
   const [told, setTold] = useState<Partial<Record<Party, Part>>>(() =>
     Object.fromEntries([
@@ -53,7 +54,7 @@ export function StepForm({ home, template, step, onClose }: {
     onChange: (event: { target: { value: string } }) =>
       setValues({ ...values, [name]: event.target.value }),
   });
-  const tick = (name: "is_compliance" | "requires_review" | "needs_link", label: string, help: string) => (
+  const tick = (name: "is_compliance" | "requires_review" | "needs_link" | "needs_session", label: string, help: string) => (
     <label className="flex items-start gap-2">
       <input
         type="checkbox"
@@ -157,6 +158,11 @@ export function StepForm({ home, template, step, onClose }: {
         {home === "/hr/templates" &&
           tick("is_compliance", "Mandatory training", "HR is told when it is late.")}
         {tick("requires_review", "Needs a check", "Someone approves it before it is complete.")}
+        {tick(
+          "needs_session",
+          "Happens at a set time",
+          "Such as a training. Whoever makes sure of it is asked for the time 3 days before.",
+        )}
         {tick(
           "needs_link",
           "Needs a link",

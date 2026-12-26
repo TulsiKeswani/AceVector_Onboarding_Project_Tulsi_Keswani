@@ -2,18 +2,12 @@ import { useState } from "react";
 
 import { useChange } from "../../api/hooks";
 import type { JoinerDetail } from "../../api/types";
-import { dateAndTime, dayOf, firstName } from "../../components/format";
+import { dateAndTime, dayOf, firstName, nowHere } from "../../components/format";
 import { Button, Card, Field, inputStyle } from "../../components/ui";
 
 type Meeting = JoinerDetail["interventions"][number];
 
 const DEFAULT_MESSAGE = "I would like us to catch up. What is going well, and what would help you?";
-
-/** The current time on this computer, in the form a date field needs. */
-const nowHere = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
 
 function TimeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (

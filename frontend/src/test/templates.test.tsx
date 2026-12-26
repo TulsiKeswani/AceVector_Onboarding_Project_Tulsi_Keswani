@@ -28,6 +28,7 @@ const step = (title: string, more: Partial<TemplateTask> = {}): TemplateTask => 
   requires_review: false,
   is_compliance: false,
   needs_link: false,
+  needs_session: false,
   survey_checkpoint: null,
   guide: null,
   for_role: true,
@@ -76,6 +77,7 @@ const idea: Idea = {
   consulted: ["buddy"],
   informed: ["hr"],
   needs_link: false,
+  needs_session: false,
   from_role: null,
 };
 

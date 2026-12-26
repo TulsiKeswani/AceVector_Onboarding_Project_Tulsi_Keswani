@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarPlus, ChevronRight, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
+import { CalendarCheck, CalendarClock, CalendarPlus, ChevronRight, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -56,6 +56,7 @@ function Figures({ figures }: { figures: TeamFigures }) {
 
 const kinds: Record<ActionItem["kind"], { icon: typeof Link2; does: string }> = {
   link: { icon: Link2, does: "Add link" },
+  session: { icon: CalendarClock, does: "Set a time" },
   review: { icon: FileCheck2, does: "Review" },
   assign_buddy: { icon: UserPlus, does: "Choose" },
   plan_one_on_one: { icon: CalendarPlus, does: "Plan" },

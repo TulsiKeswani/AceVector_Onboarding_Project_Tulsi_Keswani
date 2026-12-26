@@ -185,6 +185,9 @@ const detail: HrJoinerDetail = {
       needs_link: false,
       external_link: null,
       link_requested: false,
+      needs_session: false,
+      session: null,
+      reminded_at: null,
       submission: null,
       contacts: [],
       resource: null,
@@ -193,7 +196,7 @@ const detail: HrJoinerDetail = {
     },
   ],
   feedback_count: 1,
-  support: [{ id: "s1", type: "one_on_one", status: "open", scheduled_at: null, created_at: "2026-01-20T10:00:00Z" }],
+  support: [{ id: "s1", type: "one_on_one", status: "open", scheduled_at: null, created_at: "2026-01-20T10:00:00Z", message: null }],
   notes: [],
   history: [
     {
@@ -232,6 +235,7 @@ const work: WorkItem = {
   is_compliance: false,
   due_date: "2026-01-13",
   is_overdue: true,
+  reminded_at: null,
   for_hr: true,
 };
 
@@ -278,6 +282,7 @@ const template: Template = {
       requires_review: false,
       is_compliance: false,
       needs_link: false,
+      needs_session: false,
       survey_checkpoint: null,
       guide: null,
     },
