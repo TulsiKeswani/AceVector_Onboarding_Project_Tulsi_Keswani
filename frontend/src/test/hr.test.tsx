@@ -111,6 +111,7 @@ const escalation: Escalation = {
   created_at: "2026-01-20T10:00:00Z",
   updated_at: "2026-01-20T10:00:00Z",
   sent_at: null,
+  sent_by: null,
   decided_by: null,
   decided_at: null,
   resolution: null,
@@ -788,4 +789,25 @@ test("sample details fill in the whole form when the server offers them", async 
   const body = sentBody(calls("POST")[0]!);
   expect(body).toMatchObject(sample);
   expect(body.joining_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("a private message opens on a second step, and cards name the sender", async () => {
+  const message: Escalation = {
+    ...confidential,
+    id: "x3",
+    kind: "joiner_message",
+    survey_id: null,
+    reason: "Private message to HR",
+  };
+  const { user } = open("/hr/escalations?status=pending", {
+    ...routes,
+    [`GET /hr/escalations?status=pending&${page}`]: [message, escalation],
+    "POST /hr/escalations/x3/open": { body: "I need to talk about my manager" },
+  });
+  expect(await screen.findByText(/^From Meera Nair \(HR\) to Ananya Sharma$/)).toBeVisible();
+  expect(screen.getByText(/^From Meera Nair \(HR\) to Sneha Iyer, privately$/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Read their message" }));
+  expect(screen.queryByText(/I need to talk/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Open message" }));
+  expect(await screen.findByText("I need to talk about my manager")).toBeVisible();
 });

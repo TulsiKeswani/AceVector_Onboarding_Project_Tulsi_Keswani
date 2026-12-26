@@ -19,6 +19,7 @@ const nothing: Record<EscalationStatus, string> = {
 const kinds: Record<EscalationKind, string> = {
   compliance_overdue: "Mandatory training",
   work_overdue: "Other late steps",
+  joiner_message: "Private messages",
   low_check_in: "Low check-ins",
   raised_by_hr: "Raised by HR",
 };

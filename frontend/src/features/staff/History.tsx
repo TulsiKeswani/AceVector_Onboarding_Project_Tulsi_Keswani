@@ -35,6 +35,7 @@ const eventText: Record<string, string> = {
   resolve: "resolved an",
   dismiss: "dismissed an",
   submitted: "sent the",
+  write_to_hr: "wrote a",
   CONFIDENTIAL_VIEWED_BY_HR: "opened the confidential",
   CONFIDENTIAL_RESOLVED: "resolved the confidential",
 };

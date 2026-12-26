@@ -4,12 +4,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../../api/client";
-import { useChange } from "../../api/hooks";
+import { useChange, useMe } from "../../api/hooks";
 import type { Escalation, EscalationDraft } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
-import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
+import { ConfidentialAnswerButton, PrivateMessageButton } from "./ConfidentialAnswer";
 
 type Step = "edit" | "dismiss" | "resolve" | null;
 
@@ -122,6 +122,13 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
 const receiver = (item: Escalation) =>
   item.send_to === "manager" ? item.manager_name : item.joiner_name;
 
+/** Whose name the message carries: whoever sent it, or until then whoever is about to. */
+function route(item: Escalation, me: string | undefined) {
+  if (item.sent_at) return `Sent from ${item.sent_by ?? "HR"} (HR) to ${receiver(item)}`;
+  if (item.status !== "pending") return `Not sent. Draft to ${receiver(item)}`;
+  return `From ${me ? `${me} (HR)` : "HR"} to ${receiver(item)}`;
+}
+
 const writtenBy: Record<string, string> = {
   hr: "Edited by HR",
   fallback: "Prepared by rules from live data",
@@ -130,9 +137,10 @@ const writtenBy: Record<string, string> = {
 export function EscalationItem({ item, showName = true }: { item: Escalation; showName?: boolean }) {
   const change = useChange();
   const [step, setStep] = useState<Step>(null);
+  const me = useMe().data;
   const done = () => setStep(null);
   return (
-    <Card className={item.confidential ? "border-2 border-bad" : ""}>
+    <Card className={item.confidential ? "border-2 border-bad!" : ""}>
       {item.confidential && (
         <p className="-mt-1 mb-3 flex items-center gap-2 rounded-lg bg-bad-soft px-3 py-2 text-sm font-bold text-bad">
           <Lock size={16} aria-hidden /> CONFIDENTIAL — DO NOT NOTIFY MANAGER
@@ -170,17 +178,26 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
       )}
 
       <div className="mt-3 space-y-3">
+        {item.kind === "joiner_message" && (
+          <PrivateMessageButton
+            itemId={item.id}
+            assignmentId={item.assignment_id}
+            name={firstName(item.joiner_name)}
+          />
+        )}
         {step === "edit" ? (
           <EditForm item={item} onDone={done} />
         ) : (
           <div className="rounded-lg bg-canvas px-4 py-3">
-            <p className="text-sm text-muted">
-              {item.sent_at ? "Sent to" : "Draft to"} {receiver(item)}
+            <p className="mb-1 text-sm font-semibold">
+              {route(item, me?.full_name)}
               {item.confidential && ", privately"}
             </p>
             <p className="break-words whitespace-pre-line">{item.message}</p>
             <p className="mt-1 text-sm text-muted">
-              {writtenBy[item.source] ?? "Written by AI"} · {dateAndTime(item.updated_at)}
+              {item.kind === "joiner_message" && item.source === "fallback"
+                ? "Suggested reply"
+                : (writtenBy[item.source] ?? "Written by AI")} · {dateAndTime(item.updated_at)}
             </p>
           </div>
         )}
@@ -203,7 +220,7 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
                 <>
                   <Button
                     busy={change.isPending}
-                    aria-label={`Approve and send to ${receiver(item)}`}
+                    aria-label={`${item.kind === "joiner_message" ? "Send reply" : "Approve and send"} to ${receiver(item)}`}
                     onClick={() =>
                       change.save({
                         path: `/hr/escalations/${item.id}/approve`,
@@ -212,10 +229,10 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
                       })
                     }
                   >
-                    Approve and send
+                    {item.kind === "joiner_message" ? "Send reply" : "Approve and send"}
                   </Button>
                   <Button look="secondary" onClick={() => setStep("edit")}>
-                    Edit draft
+                    {item.kind === "joiner_message" ? "Edit reply" : "Edit draft"}
                   </Button>
                   <Button look="quiet" onClick={() => setStep("dismiss")}>
                     Dismiss

@@ -229,6 +229,7 @@ function Row({ to, name, badge, title, detail, full }: {
 
 const needLink = (need: Need) =>
   ({
+    message: "/hr/escalations?kind=joiner_message",
     check_in: "/hr/escalations?kind=low_check_in",
     approval: "/hr/escalations",
     follow_up: "/hr/escalations?status=sent",
@@ -239,6 +240,7 @@ const needLink = (need: Need) =>
   })[need.kind];
 
 const needAction: Record<Need["kind"], string> = {
+  message: "Reply",
   check_in: "Follow up",
   approval: "Review",
   follow_up: "Check",
