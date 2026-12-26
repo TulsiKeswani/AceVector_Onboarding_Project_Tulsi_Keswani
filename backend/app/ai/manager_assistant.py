@@ -7,7 +7,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -18,6 +18,7 @@ from app.models.enums import AlertStatus, InterventionType, ReadinessBand, TaskP
 from app.schemas.manager import (
     JoinerCardOut,
     JoinerCitationOut,
+    SignalOut,
     SupportDraftOut,
     TeamAnswerOut,
 )
@@ -235,7 +236,7 @@ def answer_team_question(
 
 @dataclass(frozen=True)
 class SupportFacts:
-    signals: dict[str, str]
+    signals: dict[str, SignalOut]
     type: InterventionType
     plan: str
     message: str
@@ -291,7 +292,7 @@ def gather_support(
     kind, plan, message = choose_support(
         late_tasks(manager_steps(assignment), today), _manager_tasks(assignment, today)
     )
-    signals = {f"S{n}": s.detail for n, s in enumerate(card.signals, start=1)}
+    signals = {f"S{n}": s for n, s in enumerate(card.signals, start=1)}
     return SupportFacts(signals, kind, plan, message)
 
 
@@ -311,18 +312,19 @@ def _usable(draft: SupportDraft, known: SupportFacts, prompt: str) -> bool:
 
 def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraftOut:
     """Rules choose the support; AI only words the message."""
-    details = list(known.signals.values())
+    details = [s.detail for s in known.signals.values()]
     by_rules = SupportDraftOut(
         type=known.type,
         message=known.message,
         reason=f"Based on: {'; '.join(details)}." if details else "A regular check-in.",
-        evidence=details,
+        evidence=list(known.signals.values()),
+        generated_at=datetime.now(UTC),
         source="fallback",
         degraded=True,
     )
     if not details:
         return by_rules
-    signals = "\n".join(f"{label}: {detail}" for label, detail in known.signals.items())
+    signals = "\n".join(f"{label}: {signal.detail}" for label, signal in known.signals.items())
     prompt = f"PLAN\n{known.plan}\n\nSIGNALS\n{signals}"
     result = generate(
         providers,
@@ -340,6 +342,7 @@ def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraf
         message=draft.message.strip(),
         reason=re.sub(r"\s*\(?\bS\d\b\)?", "", draft.reason).strip(),
         evidence=[known.signals[label] for label in dict.fromkeys(draft.evidence)],
+        generated_at=datetime.now(UTC),
         source=source,
         degraded=False,
     )

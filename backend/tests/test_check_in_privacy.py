@@ -30,7 +30,7 @@ def _answer(browser, visibility=None, rating=1):
 
 
 def _everything(manager, joiner_id):
-    paths = ("joiners", "actions", "alerts", "notes", f"joiners/{joiner_id}")
+    paths = ("overview", "joiners", "actions", "alerts", "notes", f"joiners/{joiner_id}")
     return {path: manager.data(f"/manager/{path}") for path in paths}
 
 

@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.models.enums import (
     AlertStatus,
@@ -22,8 +22,9 @@ from app.services.risk import SignalCode
 class SignalOut(BaseModel):
     code: SignalCode
     detail: str
-    # Titles of the tasks behind this signal, so the reason can be checked.
+    # The tasks behind this signal, so the reason can be checked. Both lists have the same order.
     tasks: list[str]
+    task_ids: list[uuid.UUID] = []
 
 
 class JoinerCardOut(BaseModel):
@@ -43,16 +44,32 @@ class JoinerCardOut(BaseModel):
     alert_status: AlertStatus | None
 
 
+class NextMeetingOut(BaseModel):
+    assignment_id: uuid.UUID
+    joiner_name: str
+    scheduled_at: datetime
+
+
+class TeamFiguresOut(BaseModel):
+    joiners: int
+    # Empty when there are no joiners, because an average of nobody is not 0%.
+    average_progress: int | None
+    overdue: int
+    upcoming_one_on_ones: int
+    next_one_on_one: NextMeetingOut | None
+
+
 class ActionItemOut(BaseModel):
     """Something only the manager can move forward."""
 
-    kind: Literal["review", "link", "task", "assign_buddy"]
+    kind: Literal["review", "link", "task", "assign_buddy", "plan_one_on_one", "finish_one_on_one"]
     assignment_id: uuid.UUID
     joiner_name: str
     task_id: uuid.UUID | None
     title: str
     due_date: date | None
     is_overdue: bool
+    support_id: uuid.UUID | None = None
 
 
 class AlertOut(BaseModel):
@@ -81,6 +98,12 @@ class ManagerFeedbackOut(SharedFeedbackOut):
     shared_with_joiner: bool
 
 
+class ManagerInterventionOut(InterventionOut):
+    private_note: str | None
+    # Notes belong to the manager who planned the 1:1, even after the joiner moves teams.
+    can_write_note: bool
+
+
 class HistoryOut(BaseModel):
     id: uuid.UUID
     at: datetime
@@ -101,7 +124,7 @@ class JoinerDetailOut(JoinerCardOut):
     alert: AlertOut | None
     surveys: list[SurveyAnswerOut]
     feedback: list[ManagerFeedbackOut]
-    interventions: list[InterventionOut]
+    interventions: list[ManagerInterventionOut]
     history: list[HistoryOut]
 
 
@@ -142,6 +165,19 @@ class InterventionIn(RequestModel):
     scheduled_at: AwareDatetime | None = None
 
 
+class OneOnOneIn(RequestModel):
+    """Only what is sent changes. A note can be cleared, but a time can only be moved."""
+
+    scheduled_at: AwareDatetime | None = None
+    private_note: LongText | None = None
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> Self:
+        if self.scheduled_at is None and "private_note" not in self.model_fields_set:
+            raise ValueError("Choose a new time or write a note")
+        return self
+
+
 class ResolveIn(RequestModel):
     note: LongText
 
@@ -165,7 +201,9 @@ class SupportDraftOut(BaseModel):
     type: InterventionType
     message: str
     reason: str
-    evidence: list[str]
+    # The signals it is based on, with the tasks behind them.
+    evidence: list[SignalOut]
+    generated_at: datetime
     source: Source
     degraded: bool
     requires_human_approval: Literal[True] = True

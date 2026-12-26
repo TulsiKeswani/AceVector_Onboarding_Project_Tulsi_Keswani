@@ -7,7 +7,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor
-from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
+from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError, NotFoundError
 from app.models import (
     BuddyCall,
     BuddySlot,
@@ -19,7 +19,7 @@ from app.models import (
 )
 from app.models.enums import AlertStatus, CallStatus, InterventionStatus, InterventionType
 from app.schemas.common import Saved
-from app.schemas.manager import FeedbackIn, InterventionIn
+from app.schemas.manager import FeedbackIn, InterventionIn, OneOnOneIn
 from app.services import audit
 from app.services.tasks import valid_link
 from app.services.team import can_be_buddy, managed, managed_joiner
@@ -125,7 +125,7 @@ def _own_ids(actor: Actor) -> Select[uuid.UUID]:
     return managed(actor).with_only_columns(OnboardingAssignment.id)
 
 
-def finish_support(session: Session, actor: Actor, intervention_id: uuid.UUID) -> Saved:
+def _own_support(session: Session, actor: Actor, intervention_id: uuid.UUID) -> SupportIntervention:
     item = session.scalar(
         select(SupportIntervention)
         .where(
@@ -136,10 +136,41 @@ def finish_support(session: Session, actor: Actor, intervention_id: uuid.UUID) -
     )
     if item is None:
         raise NotFoundError("That support item was not found.")
+    return item
+
+
+def finish_support(session: Session, actor: Actor, intervention_id: uuid.UUID) -> Saved:
+    item = _own_support(session, actor, intervention_id)
     if item.status == InterventionStatus.COMPLETED:
         raise ConflictError("This is already marked as done.")
     item.status = InterventionStatus.COMPLETED
     audit.record(session, actor, "intervention", item.id, "complete")
+    return Saved(id=item.id, status=item.status)
+
+
+def change_one_on_one(
+    session: Session, actor: Actor, intervention_id: uuid.UUID, body: OneOnOneIn
+) -> Saved:
+    """Move a 1:1, or keep a private note on it. The rest of the plan stays as it is."""
+    item = _own_support(session, actor, intervention_id)
+    if item.type != InterventionType.ONE_ON_ONE:
+        raise InvalidRequestError("Only a one-to-one has a time and private notes.")
+    if body.scheduled_at is not None:
+        if item.status == InterventionStatus.COMPLETED:
+            raise ConflictError("This one-to-one is already marked as done.")
+        if body.scheduled_at <= datetime.now(UTC):
+            raise InvalidRequestError("Choose a time in the future.")
+        before = {"scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None}
+        item.scheduled_at = body.scheduled_at
+        item.status = InterventionStatus.OPEN  # The joiner has not seen the new time yet.
+        after = {"scheduled_at": body.scheduled_at.isoformat()}
+        audit.record(session, actor, "intervention", item.id, "move", before=before, after=after)
+    if "private_note" in body.model_fields_set:
+        if item.created_by != actor.id:
+            raise ForbiddenError("Only the manager who planned this one-to-one can add notes.")
+        item.private_note = body.private_note
+        # The audit log says that a note was kept, never what it says.
+        audit.record(session, actor, "intervention", item.id, "note")
     return Saved(id=item.id, status=item.status)
 
 

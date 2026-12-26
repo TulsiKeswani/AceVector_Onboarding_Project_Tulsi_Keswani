@@ -26,9 +26,11 @@ from app.schemas.manager import (
     JoinerCardOut,
     JoinerDetailOut,
     ManagerNoteOut,
+    OneOnOneIn,
     ResolveIn,
     SupportDraftOut,
     TeamAnswerOut,
+    TeamFiguresOut,
 )
 from app.services import coaching, team, template_drafts
 from app.services.readiness import refresh_readiness
@@ -59,6 +61,13 @@ def joiners(
     return ok(*team.list_joiners(session, actor, settings, limit, offset))
 
 
+@router.get("/overview")
+def overview(
+    session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[TeamFiguresOut]:
+    return ok(team.figures(session, actor, settings))
+
+
 @router.get("/actions")
 def actions(
     session: DbSession,
@@ -68,7 +77,7 @@ def actions(
     offset: Offset = 0,
 ) -> Envelope[list[ActionItemOut]]:
     team.refresh_alerts(session, team.team(session, actor), settings)
-    return ok(*page(team.list_actions(session, actor, settings.today()), limit, offset))
+    return ok(*page(team.list_actions(session, actor, settings), limit, offset))
 
 
 @router.get("/joiners/{assignment_id}")
@@ -129,6 +138,15 @@ def offer_support(
 def finish_support(item_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(
         change.run(None, lambda: coaching.finish_support(change.session, change.actor, item_id))
+    )
+
+
+@router.post("/support/{item_id}")
+def change_one_on_one(item_id: uuid.UUID, body: OneOnOneIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: coaching.change_one_on_one(change.session, change.actor, item_id, body)
+        )
     )
 
 

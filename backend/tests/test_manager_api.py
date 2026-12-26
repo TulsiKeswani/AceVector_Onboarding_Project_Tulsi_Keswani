@@ -7,7 +7,7 @@ from sqlalchemy import event, select
 from app.models import AuditLog, HrManagerNote, RiskAlert, SupportIntervention
 from app.models.enums import AlertStatus, CallStatus, TaskStatus
 
-READS = ["joiners", "actions", "alerts", "notes"]
+READS = ["overview", "joiners", "actions", "alerts", "notes"]
 
 
 def _card(manager, name):

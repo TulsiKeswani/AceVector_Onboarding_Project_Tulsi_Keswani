@@ -266,6 +266,11 @@ class Feedback(RecordMixin, Base):
 
 class SupportIntervention(RecordMixin, Base):
     __tablename__ = "support_interventions"
+    __table_args__ = (
+        CheckConstraint(
+            "private_note IS NULL OR type = 'one_on_one'", name="note_is_for_one_on_ones"
+        ),
+    )
 
     assignment_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("onboarding_assignments.id"), index=True
@@ -278,6 +283,8 @@ class SupportIntervention(RecordMixin, Base):
     message: Mapped[str] = mapped_column(String(2000))
     resource_url: Mapped[str | None] = mapped_column(String(2048))
     scheduled_at: Mapped[datetime | None]
+    # For the manager who wrote it. Never shown to the joiner, HR or a later manager.
+    private_note: Mapped[str | None] = mapped_column(String(2000))
 
 
 class BuddySlot(RecordMixin, Base):
