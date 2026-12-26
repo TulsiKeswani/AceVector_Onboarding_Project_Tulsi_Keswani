@@ -2,13 +2,14 @@
 
 import re
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
-from app.models import Department, RaciTemplate, TemplateTask
+from app.models import Department, RaciTemplate, TemplateDecline, TemplateTask
 from app.models.enums import TemplateStatus, UserRole
 from app.schemas.common import Saved
 from app.schemas.hr import HandOverIn, NewTemplateIn, TemplateRoleIn
@@ -160,6 +161,26 @@ def send_back(session: Session, actor: Actor, key: str, note: str | None) -> Sav
         raise InvalidRequestError("Add at least one step for this role before you send it.")
     template.status, template.note = TemplateStatus.RETURNED, note
     audit.record(session, actor, "template", template.id, "send_back")
+    return Saved(id=template.id, status=template.status.value)
+
+
+def decline(session: Session, actor: Actor, key: str, note: str) -> Saved:
+    """The manager cannot write it. HR reads why and asks someone else.
+
+    Steps they already added stay, and they no longer see the draft.
+    """
+    template = editable_template(session, actor, key)
+    if template.status != TemplateStatus.WITH_MANAGER:
+        raise ConflictError("Only the manager who has a draft can say they cannot write it.")
+    # The database clock stands still inside a transaction, so the time is set here.
+    session.add(
+        TemplateDecline(
+            template_id=template.id, manager_id=actor.id, note=note, created_at=datetime.now(UTC)
+        )
+    )
+    template.status, template.manager_id, template.note = TemplateStatus.DECLINED, None, None
+    # Why they cannot is between them and HR, so it stays out of the audit log.
+    audit.record(session, actor, "template", template.id, "decline")
     return Saved(id=template.id, status=template.status.value)
 
 

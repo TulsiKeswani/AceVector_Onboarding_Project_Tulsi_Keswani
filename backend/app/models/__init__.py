@@ -19,6 +19,7 @@ from app.models.tables import (
     SupportIntervention,
     TaskExplanation,
     TaskInstance,
+    TemplateDecline,
     TemplateTask,
     User,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "SupportIntervention",
     "TaskExplanation",
     "TaskInstance",
+    "TemplateDecline",
     "TemplateTask",
     "User",
 ]

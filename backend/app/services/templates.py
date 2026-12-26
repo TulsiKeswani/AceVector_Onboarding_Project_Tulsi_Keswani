@@ -10,10 +10,16 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.access import Actor
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
-from app.models import OnboardingAssignment, RaciTemplate, TemplateTask
+from app.models import OnboardingAssignment, RaciTemplate, TemplateDecline, TemplateTask, User
 from app.models.enums import AssignmentStatus, Phase, TaskParty, TemplateStatus, UserRole
 from app.schemas.common import Saved
-from app.schemas.hr import TemplateOut, TemplateSummaryOut, TemplateTaskIn, TemplateTaskOut
+from app.schemas.hr import (
+    TemplateDeclineOut,
+    TemplateOut,
+    TemplateSummaryOut,
+    TemplateTaskIn,
+    TemplateTaskOut,
+)
 from app.services import audit
 
 MAX_STEPS = 60
@@ -148,6 +154,21 @@ def current_tasks(session: Session, template: RaciTemplate) -> list[TemplateTask
     return list(session.scalars(query))
 
 
+def _declines(session: Session, actor: Actor, template: RaciTemplate) -> list[TemplateDeclineOut]:
+    if actor.role != UserRole.HR:
+        return []
+    rows = session.execute(
+        select(TemplateDecline, User.full_name)
+        .join(User, User.id == TemplateDecline.manager_id)
+        .where(TemplateDecline.template_id == template.id)
+        .order_by(TemplateDecline.created_at.desc())
+    )
+    return [
+        TemplateDeclineOut(manager_name=name, note=d.note, created_at=d.created_at)
+        for d, name in rows
+    ]
+
+
 def get_template(session: Session, actor: Actor, key: str) -> TemplateOut:
     template = find_template(session, actor, key)
     tasks = current_tasks(session, template)
@@ -157,6 +178,7 @@ def get_template(session: Session, actor: Actor, key: str) -> TemplateOut:
         manager_id=template.manager_id,
         brief=template.brief,
         note=template.note,
+        declines=_declines(session, actor, template),
         role_steps=sum(t.key.startswith(ROLE_STEP) for t in tasks),
         can_edit=_can_edit(actor, template),
         tasks=[_task_out(actor, template, t) for t in tasks],

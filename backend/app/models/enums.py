@@ -107,6 +107,8 @@ class TemplateStatus(StrEnum):
     DRAFT = "draft"
     WITH_MANAGER = "with_manager"
     RETURNED = "returned"
+    # The manager could not write it, so HR has to choose again.
+    DECLINED = "declined"
     PUBLISHED = "published"
 
 

@@ -15,7 +15,7 @@ from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
-from app.schemas.hr import ReturnTemplateIn
+from app.schemas.hr import DeclineTemplateIn, ReturnTemplateIn
 from app.schemas.manager import (
     ActionItemOut,
     AlertOut,
@@ -193,6 +193,15 @@ def send_template_back(key: str, body: ReturnTemplateIn, change: Change) -> Enve
         change.run(
             body,
             lambda: template_drafts.send_back(change.session, change.actor, key, body.note),
+        )
+    )
+
+
+@router.post("/templates/{key}/decline")
+def decline_template(key: str, body: DeclineTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: template_drafts.decline(change.session, change.actor, key, body.note)
         )
     )
 

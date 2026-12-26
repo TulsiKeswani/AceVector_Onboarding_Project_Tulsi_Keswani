@@ -50,6 +50,7 @@ from app.schemas.hr import (
     OverviewOut,
     OwnersIn,
     PhotoIn,
+    PlanWriterOut,
     PrivateMessageOut,
     ResolutionIn,
     Stage,
@@ -70,6 +71,7 @@ from app.services import (
     template_drafts,
     today,
 )
+from app.services.plan_writers import suggest_writers
 from app.services.readiness import refresh_readiness
 from app.services.team import refresh_alerts
 
@@ -440,6 +442,18 @@ def options(session: DbSession, settings: AppSettings) -> Envelope[OptionsOut]:
     if settings.demo_sign_in:
         choices.sample = samples.sample_joiner(choices)
     return ok(choices)
+
+
+@router.get("/plan-writers")
+def plan_writers(
+    session: DbSession,
+    actor: CurrentActor,
+    department_id: uuid.UUID,
+    role: Annotated[str, Query(max_length=120)] = "",
+    template: Annotated[str | None, Query(max_length=64)] = None,
+) -> Envelope[list[PlanWriterOut]]:
+    """Which manager to ask for a new role's plan, most suitable first."""
+    return ok(suggest_writers(session, actor, department_id, role, template))
 
 
 def _ai_facts(

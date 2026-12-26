@@ -117,6 +117,18 @@ class RaciTemplate(RecordMixin, Base):
     )
 
 
+class TemplateDecline(RecordMixin, Base):
+    """A manager told HR why they could not write a plan. Only HR reads it."""
+
+    __tablename__ = "template_declines"
+
+    template_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("raci_templates.id", ondelete="CASCADE"), index=True
+    )
+    manager_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str] = mapped_column(String(500))
+
+
 class Resource(RecordMixin, Base):
     """Approved material. `content` is the only text the AI may cite."""
 

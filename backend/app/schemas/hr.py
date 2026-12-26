@@ -337,11 +337,35 @@ class TemplateSummaryOut(BaseModel):
     joiners: int
 
 
+class TemplateDeclineOut(BaseModel):
+    manager_name: str
+    note: str
+    created_at: datetime
+
+
+class PlanWriterOut(BaseModel):
+    """A manager HR could ask, with the facts the suggested order is based on."""
+
+    id: uuid.UUID
+    name: str
+    department_name: str
+    in_department: bool
+    # Drafts HR has already asked them for.
+    plans_to_write: int
+    joiners: int
+    # A role they have guided or written a plan for that is close to this one.
+    similar_role: str | None
+    # They already said they cannot write this plan.
+    declined: bool
+
+
 class TemplateOut(TemplateSummaryOut):
     department_id: uuid.UUID | None
     manager_id: uuid.UUID | None
     brief: str | None
     note: str | None
+    # Managers who could not write it, latest first. Only for HR.
+    declines: list[TemplateDeclineOut]
     # Steps written for this role, not counting the ones every new joiner gets.
     role_steps: int
     can_edit: bool
@@ -369,6 +393,10 @@ class HandOverIn(RequestModel):
 class NewTemplateIn(TemplateRoleIn):
     # Empty when HR fills in the plan.
     hand_over: HandOverIn | None = None
+
+
+class DeclineTemplateIn(RequestModel):
+    note: ShortText
 
 
 class ReturnTemplateIn(RequestModel):
