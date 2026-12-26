@@ -549,11 +549,20 @@ def _join(titles: Sequence[str]) -> str:
     return " and ".join(filter(None, [", ".join(titles[:-1]), titles[-1]]))
 
 
+def unanswered_alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, int]:
+    """How many days each alert has waited for its manager, once that is too long."""
+    now = datetime.now(UTC)
+    return {
+        assignment_id: (now - alert.created_at).days
+        for assignment_id, alert in _alerts(session, joiners).items()
+        if alert.status == AlertStatus.OPEN and now - alert.created_at > UNATTENDED_AFTER
+    }
+
+
 def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[SuggestedNoteOut]:
     """Finds what is stuck, who owns it and what to say. One suggestion per joiner."""
-    now = datetime.now(UTC)
     ids = [a.id for a in joiners]
-    alerts = _alerts(session, joiners)
+    unanswered = unanswered_alerts(session, joiners)
     last_note: dict[uuid.UUID, datetime] = {}
     for assignment_id, sent in session.execute(
         select(HrManagerNote.assignment_id, func.max(HrManagerNote.created_at))
@@ -569,7 +578,6 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
         late = sorted((t for t in a.tasks if is_overdue(t, today)), key=lambda t: t.due_date)
         training = [t.definition.title for t in late if t.definition.is_compliance]
         yours = [t.definition.title for t in late if waiting_on(t) == TaskParty.MANAGER]
-        alert = alerts.get(a.id)
         reasons, draft = [], []
         if training:
             reasons.append(f"Mandatory training is overdue: {_join(training)}")
@@ -581,12 +589,7 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
         if a.buddy_id is None:
             reasons.append("No buddy has been chosen")
             draft.append(f"{name} does not have a buddy yet. Please choose one.")
-        if (
-            alert is not None
-            and alert.status == AlertStatus.OPEN
-            and now - alert.created_at > UNATTENDED_AFTER
-        ):
-            days = (now - alert.created_at).days
+        if days := unanswered.get(a.id):
             reasons.append(f"An alert has had no response for {days} days")
             draft.append(f"There is an open alert for {name}. A short check-in may help.")
         if reasons:

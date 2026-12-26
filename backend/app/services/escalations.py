@@ -226,6 +226,14 @@ def sync(session: Session, joiners: Joiners, settings: Settings) -> bool:
 # Reading
 
 
+_URGENT_FIRST: tuple[ColumnElement[Any], ...] = (
+    Escalation.confidential.desc(),
+    (Escalation.kind == EscalationKind.WORK_OVERDUE),
+    Escalation.created_at.asc(),
+    Escalation.id.asc(),
+)
+
+
 def _visible(actor: Actor) -> Select[Escalation]:
     """Nobody gets HR powers over their own onboarding."""
     return (
@@ -301,16 +309,17 @@ def list_queue(
     if kind is not None:
         query = query.where(Escalation.kind == kind)
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
-    order: tuple[ColumnElement[Any], ...] = (
-        Escalation.confidential.desc(),
-        (Escalation.kind == EscalationKind.WORK_OVERDUE),
-        Escalation.created_at.asc(),
-        Escalation.id.asc(),
-    )
+    order = _URGENT_FIRST
     if status != EscalationStatus.PENDING:
         order = (Escalation.updated_at.desc(), Escalation.id.asc())
     items = session.scalars(query.order_by(*order).limit(limit).offset(offset)).all()
     return _out(session, items), Pagination(limit=limit, offset=offset, total=total)
+
+
+def everything(session: Session, actor: Actor) -> list[EscalationOut]:
+    """All that is still open, however many there are, in the order of the queue."""
+    query = _visible(actor).where(Escalation.status.in_(OPEN)).order_by(*_URGENT_FIRST)
+    return _out(session, session.scalars(query).all())
 
 
 def for_joiner(session: Session, assignment: OnboardingAssignment) -> list[EscalationOut]:

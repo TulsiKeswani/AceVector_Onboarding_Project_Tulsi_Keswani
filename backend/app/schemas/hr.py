@@ -454,7 +454,7 @@ class TodayFiguresOut(BaseModel):
 class NeedOut(BaseModel):
     """Something only HR can move. A person always takes the action."""
 
-    kind: Literal["check_in", "sign_up", "approval", "step", "buddy"]
+    kind: Literal["check_in", "sign_up", "approval", "step", "follow_up", "reminder", "buddy"]
     assignment_id: uuid.UUID
     task_id: uuid.UUID | None = None
     joiner_name: str
@@ -465,7 +465,7 @@ class NeedOut(BaseModel):
 
 
 class StuckOut(BaseModel):
-    """A joiner with late steps: what is missing and who has to act."""
+    """A joiner who needs help: what is missing or wrong, and who has to act."""
 
     assignment_id: uuid.UUID
     joiner_name: str
@@ -477,6 +477,8 @@ class StuckOut(BaseModel):
     training: list[str]
     training_days_late: int
     sessions: list[str]
+    # Risks beside late steps, for people who may have no late step at all.
+    notes: list[str]
     waiting_on: list[str]
 
 

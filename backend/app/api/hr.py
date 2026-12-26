@@ -420,9 +420,10 @@ def _today(
     session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
 ) -> tuple[TodayOut, HrFacts]:
     rows = organisation.joiner_rows(session, joiners, settings)
-    waiting, _ = escalations.list_queue(session, actor, EscalationStatus.PENDING, None, 100, 0)
-    found = today.build(joiners, rows, waiting, settings)
-    return found, gather_today(found, _known(session, joiners, rows, settings))
+    unanswered = organisation.unanswered_alerts(session, joiners)
+    queue = escalations.everything(session, actor)
+    found = today.build(joiners, rows, queue, unanswered, settings)
+    return found, gather_today(found, rows, _known(session, joiners, rows, settings))
 
 
 Today = Annotated[tuple[TodayOut, HrFacts], Depends(_today)]

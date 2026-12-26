@@ -4,13 +4,20 @@ The page and the AI summary are both built from this, so they can never disagree
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.core.settings import Settings
 from app.models import OnboardingAssignment, TaskInstance
-from app.models.enums import EscalationKind, InviteStatus, ReadinessBand, TaskParty, TaskStatus
+from app.models.enums import (
+    EscalationKind,
+    EscalationStatus,
+    InviteStatus,
+    ReadinessBand,
+    TaskParty,
+    TaskStatus,
+)
 from app.schemas.hr import (
     ComingUpOut,
     EscalationOut,
@@ -20,11 +27,15 @@ from app.schemas.hr import (
     TodayFiguresOut,
     TodayOut,
 )
-from app.services.organisation import Joiners, owner_name
+from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
 from app.services.progress import is_overdue, waiting_on
+from app.services.risk import SignalCode
 
 WEEK = timedelta(days=6)
 REVIEW_FROM_DAY = 30
+# How urgent, then how long it has waited: lower comes first.
+Ranked = tuple[int, int, NeedOut]
+_BESIDE_LATE_STEPS = {SignalCode.LINK_WAITING, SignalCode.SUPPORT_SUGGESTED}
 _WITH_PEOPLE = {TaskParty.MANAGER, TaskParty.BUDDY}
 
 
@@ -70,11 +81,33 @@ def _joining(assignment: OnboardingAssignment, today: date) -> str:
     return f"Joins in {days(away)}" if away > 0 else f"Joined {days(-away)} ago"
 
 
-def _decisions(items: Sequence[EscalationOut]) -> list[tuple[int, NeedOut]]:
+def _follow_up(item: EscalationOut, now: datetime) -> NeedOut | None:
+    """A message that went out, but whose result nobody has written down."""
+    if item.sent_at is None or now - item.sent_at <= UNATTENDED_AFTER:
+        return None
+    who = "" if item.confidential else f" to {item.manager_name}"
+    return NeedOut(
+        kind="follow_up",
+        assignment_id=item.assignment_id,
+        joiner_name=item.joiner_name,
+        title=f"Message{who} has no result yet",
+        detail="In confidence. Do not tell the manager."
+        if item.confidential
+        else f"Sent {days((now - item.sent_at).days)} ago. {item.reason}.",
+        confidential=item.confidential,
+        urgent=False,
+    )
+
+
+def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
     """One row for each low check-in, and one for all of a joiner's other messages."""
-    found = []
+    found: list[Ranked] = []
     messages: dict[uuid.UUID, list[EscalationOut]] = {}
     for item in items:
+        if item.status == EscalationStatus.SENT:
+            if follow_up := _follow_up(item, now):
+                found.append((0 if item.confidential else 7, 0, follow_up))
+            continue
         if item.kind != EscalationKind.LOW_CHECK_IN:
             messages.setdefault(item.assignment_id, []).append(item)
             continue
@@ -89,7 +122,7 @@ def _decisions(items: Sequence[EscalationOut]) -> list[tuple[int, NeedOut]]:
             confidential=item.confidential,
             urgent=True,
         )
-        found.append((0 if item.confidential else 1, need))
+        found.append((0 if item.confidential else 1, 0, need))
     for assignment_id, group in messages.items():
         first = min(group, key=lambda i: i.severity != "high")
         many = f"{len(group)} messages" if len(group) > 1 else "a message"
@@ -102,15 +135,16 @@ def _decisions(items: Sequence[EscalationOut]) -> list[tuple[int, NeedOut]]:
             detail=first.reason,
             urgent=urgent,
         )
-        found.append((3 if urgent else 6, need))
+        found.append((3 if urgent else 6, 0, need))
     return found
 
 
 def _own_work(
-    assignment: OnboardingAssignment, today: date, now: datetime
-) -> list[tuple[int, NeedOut]]:
+    assignment: OnboardingAssignment, unanswered: int | None, today: date, now: datetime
+) -> list[Ranked]:
     """What only HR can move for one joiner. HR also marks IT's steps, as IT does not sign in."""
-    name, found = assignment.employee.full_name, []
+    name = assignment.employee.full_name
+    found: list[Ranked] = []
     joining = _joining(assignment, today)
     if problem := _cannot_sign_in(assignment, today, now):
         need = NeedOut(
@@ -121,24 +155,35 @@ def _own_work(
             detail=f"{joining}. They cannot sign in yet.",
             urgent=assignment.joining_date <= today + timedelta(days=1),
         )
-        found.append((2, need))
-    for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
-        owner = waiting_on(task)
-        if owner not in {TaskParty.HR, TaskParty.IT} or task.due_date > today:
+        found.append((2, (assignment.joining_date - today).days, need))
+    for rank, owner in ((4, TaskParty.HR), (5, TaskParty.IT)):
+        due = [t for t in assignment.tasks if waiting_on(t) == owner and t.due_date <= today]
+        if not due:
             continue
-        when = _when_due(task, today)
+        first = min(due, key=lambda t: (t.due_date, t.definition.position))
+        more = f" and {len(due) - 1} more" if len(due) > 1 else ""
+        who = "Waiting on IT support" if owner == TaskParty.IT else "Waiting on HR"
         need = NeedOut(
             kind="step",
             assignment_id=assignment.id,
-            task_id=task.id,
+            task_id=first.id,
             joiner_name=name,
-            title=task.definition.title,
-            detail=f"Waiting on IT support, {when}."
-            if owner == TaskParty.IT
-            else f"Your step, {when}.",
-            urgent=is_overdue(task, today),
+            title=f"{first.definition.title}{more}",
+            detail=f"{who}, {_when_due(first, today)}.",
+            urgent=is_overdue(first, today),
         )
-        found.append((4 if owner == TaskParty.HR else 5, need))
+        found.append((rank, (first.due_date - today).days, need))
+    if unanswered:
+        manager = assignment.manager.full_name
+        need = NeedOut(
+            kind="reminder",
+            assignment_id=assignment.id,
+            joiner_name=name,
+            title=f"Remind {manager} about an alert",
+            detail=f"No response for {days(unanswered)}.",
+            urgent=False,
+        )
+        found.append((8, -unanswered, need))
     if assignment.buddy_id is None and assignment.joining_date <= today + WEEK:
         need = NeedOut(
             kind="buddy",
@@ -148,26 +193,30 @@ def _own_work(
             detail=f"{joining}. Ask {assignment.manager.full_name} to choose one.",
             urgent=assignment.joining_date <= today,
         )
-        found.append((7, need))
+        found.append((9, (assignment.joining_date - today).days, need))
     return found
 
 
-def _stuck(assignment: OnboardingAssignment, band: ReadinessBand, today: date) -> StuckOut | None:
+def _stuck(assignment: OnboardingAssignment, row: HrJoinerOut, today: date) -> StuckOut | None:
     late = _late(assignment, today)
-    if not late:
+    notes = [s.detail for s in row.signals if s.code in _BESIDE_LATE_STEPS]
+    if not late and not notes and row.band == ReadinessBand.ON_TRACK:
         return None
     training = [t for t in late if t.definition.is_compliance]
+    # Without a late step, the manager is the one who can help.
     owners = [owner_name(owner, assignment) for t in late if (owner := waiting_on(t))]
+    owners = owners or [assignment.manager.full_name]
     return StuckOut(
         assignment_id=assignment.id,
         joiner_name=assignment.employee.full_name,
-        band=band,
+        band=row.band,
         late_steps=len(late),
-        days_late=max((today - t.due_date).days for t in late),
+        days_late=max(((today - t.due_date).days for t in late), default=0),
         missing=[t.definition.title for t in late],
         training=[t.definition.title for t in training],
         training_days_late=max(((today - t.due_date).days for t in training), default=0),
         sessions=[t.definition.title for t in late if _is_session(t)],
+        notes=notes,
         waiting_on=list(dict.fromkeys(owners)),
     )
 
@@ -220,17 +269,18 @@ def _coming_up(assignment: OnboardingAssignment, today: date, now: datetime) -> 
 def build(
     joiners: Joiners,
     rows: Sequence[HrJoinerOut],
-    pending: Sequence[EscalationOut],
+    queue: Sequence[EscalationOut],
+    unanswered: Mapping[uuid.UUID, int],
     settings: Settings,
 ) -> TodayOut:
     """`rows` come ordered by who most needs attention."""
     today, now = settings.today(), datetime.now(UTC)
     zone = ZoneInfo(settings.app_timezone)
     by_id = {a.id: a for a in joiners}
-    needs = _decisions(pending)
+    needs = _decisions(queue, now)
     for assignment in joiners:
-        needs += _own_work(assignment, today, now)
-    found = (_stuck(by_id[row.assignment_id], row.band, today) for row in rows)
+        needs += _own_work(assignment, unanswered.get(assignment.id), today, now)
+    found = (_stuck(by_id[row.assignment_id], row, today) for row in rows)
     stuck = [s for s in found if s is not None]
     coming = [item for a in joiners for item in _coming_up(a, today, now)]
     tasks = [t for a in joiners for t in a.tasks]
@@ -250,7 +300,7 @@ def build(
                 for t in tasks
             ),
         ),
-        needs=[need for _, need in sorted(needs, key=lambda n: (n[0], n[1].joiner_name))],
+        needs=[need for _, _, need in sorted(needs, key=lambda n: (*n[:2], n[2].joiner_name))],
         stuck=stuck,
         coming_up=sorted(coming, key=lambda c: (c.day, c.kind != "joins", c.joiner_name)),
     )
