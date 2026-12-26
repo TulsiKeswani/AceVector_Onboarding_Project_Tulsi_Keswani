@@ -128,12 +128,25 @@ class HrNoteOut(BaseModel):
     confidential: bool = False
 
 
+class HrMessageOut(BaseModel):
+    """What the joiner wrote to HR in private, and the answer."""
+
+    id: uuid.UUID
+    body: str
+    created_at: datetime
+    reply: str | None
+    replied_by: str | None
+    replied_at: datetime | None
+    closed: bool
+
+
 class SupportOut(BaseModel):
     manager: PersonCardOut
     buddy: PersonCardOut | None
     interventions: list[InterventionOut]
     feedback: list[SharedFeedbackOut]
     hr_notes: list[HrNoteOut]
+    hr_messages: list[HrMessageOut]
 
 
 class QuestionOut(BaseModel):
@@ -200,6 +213,10 @@ class TaskActionIn(RequestModel):
 
 class QuestionIn(RequestModel):
     question: LongText
+
+
+class HrMessageIn(RequestModel):
+    message: LongText
 
 
 class AnswerIn(RequestModel):

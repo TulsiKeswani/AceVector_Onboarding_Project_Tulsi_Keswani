@@ -7,6 +7,7 @@ from app.schemas.common import Envelope, Saved, ok
 from app.schemas.joiner import (
     BuddyThreadOut,
     CallIn,
+    HrMessageIn,
     JourneyOut,
     QuestionIn,
     ResourceOut,
@@ -43,6 +44,13 @@ def acknowledge_intervention(item_id: uuid.UUID, change: Change) -> Envelope[Sav
 def acknowledge_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(
         change.run(None, lambda: support.acknowledge_note(change.session, change.actor, note_id))
+    )
+
+
+@router.post("/hr-messages")
+def write_to_hr(body: HrMessageIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(body, lambda: support.write_to_hr(change.session, change.actor, body.message))
     )
 
 

@@ -1,6 +1,6 @@
 """HR's queue: rules notice a problem and prepare a message, and a person decides what happens.
 
-Confidential items are about a check-in the joiner hid from their manager. Their message goes to
+Confidential items are about something the joiner hid from their manager. Their message goes to
 the joiner, and nothing here ever passes them to a manager or to an AI service.
 """
 
@@ -33,7 +33,7 @@ from app.models.enums import (
     TaskStatus,
 )
 from app.schemas.common import Pagination, Saved
-from app.schemas.hr import ConfidentialAnswerOut, EscalationIn, EscalationOut
+from app.schemas.hr import ConfidentialAnswerOut, EscalationIn, EscalationOut, PrivateMessageOut
 from app.services import audit
 from app.services.journey import assignment_details
 from app.services.organisation import Joiners, hr_readiness, one_joiner
@@ -265,9 +265,13 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             .options(joinedload(TaskInstance.definition))
         )
     }
-    deciders = {i.decided_by for i in items if i.decided_by}
-    people = {u.id: u.full_name for u in session.scalars(select(User).where(User.id.in_(deciders)))}
-    high = {EscalationKind.COMPLIANCE_OVERDUE, EscalationKind.LOW_CHECK_IN}
+    staff = {x for i in items for x in (i.decided_by, i.sent_by) if x}
+    people = {u.id: u.full_name for u in session.scalars(select(User).where(User.id.in_(staff)))}
+    high = {
+        EscalationKind.COMPLIANCE_OVERDUE,
+        EscalationKind.LOW_CHECK_IN,
+        EscalationKind.JOINER_MESSAGE,
+    }
     return [
         EscalationOut(
             id=i.id,
@@ -288,6 +292,7 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             created_at=i.created_at,
             updated_at=i.updated_at,
             sent_at=i.sent_at,
+            sent_by=people.get(i.sent_by) if i.sent_by else None,
             decided_by=people.get(i.decided_by) if i.decided_by else None,
             decided_at=i.decided_at,
             resolution=i.resolution,
@@ -362,6 +367,17 @@ def open_confidential(
     return answer
 
 
+def open_message(session: Session, actor: Actor, item_id: uuid.UUID) -> PrivateMessageOut:
+    """Show a joiner's private message to HR, and record who looked."""
+    item = one_item(session, actor, item_id)
+    if item.joiner_message is None:
+        raise NotFoundError("That message was not found.")
+    found = PrivateMessageOut(body=item.joiner_message)
+    audit.record(session, actor, "escalation", item.id, "CONFIDENTIAL_VIEWED_BY_HR")
+    session.commit()
+    return found
+
+
 # HR's decisions
 
 
@@ -428,7 +444,7 @@ def approve(session: Session, actor: Actor, item_id: uuid.UUID, message: str) ->
     _still_pending(item)
     if message != item.message:
         item.message, item.source = message, "hr"
-    item.sent_at = datetime.now(UTC)
+    item.sent_at, item.sent_by = datetime.now(UTC), actor.id
     if not item.confidential:
         assignment = session.get_one(OnboardingAssignment, item.assignment_id)
         note = HrManagerNote(

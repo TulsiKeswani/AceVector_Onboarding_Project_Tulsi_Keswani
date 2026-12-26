@@ -50,6 +50,7 @@ from app.schemas.hr import (
     OverviewOut,
     OwnersIn,
     PhotoIn,
+    PrivateMessageOut,
     ResolutionIn,
     Stage,
     SuggestedNoteOut,
@@ -296,6 +297,17 @@ def escalation_queue(
     offset: Offset = 0,
 ) -> Envelope[list[EscalationOut]]:
     return ok(*escalations.list_queue(session, actor, status, kind, limit, offset))
+
+
+@router.post("/escalations/{item_id}/open")
+def open_private_message(
+    item_id: uuid.UUID, session: DbSession, actor: CurrentActor
+) -> Envelope[PrivateMessageOut]:
+    """Shows what a joiner wrote and records who opened it.
+
+    It has no Idempotency-Key, because the stored reply would then contain the message.
+    """
+    return ok(escalations.open_message(session, actor, item_id))
 
 
 @router.post("/escalations/{item_id}/message")

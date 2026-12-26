@@ -101,13 +101,25 @@ def _follow_up(item: EscalationOut, now: datetime) -> NeedOut | None:
 
 
 def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
-    """One row for each low check-in, and one for all of a joiner's other messages."""
+    """One row for each low check-in, and one for all of the drafts about a joiner."""
     found: list[Ranked] = []
     messages: dict[uuid.UUID, list[EscalationOut]] = {}
     for item in items:
         if item.status == EscalationStatus.SENT:
             if follow_up := _follow_up(item, now):
                 found.append((0 if item.confidential else 7, 0, follow_up))
+            continue
+        if item.kind == EscalationKind.JOINER_MESSAGE:
+            need = NeedOut(
+                kind="message",
+                assignment_id=item.assignment_id,
+                joiner_name=item.joiner_name,
+                title="Answer a private message",
+                detail="In confidence. Do not tell the manager.",
+                confidential=True,
+                urgent=True,
+            )
+            found.append((0, 0, need))
             continue
         if item.kind != EscalationKind.LOW_CHECK_IN:
             messages.setdefault(item.assignment_id, []).append(item)

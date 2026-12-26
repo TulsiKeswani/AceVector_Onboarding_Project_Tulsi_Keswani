@@ -29,6 +29,7 @@ from app.models.enums import (
     AlertStatus,
     AssignmentStatus,
     BlockerTag,
+    EscalationKind,
     Phase,
     ReadinessBand,
     SurveyVisibility,
@@ -474,7 +475,10 @@ def joiner_detail(
         | dict.fromkeys(alert_ids, "Alert")
         | {s.id: "Support" for s in support}
         | {n.id: "Note to manager" for n in notes}
-        | {e.id: "Escalation" for e in escalations}
+        | {
+            e.id: "Message to HR" if e.kind == EscalationKind.JOINER_MESSAGE else "Escalation"
+            for e in escalations
+        }
         | {s.id: f"Day {s.checkpoint_day} check-in" for s in assignment.surveys}
     )
     tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)

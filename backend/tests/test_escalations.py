@@ -2,6 +2,7 @@
 
 import json
 import re
+import uuid
 
 import httpx
 import pytest
@@ -289,3 +290,85 @@ def test_a_private_low_answer_looks_the_same_as_a_good_one(
     good["history"] = [h for h in good["history"] if h[1] != "Day 14 check-in"]
     low["history"] = [h for h in low["history"] if h[1] != "Day 14 check-in"]
     assert low == good
+
+
+# Private messages from the joiner
+
+
+def _write(browser, text=SECRET, name="Sneha Iyer"):
+    return browser(name).change("/me/hr-messages", {"message": text})
+
+
+def test_a_joiner_can_write_to_hr_on_any_day(hr, browser, session):
+    assert _write(browser).status_code == 200
+    item = _item(hr, "joiner_message")
+    assert (item["confidential"], item["send_to"], item["severity"]) == (True, "joiner", "high")
+    everywhere = [_queue(hr), hr.data("/hr/today"), hr.data(f"/hr/joiners/{item['assignment_id']}")]
+    assert "SECRET" not in json.dumps(everywhere)
+    need = everywhere[1]["needs"][0]
+    assert (need["kind"], need["confidential"], need["urgent"]) == ("message", True, True)
+
+    opened = hr.post(f"/api/hr/escalations/{item['id']}/open").json()["data"]
+    assert opened == {"body": SECRET}
+    assert _actions(session, item["id"]) == ["write_to_hr", "CONFIDENTIAL_VIEWED_BY_HR"]
+    logs = session.scalars(select(AuditLog)).all()
+    assert "SECRET" not in str([(e.before, e.after, e.reason) for e in logs])
+
+
+def test_the_joiner_sees_their_message_and_who_answered(hr, browser):
+    _write(browser)
+    mine = browser("Sneha Iyer").data("/me/support")["hr_messages"][0]
+    assert (mine["body"], mine["reply"], mine["closed"]) == (SECRET, None, False)
+    path = f"/hr/escalations/{_item(hr, 'joiner_message')['id']}"
+    assert hr.change(f"{path}/approve", {"message": "Can we talk on Friday?"}).status_code == 200
+    support = browser("Sneha Iyer").data("/me/support")
+    mine = support["hr_messages"][0]
+    assert (mine["reply"], mine["replied_by"]) == ("Can we talk on Friday?", "Meera Nair")
+    assert support["hr_notes"] == []
+    assert browser("Aarav Mehta").data("/me/support")["hr_messages"] == []
+
+
+def test_a_private_message_never_reaches_the_manager(hr, browser):
+    manager = browser("Ananya Sharma")
+    joiner = _item(hr, "compliance_overdue")["assignment_id"]
+
+    def seen():
+        paths = ("joiners", "actions", "alerts", "notes", f"joiners/{joiner}")
+        return [manager.data(f"/manager/{p}") for p in paths]
+
+    seen()
+    before = seen()
+    _write(browser)
+    item = _item(hr, "joiner_message")
+    hr.change(f"/hr/escalations/{item['id']}/approve", {"message": "Can we talk?"})
+    hr.change(f"/hr/escalations/{item['id']}/resolve", {"note": "We spoke"})
+    assert seen() == before
+    assert "Can we talk" not in json.dumps(browser("Divya Rao").data("/mentoring"))
+    for name in ("Ananya Sharma", "Divya Rao", "Sneha Iyer"):
+        assert browser(name).post(f"/api/hr/escalations/{item['id']}/open").status_code == 403
+
+
+def test_private_messages_have_limits(hr, browser):
+    for text in ("", "   ", "x" * 2001):
+        assert _write(browser, text).status_code == 422
+    for number in range(5):
+        assert _write(browser, f"Message {number}").status_code == 200
+    assert _write(browser).status_code == 409
+    item = _item(hr, "joiner_message")
+    hr.change(f"/hr/escalations/{item['id']}/dismiss", {"note": "Answered in person"})
+    assert _write(browser).status_code == 200
+    # Only joiners have a plan to write about, and only a joiner's message can be opened.
+    assert _write(browser, name="Rahul Verma").status_code in (403, 404)
+    other = _item(hr, "compliance_overdue")["id"]
+    assert hr.post(f"/api/hr/escalations/{other}/open").status_code == 404
+
+
+def test_the_sender_stays_named_after_someone_else_closes_it(hr, session):
+    item = _item(hr, "compliance_overdue")
+    assert item["sent_by"] is None
+    hr.change(f"/hr/escalations/{item['id']}/approve", {"message": "Please help"})
+    assert _item(hr, "compliance_overdue", "sent")["sent_by"] == "Meera Nair"
+    row = session.get(Escalation, uuid.UUID(item["id"]))
+    row.decided_by = session.scalar(select(User.id).where(User.full_name == "Ananya Sharma"))
+    session.commit()
+    assert _item(hr, "compliance_overdue", "sent")["sent_by"] == "Meera Nair"

@@ -315,7 +315,9 @@ def gather_brief(
     waiting = [
         i
         for i in queue
-        if i.status != EscalationStatus.SENT and i.kind != EscalationKind.LOW_CHECK_IN
+        if i.status != EscalationStatus.SENT
+        and not i.confidential
+        and i.kind != EscalationKind.LOW_CHECK_IN
     ]
     lagging = _lagging(overview.departments, late)
     private, no_access = _check_ins(today), list(_no_access(today))

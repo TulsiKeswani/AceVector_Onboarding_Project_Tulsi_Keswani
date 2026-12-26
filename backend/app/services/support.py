@@ -7,7 +7,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError
 from app.models import (
     Escalation,
     HrManagerNote,
@@ -16,9 +16,10 @@ from app.models import (
     SupportIntervention,
     User,
 )
-from app.models.enums import InterventionStatus
+from app.models.enums import EscalationKind, EscalationStatus, InterventionStatus
 from app.schemas.common import Pagination, Saved
 from app.schemas.joiner import (
+    HrMessageOut,
     HrNoteOut,
     InterventionOut,
     PersonCardOut,
@@ -27,6 +28,9 @@ from app.schemas.joiner import (
 )
 from app.services import audit
 from app.services.journey import own_assignment, resource_out, shared_feedback
+
+# Enough for anyone who needs help, and a stop for a stuck button.
+MAX_WAITING = 5
 
 
 def _card(user: User) -> PersonCardOut:
@@ -61,6 +65,69 @@ def _private_messages(session: Session, assignment: OnboardingAssignment) -> lis
     return list(session.scalars(query))
 
 
+def _messages_to_hr(session: Session, assignment: OnboardingAssignment) -> list[HrMessageOut]:
+    rows = session.execute(
+        select(Escalation, User.full_name)
+        .outerjoin(User, User.id == Escalation.sent_by)
+        .where(
+            Escalation.assignment_id == assignment.id,
+            Escalation.kind == EscalationKind.JOINER_MESSAGE,
+        )
+        .order_by(Escalation.created_at.desc())
+    )
+    return [
+        HrMessageOut(
+            id=m.id,
+            body=m.joiner_message or "",
+            created_at=m.created_at,
+            reply=m.message if m.sent_at else None,
+            replied_by=name if m.sent_at else None,
+            replied_at=m.sent_at,
+            closed=m.status in {EscalationStatus.RESOLVED, EscalationStatus.DISMISSED},
+        )
+        for m, name in rows
+    ]
+
+
+def write_to_hr(session: Session, actor: Actor, message: str) -> Saved:
+    """A private message on any day. It joins HR's queue, and the manager is never told."""
+    assignment = own_assignment(session, actor)
+    # Two messages at once wait for each other here, so the limit holds.
+    session.execute(
+        select(OnboardingAssignment.id)
+        .where(OnboardingAssignment.id == assignment.id)
+        .with_for_update()
+    )
+    waiting = session.scalar(
+        select(func.count()).where(
+            Escalation.assignment_id == assignment.id,
+            Escalation.kind == EscalationKind.JOINER_MESSAGE,
+            Escalation.status == EscalationStatus.PENDING,
+        )
+    )
+    if waiting and waiting >= MAX_WAITING:
+        raise ConflictError(f"HR has {waiting} messages from you and will answer those first.")
+    first = assignment.employee.full_name.split()[0]
+    item = Escalation(
+        assignment_id=assignment.id,
+        kind=EscalationKind.JOINER_MESSAGE,
+        confidential=True,
+        joiner_message=message,
+        reason="Private message to HR",
+        message=f"Hello {first}, thank you for telling us. Only HR can see your message, and your "
+        "manager has not been told. We would like to talk with you privately. Please tell us a "
+        "time that suits you.",
+        task_ids=[],
+        source="fallback",
+        updated_at=datetime.now(UTC),
+    )
+    session.add(item)
+    session.flush()
+    # What was written stays out of the audit log.
+    audit.record(session, actor, "escalation", item.id, "write_to_hr")
+    return Saved(id=item.id, status=item.status)
+
+
 def build_support(session: Session, actor: Actor) -> SupportOut:
     assignment = own_assignment(session, actor)
     interventions = session.scalars(
@@ -82,7 +149,8 @@ def build_support(session: Session, actor: Actor) -> SupportOut:
             id=m.id, body=m.message, created_at=m.sent_at, acknowledged=True, confidential=True
         )
         for m in _private_messages(session, assignment)
-        if m.sent_at
+        # An answer to the joiner's own message is shown under that message.
+        if m.sent_at and m.kind != EscalationKind.JOINER_MESSAGE
     ]
     return SupportOut(
         manager=_card(assignment.manager),
@@ -90,6 +158,7 @@ def build_support(session: Session, actor: Actor) -> SupportOut:
         interventions=[intervention_out(i) for i in interventions],
         feedback=shared_feedback(session, assignment),
         hr_notes=sorted(notes, key=lambda n: n.created_at, reverse=True),
+        hr_messages=_messages_to_hr(session, assignment),
     )
 
 

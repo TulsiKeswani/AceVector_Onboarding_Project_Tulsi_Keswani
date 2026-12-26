@@ -181,6 +181,10 @@ class ConfidentialAnswerOut(BaseModel):
     comment: str | None
 
 
+class PrivateMessageOut(BaseModel):
+    body: str
+
+
 class EscalationOut(BaseModel):
     id: uuid.UUID
     assignment_id: uuid.UUID
@@ -201,6 +205,7 @@ class EscalationOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     sent_at: datetime | None
+    sent_by: str | None
     decided_by: str | None
     decided_at: datetime | None
     resolution: str | None
@@ -539,7 +544,9 @@ class TodayFiguresOut(BaseModel):
 class NeedOut(BaseModel):
     """Something only HR can move. A person always takes the action."""
 
-    kind: Literal["check_in", "sign_up", "approval", "step", "follow_up", "reminder", "buddy"]
+    kind: Literal[
+        "message", "check_in", "sign_up", "approval", "step", "follow_up", "reminder", "buddy"
+    ]
     assignment_id: uuid.UUID
     task_id: uuid.UUID | None = None
     joiner_name: str
