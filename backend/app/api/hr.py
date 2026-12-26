@@ -5,17 +5,15 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy.orm import Session
 
 from app.ai import escalation_writer
-from app.ai.daily_brief import BriefCache, brief_by_rules, gather_today, version_of, write_brief
+from app.ai.daily_brief import BriefCache, BriefFacts, brief_by_rules, gather_brief, write_brief
 from app.ai.hr_assistant import HrFacts, answer_hr_question, gather
 from app.api.assistant import AiOff, Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.access import Actor
 from app.core.errors import ForbiddenError, RateLimitedError
 from app.core.rate_limit import check_rate
-from app.core.settings import Settings
 from app.email.client import Mailer
 from app.models import OnboardingAssignment
 from app.models.enums import (
@@ -389,21 +387,16 @@ def options(session: DbSession, settings: AppSettings) -> Envelope[OptionsOut]:
     return ok(choices)
 
 
-def _known(
-    session: Session,
-    joiners: list[OnboardingAssignment],
-    rows: list[HrJoinerOut],
-    settings: Settings,
-) -> HrFacts:
-    overview = organisation.overview(session, joiners, settings)
-    return gather(overview, rows, joiners, settings.today())
-
-
 def _ai_facts(
     session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
 ) -> HrFacts:
     count_ai_use(actor)
-    known = _known(session, joiners, organisation.joiner_rows(session, joiners, settings), settings)
+    known = gather(
+        organisation.overview(session, joiners, settings),
+        organisation.joiner_rows(session, joiners, settings),
+        joiners,
+        settings.today(),
+    )
     session.close()  # Do not hold a database connection while waiting for the AI.
     return known
 
@@ -418,15 +411,16 @@ def ask(body: QuestionIn, known: AiFacts, providers: Providers) -> Envelope[HrAn
 
 def _today(
     session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
-) -> tuple[TodayOut, HrFacts]:
+) -> tuple[TodayOut, BriefFacts]:
     rows = organisation.joiner_rows(session, joiners, settings)
     unanswered = organisation.unanswered_alerts(session, joiners)
     queue = escalations.everything(session, actor)
     found = today.build(joiners, rows, queue, unanswered, settings)
-    return found, gather_today(found, rows, _known(session, joiners, rows, settings))
+    overview = organisation.overview(session, joiners, settings)
+    return found, gather_brief(overview, joiners, found)
 
 
-Today = Annotated[tuple[TodayOut, HrFacts], Depends(_today)]
+Today = Annotated[tuple[TodayOut, BriefFacts], Depends(_today)]
 
 
 def _brief_cache(request: Request) -> BriefCache:
@@ -444,18 +438,18 @@ def home(found: Today, briefs: Briefs, ai_off: AiOff) -> Envelope[HomeOut]:
     """Everything HR's first page needs. Its brief is ready at once: rules write it from live data,
     unless the AI has already written one for these same facts."""
     data, known = found
-    version = version_of(known)
+    version = known.version()
     written = None if ai_off else briefs.get(version)
-    return ok(HomeOut(**dict(data), brief=written or brief_by_rules(data), version=version))
+    return ok(HomeOut(**dict(data), brief=written or brief_by_rules(known), version=version))
 
 
 @router.post("/today/brief")
 def brief(
     found: Today, briefs: Briefs, session: DbSession, actor: CurrentActor, providers: Providers
 ) -> Envelope[BriefOut]:
-    data, known = found
-    if providers and (written := briefs.get(version_of(known))):
+    _, known = found
+    if providers and (written := briefs.get(known.version())):
         return ok(written)
     count_ai_use(actor)
     session.close()  # Do not hold a database connection while waiting for the AI.
-    return ok(write_brief(known, data, providers, briefs))
+    return ok(write_brief(known, providers, briefs))

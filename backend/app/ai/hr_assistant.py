@@ -230,19 +230,21 @@ def _right_owners(text: str, known: HrFacts) -> bool:
     return True
 
 
+def numbers_in(text: str) -> list[str]:
+    """The numbers a text gives, in digits or as words."""
+    digits = re.sub(r"\w+", lambda m: _COUNT_WORDS.get(m[0].lower(), m[0]), text)
+    return _NUMBER.findall(_PERSON.sub("", digits))
+
+
 def supported_by(text: str, sources: str) -> bool:
     """Whether one sentence says only what its own sources say: people, numbers and owners."""
-    said, known = (
-        re.sub(r"\w+", lambda m: _COUNT_WORDS.get(m[0].lower(), m[0]), part)
-        for part in (text, sources)
-    )
     # "One" is an ordinary word too, so it is not counted as a number.
-    numbers = set(_NUMBER.findall(_PERSON.sub("", said))) - {"1"}
+    numbers = set(numbers_in(text)) - {"1"}
     return (
         not LINK.search(text)
         and not _WRONG_PRONOUN.search(text)
         and set(_PERSON.findall(text)) <= set(_PERSON.findall(sources))
-        and numbers <= set(_NUMBER.findall(_PERSON.sub("", known)))
+        and numbers <= set(numbers_in(sources))
         and all(w.search(sources) for w in _OWNER_WORDS.values() if w.search(text))
     )
 

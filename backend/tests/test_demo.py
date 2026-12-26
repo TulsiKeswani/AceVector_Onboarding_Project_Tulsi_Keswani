@@ -77,6 +77,6 @@ def test_ai_can_be_switched_off_and_on(browser, demo_on):
     assert hr.post("/api/hr/demo/ai", json={"off": True}).status_code == 204
     assert hr.data("/hr/demo")["ai_off"] is True
     brief = hr.post("/api/hr/today/brief").json()["data"]
-    assert brief["degraded"] is True and brief["headline"]
+    assert brief["degraded"] is True and brief["points"]
     assert hr.post("/api/hr/demo/ai", json={"off": False}).status_code == 204
     assert hr.data("/hr/demo")["ai_off"] is False

@@ -426,11 +426,18 @@ class HrAnswerOut(BaseModel):
     requires_human_approval: Literal[True] = True
 
 
-class BriefOut(BaseModel):
-    """What matters most today, short enough to read in a minute."""
+BriefTopic = Literal["where", "cause", "training", "outlook"]
 
-    headline: str
-    points: list[str]
+
+class BriefPointOut(BaseModel):
+    topic: BriefTopic
+    text: str
+
+
+class BriefOut(BaseModel):
+    """The whole picture in one sentence for each topic, without naming anyone."""
+
+    points: list[BriefPointOut]
     citations: list[HrCitationOut]
     source: Source
     degraded: bool

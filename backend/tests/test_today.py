@@ -30,36 +30,25 @@ def _groq(content) -> httpx.Response:
     return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(content)}}]})
 
 
-def _part(text, fact):
-    return {"text": text, "fact": fact}
+TOPICS = ("where", "cause", "training", "outlook")
 
 
-def _facts(request) -> dict[str, str]:
-    prompt = json.loads(request.content)["messages"][1]["content"]
-    lines = prompt.split("\n\n")[0].splitlines()[1:]
-    return dict(line.split(": ", 1) for line in lines)
+def _prompt(request) -> str:
+    return json.loads(request.content)["messages"][1]["content"]
 
 
-def _label(request, words):
-    return next(label for label, text in _facts(request).items() if words in text)
+def _facts(request, topic) -> dict[str, str]:
+    lines = next(p for p in _prompt(request).split("\n\n") if p.startswith(topic.upper()))
+    return dict(line.split(": ", 1) for line in lines.splitlines()[1:])
 
 
-TRAINING = ("J1 has not finished mandatory training.", "not finished mandatory training")
-SETUP = "Workspace & Systems Setup"
-
-
-def _write(
-    headline="HR needs to approve messages to M1 about J1.", points=None, always=(TRAINING,)
-):
-    """An AI that answers from the facts it was sent. `points` pairs a sentence with its source."""
-    points = [*always, *(points or [("J1 has a step waiting on IT support.", SETUP)])]
+def _write(**changed):
+    """An AI that repeats the first fact of each topic, or says what a test gives it instead."""
 
     def answer(request):
+        first = {topic: next(iter(_facts(request, topic).items())) for topic in TOPICS}
         return _groq(
-            {
-                "headline": _part(headline, _label(request, "HR TO DO")),
-                "points": [_part(text, _label(request, source)) for text, source in points],
-            }
+            {t: {"text": changed.get(t, text), "facts": [f]} for t, (f, text) in first.items()}
         )
 
     return answer
@@ -164,35 +153,45 @@ def test_the_page_has_a_brief_before_any_ai_is_asked(ai):
     hr, sent = ai("Meera Nair", _write())
     brief = hr.data("/hr/today")["brief"]
     assert (brief["source"], brief["degraded"]) == ("fallback", True)
-    assert "Sneha Iyer" in brief["headline"]
-    assert any("POSH & PII Training" in p for p in brief["points"])
+    assert [p["topic"] for p in brief["points"]] == list(TOPICS)
     assert sent == []
 
 
-def test_ai_reads_todays_facts_without_names_and_is_asked_once(ai):
+def test_ai_reads_the_whole_picture_without_names_and_is_asked_once(ai, session):
     hr, sent = ai("Meera Nair", _write())
     brief = _brief(hr)
-    assert brief["headline"] == "HR needs to approve messages to Ananya Sharma about Sneha Iyer."
-    assert brief["points"][0] == "Sneha Iyer has not finished mandatory training."
     assert (brief["source"], brief["degraded"]) == ("groq", False)
-    assert len(brief["citations"]) == 3
-    assert not any("HR TO DO" in c["text"] for c in brief["citations"])
-    assert brief["citations"][1]["text"].startswith("Sneha Iyer has not finished")
-    text = sent[0].content.decode()
-    for fact in ("Today is", "HR TO DO", "POSH", "missed time with their manager or buddy"):
-        assert fact in text
-    for private in ("Sneha", "Iyer", "Ananya", "Divya", "@", "/5"):
-        assert private not in text
+    assert [p["topic"] for p in brief["points"]] == list(TOPICS)
+    assert [c["text"] for c in brief["citations"]] == [p["text"] for p in brief["points"]]
+    people = [*session.scalars(select(User.full_name))]
+    for private in [part for name in people for part in name.split()] + ["@", "/5"]:
+        assert not re.search(rf"\b{re.escape(private)}\b", _prompt(sent[0]))
     # Nothing has changed, so the same brief is used again, on the page too.
     assert _brief(hr) == brief == hr.data("/hr/today")["brief"]
     assert len(sent) == 1
 
 
-def test_new_facts_get_a_new_brief(ai, session):
+def test_the_whole_picture_matches_the_other_pages(ai):
+    hr, sent = ai("Meera Nair", _write())
+    _brief(hr)
+    overview, figures = hr.data("/hr/overview"), hr.data("/hr/today")["figures"]
+    worst = min(
+        (d for d in overview["departments"] if d["overdue"]),
+        key=lambda d: (-d["overdue"] / d["joiners"], d["name"]),
+    )
+    where = " ".join(_facts(sent[0], "where").values())
+    assert where.startswith(f"The {worst['name']} department has")
+    assert f"{worst['overdue']} of the {figures['late_steps']} late steps" in where
+    training = " ".join(_facts(sent[0], "training").values())
+    assert f"{figures['training_late']} of {figures['joiners']} joiners" in training
+
+
+def test_new_facts_get_a_new_brief(ai, session, settings):
     hr, sent = ai("Meera Nair", _write())
     _brief(hr)
     before = hr.data("/hr/today")["version"]
-    _assignment(session, "Kabir Malhotra").buddy_id = None
+    task = next(t for t in _assignment(session, "Kabir Malhotra").tasks if not t.completed_at)
+    task.due_date = settings.today() - timedelta(days=40)
     session.commit()
     after = hr.data("/hr/today")
     assert after["version"] != before and after["brief"]["source"] == "fallback"
@@ -201,21 +200,22 @@ def test_new_facts_get_a_new_brief(ai, session):
 
 
 @pytest.mark.parametrize(
-    "points",
+    "changed",
     [
-        [("J9 is stuck.", SETUP)],
-        [("J2 is waiting on IT support.", SETUP)],
-        [("There are 777 late steps.", SETUP)],
-        [("J1 has seventy or seven late steps.", SETUP)],
-        [("J1 is late and she needs help.", SETUP)],
-        [("J1 is waiting on their buddy.", SETUP)],
-        [("See https://invented.example", SETUP)],
-        [("J1 should finish within the week.", SETUP)],
-        [("J1 is late. " * 30, SETUP)],
+        {"cause": "J9 is stuck."},
+        {"cause": "There are 777 late steps."},
+        {"cause": "There are seventy or seven late steps."},
+        {"cause": "A joiner is late and she needs help."},
+        {"training": "The training waits on IT support."},
+        {"cause": "See https://invented.example"},
+        {"outlook": "Everything will be done within the week."},
+        {"cause": "Late steps are waiting. " * 30},
+        {"cause": "Late steps by age: 1, 2, 3, 4 and 5 days."},
+        {"cause": " "},
+        {"cause": "The Technology department holds everything up."},
     ],
     ids=[
-        "unknown person",
-        "wrong person",
+        "person",
         "number",
         "number word",
         "pronoun",
@@ -223,48 +223,78 @@ def test_new_facts_get_a_new_brief(ai, session):
         "link",
         "deadline",
         "too long",
+        "a list of numbers",
+        "empty",
+        "wrong department",
     ],
 )
-def test_a_brief_that_strays_from_the_facts_is_replaced(ai, points):
-    hr, _ = ai("Meera Nair", _write(points=points))
-    assert _brief(hr)["source"] == "fallback"
-
-
-def test_a_number_must_belong_to_the_fact_it_is_said_about(ai):
-    """The late setup step has its own number of days, which is not true of the training."""
-
-    def mixed(request):
-        facts = _facts(request)
-        late = facts[_label(request, SETUP)].rsplit(", ", 1)[1]
-        assert late not in facts[_label(request, TRAINING[1])]
-        wrong = (f"J1's mandatory training is {late}", TRAINING[1])
-        return _write(always=(wrong,))(request)
-
-    hr, _ = ai("Meera Nair", mixed)
-    assert _brief(hr)["source"] == "fallback"
-
-
-def test_a_repeated_fact_is_shown_once(ai):
-    again = [("HR needs to approve messages.", "HR TO DO"), (*TRAINING,)]
-    hr, _ = ai("Meera Nair", _write(points=again))
+def test_a_sentence_that_strays_from_the_facts_is_replaced(ai, changed):
+    hr, _ = ai("Meera Nair", _write(**changed))
+    plain = hr.data("/hr/today")["brief"]["points"]
     brief = _brief(hr)
-    assert brief["source"] == "groq"
-    assert brief["points"] == ["Sneha Iyer has not finished mandatory training."]
+    assert (brief["source"], brief["points"]) == ("groq", plain)
+    assert len(brief["citations"]) == len(TOPICS)
 
 
-def test_late_mandatory_training_may_not_be_left_out(ai):
-    hr, _ = ai("Meera Nair", _write(always=()))
+def test_an_answer_that_is_mostly_wrong_is_not_kept(ai):
+    hr, _ = ai("Meera Nair", _write(**dict.fromkeys(TOPICS[:3], "J9 has 777 late steps.")))
     assert _brief(hr)["source"] == "fallback"
 
 
-def test_the_headline_is_the_most_urgent_thing(ai):
-    def buried(request):
+def test_a_sentence_only_uses_facts_from_its_own_topic(ai):
+    def mixed(request):
         draft = json.loads(_write()(request).json()["choices"][0]["message"]["content"])
-        draft["headline"], draft["points"][1] = draft["points"][1], draft["headline"]
+        draft["where"], draft["outlook"] = draft["outlook"], draft["where"]
         return _groq(draft)
 
-    hr, _ = ai("Meera Nair", buried)
-    assert _brief(hr)["source"] == "fallback"
+    hr, _ = ai("Meera Nair", mixed)
+    plain = hr.data("/hr/today")["brief"]["points"]
+    assert _brief(hr)["points"] == plain
+
+
+def test_two_facts_may_not_blend_into_a_false_one(ai):
+    """ "Late" and "due in the next 7 days" are both true, but not of the same training."""
+
+    def blended(request):
+        draft = json.loads(_write()(request).json()["choices"][0]["message"]["content"])
+        facts = _facts(request, "training")
+        assert [text for text in facts.values() if "in the next 7 days" in text]
+        draft["training"] = {
+            "text": "1 joiner is late on mandatory training in the next 7 days.",
+            "facts": list(facts),
+        }
+        return _groq(draft)
+
+    hr, _ = ai("Meera Nair", blended)
+    plain = hr.data("/hr/today")["brief"]["points"]
+    assert _brief(hr)["points"] == plain
+
+
+def test_the_main_fact_of_a_topic_may_not_be_left_out(ai):
+    def skips(request):
+        draft = json.loads(_write()(request).json()["choices"][0]["message"]["content"])
+        label, text = list(_facts(request, "training").items())[-1]
+        draft["training"] = {"text": text, "facts": [label]}
+        return _groq(draft)
+
+    hr, _ = ai("Meera Nair", skips)
+    plain = hr.data("/hr/today")["brief"]["points"]
+    assert _brief(hr)["points"] == plain
+
+
+def test_nothing_late_is_said_plainly(ai, session):
+    for joiner in session.scalars(select(OnboardingAssignment)):
+        for task in joiner.tasks:
+            task.status, task.completed_at = TaskStatus.COMPLETED, datetime.now(UTC)
+    session.commit()
+    hr, _ = ai("Meera Nair", _write())
+    texts = [p["text"] for p in hr.data("/hr/today")["brief"]["points"]]
+    assert texts[:3] == [
+        "No department has late steps.",
+        "Nothing is holding up onboarding, because no step is late.",
+        "Nobody is late on mandatory training.",
+    ]
+    assert _brief(hr)["source"] == "groq"
 
 
 @pytest.mark.parametrize("status", [429, 500, 401])
@@ -272,7 +302,7 @@ def test_the_brief_still_works_when_ai_is_down(ai, status):
     hr, sent = ai("Meera Nair", lambda r: httpx.Response(status, json={}))
     brief = _brief(hr)
     assert (brief["source"], brief["degraded"]) == ("fallback", True)
-    assert brief["headline"] and brief["points"]
+    assert len(brief["points"]) == len(TOPICS)
     asked = len(sent)
     _brief(hr)
     assert len(sent) > asked  # A basic brief is not kept, so the AI gets another chance.
@@ -285,7 +315,7 @@ def test_a_confidential_answer_reaches_hr_but_never_the_ai(ai, session):
     assert (first["kind"], first["confidential"]) == ("check_in", True)
     assert first["joiner_name"] == "Kabir Malhotra"
     _brief(hr)
-    facts = json.loads(sent[0].content)["messages"][1]["content"].lower()
+    facts = _prompt(sent[0]).lower()
     for hint in ("confiden", "check-in shared", "manager has not been told", " low"):
         assert hint not in facts
 
@@ -315,8 +345,7 @@ def test_someone_at_risk_without_late_steps_is_not_missed(hr, session, settings)
     assert found["waiting_on"] == [joiner.manager.full_name]
 
 
-def test_a_sent_message_without_a_result_comes_back(ai, session):
-    hr, sent = ai("Meera Nair", _write())
+def test_a_sent_message_without_a_result_comes_back(hr, session):
     hr.data("/hr/today")  # Raises the messages.
     joiner = _assignment(session, "Sneha Iyer")
     items = session.scalars(select(Escalation).where(Escalation.assignment_id == joiner.id)).all()
@@ -336,8 +365,6 @@ def test_a_sent_message_without_a_result_comes_back(ai, session):
     first = waiting()[0]
     assert first["title"] == "Message to Ananya Sharma has no result yet"
     assert first["detail"].startswith("Sent 4 days ago.")
-    _brief(hr)
-    assert any("has no result yet" in fact for fact in _facts(sent[0]).values())
 
 
 def test_an_alert_the_manager_ignored_is_raised(hr, session):
@@ -349,21 +376,6 @@ def test_an_alert_the_manager_ignored_is_raised(hr, session):
     (need,) = [n for n in hr.data("/hr/today")["needs"] if n["kind"] == "reminder"]
     assert need["title"] == "Remind Ananya Sharma about an alert"
     assert need["detail"] == "No response for 5 days."
-
-
-def test_the_brief_counts_people_when_there_are_too_many_to_name(ai, session, settings):
-    hr, sent = ai("Meera Nair", _write())
-    late = settings.today() - timedelta(days=6)
-    for joiner in session.scalars(select(OnboardingAssignment)):
-        for task in joiner.tasks:
-            if task.definition.is_compliance:
-                task.completed_at, task.status, task.due_date = None, TaskStatus.NOT_STARTED, late
-    session.commit()
-    today = hr.data("/hr/today")
-    many = f"{today['figures']['training_late']} joiners are late on mandatory training"
-    assert any(p.startswith(many) for p in today["brief"]["points"])
-    _brief(hr)
-    assert any(many in fact for fact in _facts(sent[0]).values())
 
 
 def test_a_joiners_late_steps_share_one_row(hr, session, settings):
@@ -385,20 +397,7 @@ def test_a_joiners_late_steps_share_one_row(hr, session, settings):
 
 
 def test_many_joiners_and_two_with_one_name(ai, session, settings):
-    """Everyone keeps a label, so nobody is mixed up or missing however many there are."""
-
-    def about_the_last(request):
-        fact, text = next((k, v) for k, v in _facts(request).items() if "cannot sign in" in v)
-        person = re.search(r"J\d+", text)[0]
-        training = _label(request, "not finished mandatory training")
-        return _groq(
-            {
-                "headline": _part(f"{person} cannot sign in.", fact),
-                "points": [_part("Mandatory training is late.", training)],
-            }
-        )
-
-    hr, sent = ai("Meera Nair", about_the_last)
+    hr, sent = ai("Meera Nair", _write())
     actor = Actor.from_user(session.scalar(select(User).where(User.full_name == "Meera Nair")))
     base = _assignment(session, "Priya Nair")
     for n in range(35):
@@ -415,5 +414,6 @@ def test_many_joiners_and_two_with_one_name(ai, session, settings):
     today = hr.data("/hr/today")
     assert today["figures"]["joiners"] == 40
     brief = _brief(hr)
-    assert (brief["source"], brief["headline"]) == ("groq", "Priya Nair cannot sign in.")
+    assert brief["source"] == "groq"
+    assert " of 40 joiners" in _prompt(sent[0])
     assert "Priya" not in sent[0].content.decode()
