@@ -21,6 +21,7 @@ from app.schemas.joiner import (
     SharedFeedbackOut,
     TaskOut,
 )
+from app.services.links import ask_for_links
 from app.services.progress import (
     completion_percent,
     current_day,
@@ -209,6 +210,7 @@ def phase_for(day: int) -> Phase:
 
 def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
     assignment = own_assignment(session, actor)
+    ask_for_links(session, [assignment], today)
     tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
     feedback = shared_feedback(session, assignment)
     day = current_day(assignment.joining_date, today)

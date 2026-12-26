@@ -7,7 +7,7 @@ from enum import IntEnum, StrEnum
 from sqlalchemy import Select, false, or_, select
 
 from app.core.errors import ForbiddenError
-from app.models import OnboardingAssignment, TaskInstance, User
+from app.models import OnboardingAssignment, TaskInstance, TemplateTask, User
 from app.models.enums import TaskParty, TaskStatus, UserRole
 
 
@@ -132,6 +132,15 @@ def acts_for(relationship: Relationship, assignment: OnboardingAssignment) -> se
     return parties
 
 
+def _can_have_link(definition: TemplateTask) -> bool:
+    """Planned to need one, or the joiner's own work, where the need often shows up later."""
+    return definition.is_dynamic_slot or (
+        definition.responsible == TaskParty.JOINER
+        and definition.survey_checkpoint is None
+        and not definition.is_compliance
+    )
+
+
 def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
     """Everything the actor may do to this task right now, given its current status."""
     relationship = relationship_to(actor, task.assignment)
@@ -153,7 +162,7 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
     if definition.accountable in parties and task.status == TaskStatus.SUBMITTED:
         actions |= {TaskAction.APPROVE, TaskAction.REQUEST_CHANGES}
 
-    if definition.is_dynamic_slot and is_open:
+    if _can_have_link(definition) and is_open:
         if relationship is Relationship.MANAGER:
             actions.add(TaskAction.ATTACH_LINK)
         elif (

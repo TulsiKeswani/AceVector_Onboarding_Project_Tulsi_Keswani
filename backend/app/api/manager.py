@@ -67,6 +67,7 @@ def actions(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[ActionItemOut]]:
+    team.refresh_alerts(session, team.team(session, actor), settings)
     return ok(*page(team.list_actions(session, actor, settings.today()), limit, offset))
 
 

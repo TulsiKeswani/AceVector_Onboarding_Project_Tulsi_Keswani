@@ -79,7 +79,7 @@ def test_journey_uses_a_fixed_number_of_queries(browser, engine):
 def test_completing_a_task_updates_progress(browser):
     client = browser("Sneha Iyer")
     task = _task(client.data("/me/journey"), "Business Orientation")
-    assert task["is_overdue"] and task["actions"] == ["start"]
+    assert task["is_overdue"] and task["actions"] == ["request_link", "start"]
     assert client.change(f"/tasks/{task['id']}/start").status_code == 200
     assert client.change(f"/tasks/{task['id']}/complete").json()["data"]["status"] == "completed"
     assert client.data("/me/journey")["completion_percent"] == 40

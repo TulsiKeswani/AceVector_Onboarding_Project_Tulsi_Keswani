@@ -47,6 +47,7 @@ from app.schemas.manager import (
 )
 from app.services.alerts import sync_alert
 from app.services.journey import assignment_details, phase_for, task_out
+from app.services.links import ask_for_links
 from app.services.progress import (
     completion_percent,
     current_day,
@@ -168,10 +169,10 @@ def refresh_alerts(
 ) -> bool:
     """Tasks become overdue as days pass, without anyone changing them.
 
-    So alerts are brought up to date when a manager or HR looks. Safe to repeat: it writes
-    only when something is different, and says whether it did.
+    So alerts and link requests are brought up to date when a manager or HR looks. Safe to
+    repeat: it writes only when something is different, and says whether it did.
     """
-    updated = False
+    updated = ask_for_links(session, joiners, settings.today())
     alerts = active_alerts(session, [a.id for a in joiners])
     for assignment in joiners:
         readiness = readiness_of(assignment, settings)
