@@ -89,6 +89,13 @@ Each has 20 equally weighted tasks taken from AceVector's 22-activity reference 
 
 HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
 
+**New roles.** HR can draft a template for a role that is not in the list. It starts with the steps most published templates share, so mandatory training and check-ins are never forgotten. A template is `draft`, `with_manager`, `returned` or `published`:
+
+- HR writes the draft, or hands it to one hiring manager. Only one of them can change it at a time, and HR can take it back.
+- The manager sees only drafts handed to them. They can add, edit and remove the role's own steps, but not the company's steps, and cannot make a step mandatory training.
+- Only HR publishes. A draft cannot be given to a joiner, and a published step cannot be removed.
+- **Suggest steps** asks the AI for steps with smaller parts, based on the role, department and HR's description. Each idea is checked, nothing is saved until a person chooses it, and the audit log records that it was suggested. Without AI, ideas come from other roles' published templates and say which one.
+
 ---
 
 ## 5. Overall System Workflows

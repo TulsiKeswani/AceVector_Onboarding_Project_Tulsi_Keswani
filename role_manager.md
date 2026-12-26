@@ -22,6 +22,8 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 7. **Risk Alerts Tab (Deduplicated):** Surfaces high-signal alerts (overdue spikes, compliance slippage, rework loops, low pulse ratings) with `Open` -> `Support Sent` -> `Resolved` states and `1-Click` actions.
 8. **AI Insights & HR Shared Notes Feed:** Answers *"Who needs attention?"* with evidence IDs, proposed escalations (human-approved), and HR-to-Manager notes.
 
+9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. HR publishes. Managers never change a published template or the company's own steps.
+
 ## 3. Expected Outcomes
 
 * **Exception-driven focus:** Busy managers do not need to manually audit every checklist row to catch struggling joiners.
