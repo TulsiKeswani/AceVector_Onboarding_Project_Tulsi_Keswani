@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useToday } from "../../api/hooks";
-import type { ComingUp, Need, Stuck, Today } from "../../api/types";
+import type { BriefTopic, ComingUp, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
 import { Analysis } from "./Analysis";
@@ -17,12 +17,19 @@ type ListName = "needs" | "help" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
+const topicName: Record<BriefTopic, string> = {
+  where: "Most stuck",
+  cause: "Biggest blocker",
+  training: "Training",
+  outlook: "Trend",
+};
+
+/** The whole picture. The lists below it name people, so this never does. */
 function Brief({ today }: { today: Today }) {
   const ai = useBrief(today);
   const client = useQueryClient();
   const checking = useIsFetching({ queryKey: ["/hr/today"] }) > 0 || ai.isFetching;
   const brief = ai.data ?? today.brief;
-  const secret = today.needs.filter((n) => n.confidential).length;
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["/hr/today"] });
     // The same facts keep the same brief. A basic one is worth another try.
@@ -31,31 +38,21 @@ function Brief({ today }: { today: Today }) {
   return (
     <section
       aria-label="Today's brief"
-      className="flex flex-col rounded-xl bg-linear-to-br from-ace-navy to-ace-petrol px-5 pt-3.5 pb-2.5 text-white lg:col-span-2"
+      className="flex flex-col rounded-xl bg-linear-to-br from-ace-navy to-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
     >
-      <div className="flex-1" aria-live="polite">
-        <h2 className="text-xl leading-snug font-bold">{brief.headline}</h2>
-        <ul className="mt-2 space-y-1">
-          {brief.points.map((point) => (
-            <li key={point} className="flex gap-2.5 leading-snug text-white/90">
-              <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-ace-red" />
-              {point}
-            </li>
-          ))}
-          {secret > 0 && (
-            <li className="flex gap-2 leading-snug font-semibold">
-              <Lock size={14} aria-hidden className="mt-1 shrink-0" />
-              {secret === 1 ? "1 confidential check-in needs" : `${secret} confidential check-ins need`} you.
-              Kept away from the AI.
-            </li>
-          )}
-        </ul>
-      </div>
-      <div className="relative mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/75">
+      <dl className="flex flex-1 flex-col justify-between gap-2.5" aria-live="polite">
+        {brief.points.map(({ topic, text }) => (
+          <div key={topic} className="grid gap-x-4 sm:grid-cols-[8.5rem_1fr]">
+            <dt className="font-semibold text-ace-soft">{topicName[topic]}</dt>
+            <dd className="leading-snug">{text}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/15 pt-2 text-sm text-white/75">
         <span className="flex items-center gap-1.5">
           <Sparkles size={14} aria-hidden />
           {!brief.degraded
-            ? "Written by AI from today's records"
+            ? "Written by AI, checked against records"
             : ai.isFetching
               ? "AI is reading today's records"
               : ai.data || ai.isError
@@ -100,7 +97,7 @@ function Figure({ label, value, note, to, alert }: {
   return (
     <Link
       to={to}
-      className="flex min-w-0 flex-col justify-center rounded-xl border border-line bg-white px-4 py-2.5 leading-snug transition-colors hover:border-brand"
+      className="flex min-w-0 flex-col justify-center rounded-xl border border-line bg-white px-5 py-3 leading-snug transition-colors hover:border-brand"
     >
       <span className="text-sm font-semibold">{label}</span>
       <span className={`text-3xl leading-tight font-bold ${alert ? "text-bad" : ""}`}>{value}</span>
@@ -116,7 +113,7 @@ function Figures({ today }: { today: Today }) {
   const missed = stuck.filter((s) => s.sessions.length > 0).length;
   const oldest = most(stuck.map((s) => s.days_late));
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-4">
       <Figure
         label="On track"
         value={
@@ -160,7 +157,7 @@ function List<T>({ name, title, items, empty, row }: {
   row: (item: T) => ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-4 pt-3 pb-2">
+    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-5 pt-3.5 pb-1.5">
       <h2 className="mb-1 text-lg font-bold">
         {title}
         {items.length > 0 && <span className="ml-2 text-base text-muted">{items.length}</span>}
@@ -170,12 +167,12 @@ function List<T>({ name, title, items, empty, row }: {
       ) : (
         <ul className="-mx-2 divide-y divide-line">{items.slice(0, SHOWN).map(row)}</ul>
       )}
-      {items.length > SHOWN && (
+      {items.length > 0 && (
         <Link
           to={`/hr?list=${name}`}
           className="mt-auto flex min-h-9 items-center justify-center gap-1 border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
         >
-          View complete list ({items.length})
+          {items.length > SHOWN ? `View complete list (${items.length})` : "View details"}
         </Link>
       )}
     </section>
@@ -188,24 +185,23 @@ function Row({ to, name, badge, title, detail, full }: {
   badge?: ReactNode;
   title: ReactNode;
   detail: string;
-  /** In the pop-up there is room for every word. */
+  /** In the pop-up there is room for every word. The page keeps to who and what. */
   full?: boolean;
 }) {
-  const line = full ? "block text-sm break-words" : "block truncate text-sm";
   return (
     <li>
-      <Link to={to} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas">
-        <span className="min-w-0 flex-1 leading-snug">
-          <span className="flex items-center justify-between gap-2">
-            <span className="truncate font-semibold" title={name}>
-              {name}
-            </span>
+      <Link
+        to={to}
+        title={full ? undefined : detail}
+        className="group flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-canvas"
+      >
+        <span className="min-w-0 flex-1 space-y-1 leading-snug">
+          <span className="flex items-center justify-between gap-3">
+            <span className="truncate font-semibold">{name}</span>
             <span className="shrink-0">{badge}</span>
           </span>
-          <span className={line}>{title}</span>
-          <span className={`${line} text-muted`} title={full ? undefined : detail}>
-            {detail}
-          </span>
+          <span className={`block text-sm ${full ? "break-words" : "truncate text-muted"}`}>{title}</span>
+          {full && <span className="block text-sm break-words text-muted">{detail}</span>}
         </span>
         <ChevronRight size={18} aria-hidden className="shrink-0 text-muted group-hover:text-brand" />
       </Link>
@@ -265,7 +261,7 @@ const helpRow = (full?: boolean) => (joiner: Stuck) => {
           <span className="text-sm text-muted">{late || "Needs a look"}</span>
         ) : (
           <Badge tone={bandTone[joiner.band]}>
-            {[bandName[joiner.band], late].filter(Boolean).join(", ")}
+            {full ? [bandName[joiner.band], late].filter(Boolean).join(", ") : late || bandName[joiner.band]}
           </Badge>
         )
       }
@@ -340,7 +336,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
   return (
     <Loaded query={useToday()}>
       {(today) => (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h1 className="text-2xl leading-tight font-bold">{fullDate(today.day)}</h1>
             <div className="flex flex-wrap gap-2">{actions}</div>
@@ -349,11 +345,11 @@ export function HomeView({ actions }: { actions: ReactNode }) {
             <Empty>Nobody is being onboarded right now. Add a candidate to begin.</Empty>
           ) : (
             <>
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid gap-4 lg:grid-cols-3">
                 <Brief today={today} />
                 <Figures today={today} />
               </div>
-              <div className="grid gap-3 lg:grid-cols-3">
+              <div className="grid gap-4 lg:grid-cols-3">
                 <List
                   name="needs"
                   title="Needs you"

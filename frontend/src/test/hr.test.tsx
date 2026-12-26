@@ -267,8 +267,10 @@ const template: Template = {
 };
 
 const basic: Brief = {
-  headline: "3 things need you today, starting with Kabir Malhotra.",
-  points: ["Sneha Iyer has not finished mandatory training: POSH, 3 days late."],
+  points: [
+    { topic: "where", text: "The Technology department has 3 late steps for each joiner." },
+    { topic: "training", text: "1 of 6 joiners is late on mandatory training." },
+  ],
   citations: [],
   source: "fallback",
   degraded: true,
@@ -276,8 +278,8 @@ const basic: Brief = {
 };
 const written: Brief = {
   ...basic,
-  headline: "Sneha Iyer still has mandatory training to finish.",
-  citations: [{ text: "Sneha Iyer has not finished POSH, 3 days late.", assignment_id: null }],
+  points: [{ topic: "where", text: "Technology is most stuck, with 3 late steps for each joiner." }],
+  citations: [{ text: "The Technology department has 3 late steps for each joiner.", assignment_id: null }],
   source: "groq",
   degraded: false,
 };
@@ -385,16 +387,18 @@ test("home shows what needs HR first, then who is stuck and what is coming", asy
   expect(await screen.findByRole("heading", { name: "Wednesday, 21 January" })).toBeVisible();
   const list = (name: RegExp) => within(screen.getByRole("heading", { name }).closest("section")!);
   const needs = list(/Needs you/).getAllByRole("link");
-  expect(needs[0]).toHaveTextContent(/Kabir Malhotra.*Follow up on a low check-in.*In confidence/);
+  expect(needs[0]).toHaveTextContent(/Kabir Malhotra.*Follow up on a low check-in/);
   expect(needs.map((n) => n.getAttribute("href"))).toEqual([
     "/hr/escalations?kind=low_check_in",
     "/hr/candidates/a1",
     "/hr/candidates/a1?task=t1",
+    "/hr?list=needs",
   ]);
-  const stuck = list(/Who needs help/).getByRole("link");
-  expect(stuck).toHaveTextContent(/Delayed, 9 days.*Mandatory: POSH and 1 more/);
-  expect(stuck).toHaveTextContent("Waiting on Sneha Iyer, IT support");
-  expect(list(/Next 7 days/).getByRole("link")).toHaveTextContent(/Devika Shah.*Today.*no buddy/);
+  const [stuck, details] = list(/Who needs help/).getAllByRole("link");
+  expect(stuck).toHaveTextContent(/9 days late.*Mandatory: POSH and 1 more/);
+  expect(stuck).toHaveAttribute("title", "Waiting on Sneha Iyer, IT support");
+  expect(details).toHaveTextContent("View details");
+  expect(list(/Next 7 days/).getAllByRole("link")[0]).toHaveTextContent(/Devika Shah.*Today/);
   expect(screen.getByRole("link", { name: /Mandatory training\s*1\s*late, up to 3 days/ })).toHaveAttribute(
     "href",
     "/hr?list=help&only=training",
@@ -404,8 +408,9 @@ test("home shows what needs HR first, then who is stuck and what is coming", asy
 
 test("the AI brief replaces the basic one by itself and shows what it is based on", async () => {
   const { user, calls } = open("/hr", { ...routes, "POST /hr/today/brief": written });
-  expect(await screen.findByRole("heading", { name: written.headline })).toBeVisible();
-  expect(screen.getByText("Written by AI from today's records")).toBeVisible();
+  expect(await screen.findByText(written.points[0]!.text)).toBeVisible();
+  expect(screen.getByText("Most stuck")).toBeVisible();
+  expect(screen.getByText("Written by AI, checked against records")).toBeVisible();
   await user.click(screen.getByText("Based on 1 fact"));
   expect(screen.getByText(written.citations[0]!.text)).toBeVisible();
   // The facts have not changed, so a refresh reads them again without asking the AI again.
@@ -417,7 +422,7 @@ test("the AI brief replaces the basic one by itself and shows what it is based o
 test("without AI the basic brief stays, says so, and can be tried again", async () => {
   const { user, calls } = open("/hr", { ...routes, "POST /hr/today/brief": basic });
   expect(await screen.findByText(/AI is not available/)).toBeVisible();
-  expect(screen.getByRole("heading", { name: basic.headline })).toBeVisible();
+  expect(screen.getByText(basic.points[0]!.text)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(2));
 });

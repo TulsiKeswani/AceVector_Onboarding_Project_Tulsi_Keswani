@@ -554,9 +554,11 @@ export interface HrAnswer {
   degraded: boolean;
 }
 
+export type BriefTopic = "where" | "cause" | "training" | "outlook";
+
+/** The whole picture, one sentence for each topic. */
 export interface Brief {
-  headline: string;
-  points: string[];
+  points: { topic: BriefTopic; text: string }[];
   citations: HrAnswer["citations"];
   source: HrAnswer["source"];
   degraded: boolean;
