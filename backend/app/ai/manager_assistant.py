@@ -101,7 +101,10 @@ class TeamFacts:
 
 def late_tasks(tasks: Sequence[TaskInstance], today: date) -> dict[TaskParty, list[str]]:
     late: dict[TaskParty, list[str]] = {}
-    for task in sorted(tasks, key=lambda t: t.definition.position):
+    # Mandatory training is the most urgent, so it is named first.
+    for task in sorted(
+        tasks, key=lambda t: (not t.definition.is_compliance, t.definition.position)
+    ):
         party = waiting_on(task)
         if party is not None and is_overdue(task, today):
             late.setdefault(party, []).append(task.definition.title)

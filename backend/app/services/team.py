@@ -395,7 +395,9 @@ def list_actions(session: Session, actor: Actor, settings: Settings) -> list[Act
                 )
             )
         items += [item for t in assignment.tasks if (item := _action(t, today))]
-    return sorted(items, key=lambda i: (i.due_date is not None, i.due_date or today))
+    # Joiners who cannot go on come first: they wait for a link or a review. Then the oldest work.
+    # Something without a date, such as a missing buddy, counts as due today.
+    return sorted(items, key=lambda i: (i.kind not in ("link", "review"), i.due_date or today))
 
 
 def _alert_out(alert: RiskAlert, assignment: OnboardingAssignment) -> AlertOut:
@@ -440,7 +442,11 @@ def history(
     found = session.execute(
         select(AuditLog, User.full_name)
         .outerjoin(User, User.id == AuditLog.actor_id)
-        .where(AuditLog.entity_type.in_(HISTORY_TYPES), AuditLog.entity_id.in_(list(titles)))
+        .where(
+            AuditLog.entity_type.in_(HISTORY_TYPES),
+            AuditLog.entity_id.in_(list(titles)),
+            AuditLog.action != "note",  # HR may know that a 1:1 took place, but not of any notes.
+        )
         .order_by(AuditLog.created_at.desc())
         .limit(rows)
     )

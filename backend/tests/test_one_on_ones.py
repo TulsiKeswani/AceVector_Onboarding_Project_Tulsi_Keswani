@@ -46,6 +46,7 @@ def test_notes_are_only_for_the_manager_who_wrote_them(browser, session, assignm
     assert "NOTE" not in json.dumps(seen)
     logs = session.scalars(select(AuditLog)).all()
     assert "NOTE" not in str([(x.before, x.after, x.reason) for x in logs])
+    assert "note" not in {h["action"] for h in hr.data(f"/hr/joiners/{joiner.id}")["history"]}
     support = hr.data(f"/hr/joiners/{joiner.id}")["support"][0]
     assert support.keys() == {"id", "type", "status", "scheduled_at", "created_at"}
 

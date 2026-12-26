@@ -310,7 +310,11 @@ def test_a_missing_buddy_is_flagged(browser, session, assignment):
     manager = browser("Ananya Sharma")
     assert _card(manager, "Sneha Iyer")["buddy_name"] is None
     actions = manager.data("/manager/actions")
-    assert (actions[0]["kind"], actions[0]["joiner_name"]) == ("assign_buddy", "Sneha Iyer")
+    missing = [a for a in actions if a["kind"] == "assign_buddy"]
+    assert [a["joiner_name"] for a in missing] == ["Sneha Iyer"]
+    # Joiners who wait for a link or a review come first, then work that is already late.
+    order = [(a["kind"] not in ("link", "review"), not a["is_overdue"]) for a in actions]
+    assert order == sorted(order)
     path = f"/manager/joiners/{assignment('Sneha Iyer').id}/support"
     assert manager.change(path, _support(type="buddy_pairing")).status_code == 422
 
