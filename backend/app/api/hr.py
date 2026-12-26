@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from app.ai import escalation_writer
 from app.ai.daily_brief import BriefCache, BriefFacts, brief_by_rules, gather_brief, write_brief
@@ -49,6 +49,7 @@ from app.schemas.hr import (
     OptionsOut,
     OverviewOut,
     OwnersIn,
+    PhotoIn,
     ResolutionIn,
     Stage,
     SuggestedNoteOut,
@@ -62,6 +63,7 @@ from app.services import (
     invites,
     organisation,
     people_ops,
+    photos,
     samples,
     template_drafts,
     today,
@@ -189,6 +191,30 @@ def email_invite(
     organisation.one_joiner(session, actor, assignment_id)
     _count_email(actor, assignment_id)
     return ok(invites.email_link(session, actor, assignment_id, mailer, settings))
+
+
+@router.post("/joiners/{assignment_id}/photo")
+def add_photo(assignment_id: uuid.UUID, body: PhotoIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: photos.set_photo(change.session, change.actor, assignment_id, body.image),
+        )
+    )
+
+
+@router.delete("/joiners/{assignment_id}/photo")
+def remove_photo(assignment_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: photos.remove_photo(change.session, change.actor, assignment_id))
+    )
+
+
+@router.get("/photos/{photo_id}")
+def photo(photo_id: uuid.UUID, session: DbSession) -> Response:
+    """Only for HR, like everything here."""
+    found = photos.get_photo(session, photo_id)
+    return Response(found.content, media_type=found.kind)
 
 
 @router.post("/joiners/{assignment_id}/owners")
