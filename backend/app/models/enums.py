@@ -100,6 +100,15 @@ class EscalationKind(StrEnum):
     RAISED_BY_HR = "raised_by_hr"
 
 
+class TemplateStatus(StrEnum):
+    """Who has a role's plan now. Only a published one can be given to a joiner."""
+
+    DRAFT = "draft"
+    WITH_MANAGER = "with_manager"
+    RETURNED = "returned"
+    PUBLISHED = "published"
+
+
 class EscalationStatus(StrEnum):
     PENDING = "pending"
     SENT = "sent"

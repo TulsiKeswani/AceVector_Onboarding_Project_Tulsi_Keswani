@@ -32,6 +32,7 @@ from app.models.enums import (
     SurveyVisibility,
     TaskParty,
     TaskStatus,
+    TemplateStatus,
     UserRole,
 )
 
@@ -72,9 +73,30 @@ class User(RecordMixin, Base):
 
 class RaciTemplate(RecordMixin, Base):
     __tablename__ = "raci_templates"
+    __table_args__ = (
+        Index("uq_raci_templates_role", text("lower(designation)"), unique=True),
+        CheckConstraint(
+            "status <> 'with_manager' OR manager_id IS NOT NULL", name="manager_is_named"
+        ),
+    )
 
     key: Mapped[str] = mapped_column(String(64), unique=True)
     designation: Mapped[str] = mapped_column(String(120))
+    status: Mapped[TemplateStatus] = mapped_column(
+        enum_type(TemplateStatus, "status"),
+        default=TemplateStatus.PUBLISHED,
+        server_default=TemplateStatus.PUBLISHED.value,
+    )
+    # Empty for the roles the platform starts with.
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("departments.id"))
+    # What the role does, in HR's words. The AI bases its ideas on it.
+    brief: Mapped[str | None] = mapped_column(String(500))
+    # The hiring manager HR asked to fill in the draft, and the latest message between them.
+    manager_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    note: Mapped[str | None] = mapped_column(String(500))
+
+    department: Mapped[Department | None] = relationship()
+    manager: Mapped[User | None] = relationship()
 
     # What a new joiner gets today. Replaced versions stay for the joiners who already have them.
     tasks: Mapped[list["TemplateTask"]] = relationship(
@@ -137,6 +159,10 @@ class TemplateTask(RecordMixin, Base):
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
     informed: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    # The step split into smaller parts, in order. Empty when it is simple.
+    steps: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
     # Set when a newer version took its place.
