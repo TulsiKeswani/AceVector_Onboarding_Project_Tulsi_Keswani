@@ -33,6 +33,7 @@ const task: Task = {
   needs_link: true,
   external_link: null,
   link_requested: false,
+  submission: null,
   contacts: [{ relation: "manager", name: "Ananya Sharma" }],
   resource: null,
   feedback: [],
@@ -100,6 +101,46 @@ test("starting a task sends one keyed request, and a retry reuses the key", asyn
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[0]).toBe(keys[1]);
+});
+
+test("work sent for review says what was done, and an earlier answer can be improved", async () => {
+  const back: Task = {
+    ...task,
+    status: "in_progress",
+    requires_review: true,
+    submission: { note: "Read the guide.", link: null, submitted_at: "2026-01-14T10:00:00Z" },
+    feedback: [
+      {
+        id: "f1",
+        task_id: "t1",
+        author_name: "Ananya Sharma",
+        body: "Add your notes.",
+        rating: null,
+        created_at: "2026-01-15T10:00:00Z",
+      },
+    ],
+    actions: ["submit"],
+  };
+  const { user, calls } = open("/journey?task=t1", {
+    ...signedIn,
+    "GET /me/journey": { ...journey, tasks: [back] },
+    "POST /tasks/t1/submit": { id: "t1", status: "submitted" },
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText("Add your notes.")).toBeInTheDocument();
+  await user.click(drawer.getByRole("button", { name: "Send for review" }));
+  const answer = drawer.getByLabelText("What did you do?");
+  expect(answer).toHaveValue("Read the guide.");
+  await user.clear(answer);
+  expect(drawer.getByRole("button", { name: "Send for review" })).toBeDisabled();
+  await user.type(answer, "Notes added.");
+  await user.type(drawer.getByLabelText(/Link to your work/), "https://example.com/notes");
+  await user.click(drawer.getByRole("button", { name: "Send for review" }));
+  expect(await screen.findByText("Sent for review")).toBeInTheDocument();
+  expect(JSON.parse(String(calls("POST")[0]![1]!.body))).toEqual({
+    text: "Notes added.",
+    link: "https://example.com/notes",
+  });
 });
 
 test("a refused change shows the reason", async () => {

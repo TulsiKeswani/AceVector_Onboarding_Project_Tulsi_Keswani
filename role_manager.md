@@ -14,7 +14,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 2. **Needs you:** only work that a manager must do. Joiners waiting for a link or a review come first, then late work: add a link, review submitted work, finish an own task, choose a Buddy, plan a Day-15 or Day-30 1:1, mark a 1:1 as done. Links are pasted right in the list.
 3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent.
 4. **Review & Status Controls:**
-   * **Verify / Rework:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
+   * **Verify / Rework:** the joiner's note on what they did, and a link to the work if they added one, show above the buttons. `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
    * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
    * **Exception Overrides:** `Not Started` / `In Progress` / `Completed` requiring an explicit `override_reason` and writing an immutable `audit_logs` record.
 5. **Links:** a step that needs a link asks the manager by itself 3 days before it is due. The link then appears inside the joiner's task. Due dates move only through an explicit, logged extension on non-mandatory tasks.

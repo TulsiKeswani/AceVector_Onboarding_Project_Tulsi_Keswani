@@ -77,6 +77,8 @@ export interface Task {
   needs_link: boolean;
   external_link: string | null;
   link_requested: boolean;
+  /** What was sent for review. Only for whoever did the work and whoever approves it. */
+  submission: { note: string; link: string | null; submitted_at: string | null } | null;
   contacts: { relation: "manager" | "buddy" | "hr" | "it"; name: string }[];
   resource: Resource | null;
   feedback: Feedback[];

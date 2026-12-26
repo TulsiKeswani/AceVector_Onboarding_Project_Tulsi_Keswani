@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../../api/client";
@@ -8,6 +8,7 @@ import { useChange, useJourney } from "../../api/hooks";
 import type { Explanation, Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
 import { SourceNote } from "../../components/SourceNote";
+import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded } from "../../components/ui";
 
 const relationName = { manager: "Your manager", buddy: "Your buddy", hr: "HR", it: "IT" };
@@ -106,6 +107,12 @@ function TaskDetails({ task }: { task: Task }) {
         </Section>
       )}
 
+      {task.submission && (
+        <Section title="What you sent">
+          <Submission sent={task.submission} />
+        </Section>
+      )}
+
       <Section title="What to do">
         <p>{task.summary}</p>
         {task.steps.length > 0 && (
@@ -170,6 +177,7 @@ function TaskDetails({ task }: { task: Task }) {
 
 function TaskFooter({ task }: { task: Task }) {
   const change = useChange();
+  const [sending, setSending] = useState(false);
   if (task.survey_checkpoint && task.status !== "completed") {
     return (
       <Link to="/check-ins" className="font-semibold text-brand underline">
@@ -180,11 +188,18 @@ function TaskFooter({ task }: { task: Task }) {
   const action = task.actions.find((name) => mainActions[name]);
   if (!action) return null;
   const { label, success } = mainActions[action]!;
+  if (action === "submit" && sending) {
+    return <SubmitForm task={task} onDone={() => setSending(false)} />;
+  }
   return (
     <Button
       className="w-full"
       busy={change.isPending}
-      onClick={() => change.save({ path: `/tasks/${task.id}/${action}`, success })}
+      onClick={() =>
+        action === "submit"
+          ? setSending(true)
+          : change.save({ path: `/tasks/${task.id}/${action}`, success })
+      }
     >
       {label}
     </Button>

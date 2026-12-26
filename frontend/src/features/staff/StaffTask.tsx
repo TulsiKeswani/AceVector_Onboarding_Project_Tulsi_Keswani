@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChange } from "../../api/hooks";
 import type { Party, Task, TaskAction } from "../../api/types";
 import { dateAndTime, partName, shortDate, statusName } from "../../components/format";
+import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, inputStyle } from "../../components/ui";
 
 interface ActionText {
@@ -24,7 +25,7 @@ const actionText: Partial<Record<TaskAction, ActionText>> = {
   },
   start: { label: "Start", success: "Task started" },
   complete: { label: "Mark as complete", success: "Task completed" },
-  submit: { label: "Send for review", success: "Sent for review" },
+  submit: { label: "Send for review", success: "Sent for review", fields: ["text"] },
   attach_link: { label: "Add link", success: "Link added", fields: ["link"] },
   extend: {
     label: "Move due date",
@@ -171,7 +172,7 @@ export function StaffTask({ task, viewer, joinerName, open }: {
             rel="noopener noreferrer"
             className="mt-2 inline-flex items-center gap-1 font-medium break-all text-brand underline"
           >
-            Open link <ExternalLink size={14} aria-hidden />
+            Link for this step <ExternalLink size={14} aria-hidden />
           </a>
         )}
         {task.is_compliance && task.status !== "completed" && (
@@ -180,7 +181,23 @@ export function StaffTask({ task, viewer, joinerName, open }: {
             training.
           </p>
         )}
-        {form ? (
+        {task.submission ? (
+          <div className="mt-3">
+            <p className="mb-1 font-medium">
+              What {task.responsible === viewer ? "you" : joinerName} did
+            </p>
+            <Submission sent={task.submission} />
+          </div>
+        ) : (
+          task.actions.includes("approve") && (
+            <p className="mt-3 text-muted">This was sent without a note on what was done.</p>
+          )
+        )}
+        {form === "submit" ? (
+          <div className="mt-3">
+            <SubmitForm task={task} onDone={() => setForm(null)} />
+          </div>
+        ) : form ? (
           <ActionForm task={task} action={form} onDone={() => setForm(null)} />
         ) : (
           actions.length > 0 && (

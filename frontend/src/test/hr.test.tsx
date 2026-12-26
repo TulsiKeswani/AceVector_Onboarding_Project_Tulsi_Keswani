@@ -185,6 +185,7 @@ const detail: HrJoinerDetail = {
       needs_link: false,
       external_link: null,
       link_requested: false,
+      submission: null,
       contacts: [],
       resource: null,
       feedback: [],

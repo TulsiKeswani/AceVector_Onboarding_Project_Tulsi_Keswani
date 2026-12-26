@@ -62,6 +62,7 @@ const task: Task = {
   needs_link: true,
   external_link: null,
   link_requested: true,
+  submission: null,
   contacts: [],
   resource: null,
   feedback: [],
@@ -170,6 +171,24 @@ test("a link a joiner needs is added without leaving the overview", async () => 
   expect(sent(calls)).toEqual([
     ["/api/tasks/t1/attach_link", { link: "https://example.com/pull/1" }],
   ]);
+});
+
+test("the manager reads what was done before approving", async () => {
+  const sent = { note: "Watched two interviews.", link: "https://example.com/notes" };
+  const { user, calls } = open("/manager/joiners/a1?task=t1", {
+    ...signedIn,
+    "GET /manager/joiners/a1": {
+      ...joiner,
+      tasks: [{ ...task, submission: { ...sent, submitted_at: "2026-01-20T10:00:00Z" } }],
+    },
+    "POST /tasks/t1/approve": { id: "t1", status: "completed" },
+  });
+  expect(await screen.findByText("What Sneha did")).toBeInTheDocument();
+  expect(screen.getByText(sent.note)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Open the work/ })).toHaveAttribute("href", sent.link);
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+  expect(await screen.findByText("Work approved")).toBeInTheDocument();
+  expect(calls("POST")).toHaveLength(1);
 });
 
 test("asking for changes needs feedback and sends it", async () => {
