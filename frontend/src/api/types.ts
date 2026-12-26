@@ -217,6 +217,8 @@ export interface Signal {
   code: string;
   detail: string;
   tasks: string[];
+  /** The same tasks, in the same order. */
+  task_ids: string[];
 }
 
 export interface JoinerCard {
@@ -237,13 +239,22 @@ export interface JoinerCard {
 }
 
 export interface ActionItem {
-  kind: "review" | "link" | "task" | "assign_buddy";
+  kind: "review" | "link" | "task" | "assign_buddy" | "plan_one_on_one" | "finish_one_on_one";
   assignment_id: string;
   joiner_name: string;
   task_id: string | null;
   title: string;
   due_date: string | null;
   is_overdue: boolean;
+  support_id: string | null;
+}
+
+export interface TeamFigures {
+  joiners: number;
+  average_progress: number | null;
+  overdue: number;
+  upcoming_one_on_ones: number;
+  next_one_on_one: { assignment_id: string; joiner_name: string; scheduled_at: string } | null;
 }
 
 export interface Alert {
@@ -276,15 +287,16 @@ export interface JoinerDetail extends JoinerCard {
   department: string;
   tasks: Task[];
   alert: Alert | null;
+  /** The answer is empty when the joiner kept it private. */
   surveys: {
     checkpoint_day: number;
-    rating: number;
-    blocker_tag: Blocker;
+    rating: number | null;
+    blocker_tag: Blocker | null;
     comment: string | null;
     created_at: string;
   }[];
   feedback: (Feedback & { shared_with_joiner: boolean })[];
-  interventions: Intervention[];
+  interventions: (Intervention & { private_note: string | null; can_write_note: boolean })[];
   history: HistoryEvent[];
 }
 
@@ -317,7 +329,8 @@ export interface SupportDraft {
   type: Intervention["type"];
   message: string;
   reason: string;
-  evidence: string[];
+  evidence: Signal[];
+  generated_at: string;
   source: Source;
   degraded: boolean;
 }
@@ -438,6 +451,7 @@ export interface Idea {
   accountable: Party;
   consulted: Party[];
   informed: Party[];
+  needs_link: boolean;
   /** The role whose plan it is from, or null when AI wrote it. */
   from_role: string | null;
 }

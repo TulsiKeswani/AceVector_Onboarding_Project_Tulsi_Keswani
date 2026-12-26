@@ -36,13 +36,15 @@ export function Button({ look = "primary", busy, className = "", children, ...re
 }
 
 /** A link that looks like a button, for moving to another page. */
-export function ButtonLink({ to, look = "primary", children }: {
+export function ButtonLink({ to, look = "primary", label, children }: {
   to: string;
+  /** Says more than the words on the button, for people who cannot see what it is next to. */
+  label?: string;
   look?: keyof typeof buttonStyles;
   children: ReactNode;
 }) {
   return (
-    <Link to={to} className={`${buttonShape} ${buttonStyles[look]}`}>
+    <Link to={to} aria-label={label} className={`${buttonShape} ${buttonStyles[look]}`}>
       {children}
     </Link>
   );

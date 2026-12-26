@@ -24,6 +24,7 @@ const eventText: Record<string, string> = {
   support_sent: "answered an",
   resolved: "resolved an",
   offer: "offered",
+  move: "changed the time of",
   acknowledge: "saw",
   send: "sent a",
   read: "read a",

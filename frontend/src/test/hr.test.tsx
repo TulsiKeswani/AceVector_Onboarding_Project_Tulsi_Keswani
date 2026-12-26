@@ -87,7 +87,7 @@ const joiner: HrJoiner = {
   expected_percent: 60,
   band: "delayed",
   phases: [{ phase: "onboarding", completed: 1, total: 12 }],
-  signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"] }],
+  signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"], task_ids: ["t9"] }],
   overdue: 5,
   alert_status: "open",
 };

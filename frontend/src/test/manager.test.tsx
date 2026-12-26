@@ -24,7 +24,7 @@ const card: JoinerCard = {
   completion_percent: 35,
   expected_percent: 60,
   band: "delayed",
-  signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"] }],
+  signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"], task_ids: ["t9"] }],
   overdue_joiner: 3,
   overdue_others: 2,
   buddy_name: "Divya Rao",
@@ -96,12 +96,20 @@ const review: ActionItem = {
   title: "Shadow an Interview",
   due_date: "2026-01-20",
   is_overdue: false,
+  support_id: null,
 };
 
 const signedIn = {
   "GET /auth/me": me,
   "GET /manager/joiners?limit=100": [card],
-  "GET /manager/actions?limit=20&offset=0": [review],
+  "GET /manager/overview": {
+    joiners: 1,
+    average_progress: 35,
+    overdue: 5,
+    upcoming_one_on_ones: 0,
+    next_one_on_one: null,
+  },
+  "GET /manager/actions?limit=100": [review],
   "GET /manager/alerts?limit=50": [alert],
   "GET /manager/notes?limit=50": [],
   "GET /manager/joiners/a1": joiner,
@@ -110,66 +118,91 @@ const signedIn = {
 const sent = (calls: ReturnType<typeof open>["calls"]) =>
   calls("POST").map(([url, options]) => [url, JSON.parse((options.body as string) ?? "null")]);
 
-test("the team page shows who needs help and what waits on the manager", async () => {
+const draft = {
+  type: "escalation",
+  message: "I am raising your access with IT.",
+  reason: "They are blocked by IT.",
+  evidence: card.signals,
+  generated_at: "2026-01-20T10:05:00Z",
+  source: "groq",
+  degraded: false,
+};
+
+test("the overview shows the figures, what needs the manager and who needs help", async () => {
   open("/", signedIn);
-  expect(await screen.findByText("Delayed")).toBeInTheDocument();
-  expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "35");
-  expect(screen.getByText(/3 late on their side, 2 late with others/)).toBeInTheDocument();
-  expect(await screen.findByText(/Review work · Sneha Iyer/)).toBeInTheDocument();
+  expect(await screen.findByText("35%", { selector: "p" })).toBeInTheDocument();
+  const help = within(screen.getByRole("region", { name: "Who needs help" }));
+  expect(help.getByText("Delayed")).toBeInTheDocument();
+  expect(help.getByText("Mandatory training is overdue: POSH")).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /^Review: Shadow an Interview/ })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a1?task=t1",
+  );
   expect(await screen.findByRole("link", { name: /Alerts\s*1/ })).toBeInTheDocument();
 });
 
 test("a manager with no joiners sees a helpful message", async () => {
-  open("/", {
-    ...signedIn,
-    "GET /manager/joiners?limit=100": [],
-    "GET /manager/actions?limit=20&offset=0": [],
-  });
+  open("/manager", { ...signedIn, "GET /manager/joiners?limit=100": [] });
   expect(await screen.findByText(/You have no new joiners right now/)).toBeInTheDocument();
-  expect(await screen.findByText(/Nothing is waiting on you/)).toBeInTheDocument();
+});
+
+test("nothing to do and nobody behind is said plainly", async () => {
+  const fine: JoinerCard = { ...card, band: "on_track", alert_status: null, signals: [] };
+  open("/manager", {
+    ...signedIn,
+    "GET /manager/joiners?limit=100": [fine],
+    "GET /manager/actions?limit=100": [],
+  });
+  expect(await screen.findByText("Everyone is on track.")).toBeInTheDocument();
+  expect(await screen.findByText(/Nothing needs you right now/)).toBeInTheDocument();
+});
+
+test("a link a joiner needs is added without leaving the overview", async () => {
+  const { user, calls } = open("/manager", {
+    ...signedIn,
+    "GET /manager/actions?limit=100": [{ ...review, kind: "link" }],
+    "POST /tasks/t1/attach_link": { id: "t1", status: "not_started" },
+  });
+  await user.click(await screen.findByRole("button", { name: /^Add link/ }));
+  await user.type(screen.getByLabelText("Link Sneha needs"), "https://example.com/pull/1");
+  await user.click(screen.getByRole("button", { name: "Save link" }));
+  expect(await screen.findByText("Link added to Sneha's step")).toBeInTheDocument();
+  expect(sent(calls)).toEqual([
+    ["/api/tasks/t1/attach_link", { link: "https://example.com/pull/1" }],
+  ]);
 });
 
 test("asking for changes needs feedback and sends it", async () => {
-  const { user, calls } = open("/", {
+  const { user, calls } = open("/manager/joiners/a1?task=t1", {
     ...signedIn,
     "POST /tasks/t1/request_changes": { id: "t1", status: "in_progress" },
   });
-  await user.click(await screen.findByRole("button", { name: /Shadow an Interview/ }));
-  const drawer = within(screen.getByRole("dialog"));
-  await user.click(await drawer.findByRole("button", { name: "Ask for changes" }));
-  await user.click(drawer.getByRole("button", { name: "Ask for changes" }));
+  await user.click(await screen.findByRole("button", { name: "Ask for changes" }));
+  await user.click(screen.getByRole("button", { name: "Ask for changes" }));
   expect(calls("POST")).toHaveLength(0);
-  await user.type(drawer.getByLabelText(/What should they change/), "Add your notes");
-  await user.click(drawer.getByRole("button", { name: "Ask for changes" }));
+  await user.type(screen.getByLabelText(/What should they change/), "Add your notes");
+  await user.click(screen.getByRole("button", { name: "Ask for changes" }));
   expect(await screen.findByText("Sent back with your feedback")).toBeInTheDocument();
   expect(sent(calls)).toEqual([["/api/tasks/t1/request_changes", { text: "Add your notes" }]]);
 });
 
-test("a suggested message is only sent after the manager edits and sends it", async () => {
+test("a drafted message is only sent after the manager edits and sends it", async () => {
   const { user, calls } = open("/alerts", {
     ...signedIn,
-    "POST /manager/joiners/a1/suggest-support": {
-      type: "escalation",
-      message: "I am raising your access with IT.",
-      reason: "They are blocked by IT.",
-      evidence: ["Mandatory training is overdue"],
-      source: "groq",
-      degraded: false,
-    },
+    "POST /manager/joiners/a1/suggest-support": draft,
     "POST /manager/joiners/a1/support": { id: "i1", status: "open" },
   });
-  await user.click(await screen.findByRole("button", { name: "Offer support" }));
-  const drawer = within(screen.getByRole("dialog"));
-  await user.click(await drawer.findByRole("button", { name: "Offer support" }));
-  await user.click(drawer.getByRole("button", { name: "Suggest a message" }));
-  await waitFor(() =>
-    expect(drawer.getByLabelText(/^Message/)).toHaveValue("I am raising your access with IT."),
+  const message = await screen.findByRole("textbox", { name: "Message" });
+  await waitFor(() => expect(message).toHaveValue(draft.message));
+  expect(screen.getByText(/Written by AI from Sneha's records at/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "POSH" })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a1?task=t9",
   );
-  expect(drawer.getByText(/Written by AI/)).toBeInTheDocument();
   expect(calls("POST")).toHaveLength(1);
 
-  await user.type(drawer.getByLabelText(/^Message/), " Today.");
-  await user.click(drawer.getByRole("button", { name: "Send to Sneha" }));
+  await user.type(message, " Today.");
+  await user.click(screen.getByRole("button", { name: "Send to Sneha" }));
   expect(await screen.findByText("Sent to Sneha")).toBeInTheDocument();
   expect(sent(calls)[1]).toEqual([
     "/api/manager/joiners/a1/support",
@@ -182,13 +215,74 @@ test("a suggested message is only sent after the manager edits and sends it", as
   ]);
 });
 
-test("private feedback is clearly marked before saving", async () => {
+test("closing an alert needs a reason", async () => {
+  const { user, calls } = open("/manager/escalations", {
+    ...signedIn,
+    "POST /manager/joiners/a1/suggest-support": { ...draft, source: "fallback", degraded: true },
+    "POST /manager/alerts/al1/resolve": { id: "al1", status: "resolved" },
+  });
+  expect(await screen.findByText(/The AI assistant is not available/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close alert" }));
+  expect(screen.getByRole("button", { name: "Close alert" })).toBeDisabled();
+  await user.type(screen.getByLabelText(/What was done/), "We spoke today");
+  await user.click(screen.getByRole("button", { name: "Close alert" }));
+  expect(await screen.findByText("Alert closed")).toBeInTheDocument();
+  expect(sent(calls)[1]).toEqual(["/api/manager/alerts/al1/resolve", { note: "We spoke today" }]);
+});
+
+test("a one-to-one is planned from its reminder", async () => {
+  const { user, calls } = open("/manager/joiners/a1?do=one_on_one", {
+    ...signedIn,
+    "POST /manager/joiners/a1/support": { id: "i1", status: "open" },
+  });
+  const time = await screen.findByLabelText("Date and time");
+  await user.type(time, "2099-01-01T10:00");
+  await user.click(screen.getByRole("button", { name: "Plan one-to-one" }));
+  expect(await screen.findByText("Sneha can now see the one-to-one")).toBeInTheDocument();
+  expect(sent(calls)[0]![1]).toMatchObject({
+    type: "one_on_one",
+    scheduled_at: new Date("2099-01-01T10:00").toISOString(),
+  });
+});
+
+test("a note on a one-to-one says who can read it", async () => {
+  const meeting = {
+    id: "i1",
+    type: "one_on_one" as const,
+    status: "completed" as const,
+    message: "Let us talk.",
+    resource_url: null,
+    scheduled_at: "2026-01-19T10:00:00Z",
+    created_at: "2026-01-18T10:00:00Z",
+    private_note: null,
+    can_write_note: true,
+  };
+  const { user, calls } = open("/manager/joiners/a1", {
+    ...signedIn,
+    "GET /manager/joiners/a1": { ...joiner, interventions: [meeting] },
+    "POST /manager/support/i1": { id: "i1", status: "completed" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Add private note" }));
+  expect(screen.getByText("Only you can read this.")).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Private note/), "Doing better");
+  await user.click(screen.getByRole("button", { name: "Save note" }));
+  expect(await screen.findByText("Private note saved")).toBeInTheDocument();
+  expect(sent(calls)).toEqual([["/api/manager/support/i1", { private_note: "Doing better" }]]);
+});
+
+test("private feedback is clearly marked, and a private check-in shows only that it was sent", async () => {
+  const secret = { checkpoint_day: 14, rating: null, blocker_tag: null, comment: null };
   const { user, calls } = open("/?joiner=a1", {
     ...signedIn,
+    "GET /manager/joiners/a1": {
+      ...joiner,
+      surveys: [{ ...secret, created_at: "2026-01-25T10:00:00Z" }, ...joiner.surveys],
+    },
     "POST /manager/joiners/a1/feedback": { id: "f1", status: "saved" },
   });
-  await user.click(await screen.findByRole("tab", { name: "Feedback" }));
+  await user.click(await screen.findByRole("tab", { name: "Check-ins and feedback" }));
   expect(screen.getByText(/Day 7: Hard/)).toBeInTheDocument();
+  expect(screen.getByText("Day 14: Submitted, kept private")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Your feedback"), "Quiet this week");
   await user.click(screen.getByLabelText("Share this with Sneha"));
   await user.click(screen.getByRole("button", { name: "Save private note" }));
@@ -201,24 +295,23 @@ test("private feedback is clearly marked before saving", async () => {
 });
 
 test("a joiner from another team shows a clear message", async () => {
-  open("/?joiner=other", {
+  open("/manager/joiners/other", {
     ...signedIn,
     "GET /manager/joiners/other": () => reply("This joiner is not on your team.", 403),
   });
   expect(await screen.findByText("This joiner is not on your team.")).toBeInTheDocument();
 });
 
-test("a long list of work is shown one page at a time", async () => {
-  const more = { ...review, task_id: "t2", title: "Second page work" };
-  const { user } = open("/team", {
-    ...signedIn,
-    "GET /manager/actions?limit=20&offset=0": () =>
-      new Response(JSON.stringify({ data: [review], meta: { pagination: { total: 21 } } })),
-    "GET /manager/actions?limit=20&offset=20": () =>
-      new Response(JSON.stringify({ data: [more], meta: { pagination: { total: 21 } } })),
-  });
-  await user.click(await screen.findByRole("button", { name: "Next" }));
-  expect(await screen.findByText("Second page work")).toBeVisible();
-  expect(screen.getByText("21 to 21 of 21")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+test("a long list of work opens in a searchable window", async () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({
+    ...review,
+    task_id: `t${i}`,
+    title: `Work ${i}`,
+  }));
+  const { user } = open("/manager", { ...signedIn, "GET /manager/actions?limit=100": many });
+  await user.click(await screen.findByRole("button", { name: "View complete list (9)" }));
+  const list = within(screen.getByRole("dialog"));
+  await user.type(list.getByRole("searchbox"), "Work 8");
+  expect(list.getByText("Work 8")).toBeVisible();
+  expect(list.queryByText("Work 1")).not.toBeInTheDocument();
 });

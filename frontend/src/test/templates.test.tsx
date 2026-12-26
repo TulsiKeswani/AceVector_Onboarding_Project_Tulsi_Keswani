@@ -75,6 +75,7 @@ const idea: Idea = {
   accountable: "manager",
   consulted: ["buddy"],
   informed: ["hr"],
+  needs_link: false,
   from_role: null,
 };
 

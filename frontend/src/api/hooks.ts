@@ -26,6 +26,7 @@ import type {
   SentNote,
   SuggestedNote,
   Support,
+  TeamFigures,
   Survey,
   Template,
   TemplateSummary,
@@ -61,6 +62,8 @@ export const useBuddyThread = () => useData<BuddyThread>("/me/buddy");
 export const useMentoring = () => useData<Mentoring>("/mentoring");
 
 export const useTeam = () => useData<JoinerCard[]>("/manager/joiners?limit=100");
+export const useTeamFigures = () => useData<TeamFigures>("/manager/overview");
+export const useActions = () => useData<ActionItem[]>("/manager/actions?limit=100");
 export const useAlerts = () => useData<Alert[]>("/manager/alerts?limit=50");
 export const useNotes = () => useData<ManagerNote[]>("/manager/notes?limit=50");
 export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners/${id}`);
@@ -83,7 +86,6 @@ function usePage<T>(path: string, filters: Record<string, string>, offset = 0) {
 }
 
 export const useResources = (offset: number) => usePage<Resource>("/me/resources", {}, offset);
-export const useActions = (offset: number) => usePage<ActionItem>("/manager/actions", {}, offset);
 export const useOverview = () => useData<Overview>("/hr/overview");
 export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);

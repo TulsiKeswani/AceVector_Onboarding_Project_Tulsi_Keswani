@@ -139,12 +139,12 @@ export function StaffTask({ task, viewer, joinerName, open }: {
     name === "attach_link" && task.external_link ? "Change link" : actionText[name]!.label;
 
   return (
-    <details ref={ref} open={open} className="group py-1">
+    <details ref={ref} open={open} className="group/task py-1">
       <summary className="flex cursor-pointer list-none items-center gap-3 py-2">
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{task.title}</span>
           <span className="block text-sm text-muted">
-            {viewer === "hr" && `${partName[task.responsible]} · `}
+            {partName[task.responsible]} ·{" "}
             {statusName[task.status]} · Due {shortDate(task.due_date)}
             {viewer === "hr" && task.completed_at && ` · Done ${dateAndTime(task.completed_at)}`}
             {waiting && ` · Waiting on ${waiting}`}
@@ -152,14 +152,17 @@ export function StaffTask({ task, viewer, joinerName, open }: {
         </span>
         {viewer === "hr" && task.is_compliance && <Badge tone="brand">Mandatory</Badge>}
         {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
-        <ChevronDown size={18} aria-hidden className="shrink-0 text-muted group-open:rotate-180" />
+        <ChevronDown size={18} aria-hidden className="shrink-0 text-muted group-open/task:rotate-180" />
       </summary>
       <div className="pb-3">
         <p className="text-muted">
           {joinerName} sees: {task.summary}
         </p>
         {task.link_requested && !task.external_link && (
-          <p className="mt-2 font-medium">{joinerName} has asked {viewer === "manager" ? "you" : "their manager"} for the link.</p>
+          <p className="mt-2 font-medium">
+            {joinerName} needs a link from {viewer === "manager" ? "you" : "their manager"} for this
+            step.
+          </p>
         )}
         {task.external_link && (
           <a
