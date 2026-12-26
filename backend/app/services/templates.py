@@ -168,7 +168,8 @@ def _check_mandatory(actor: Actor, body: TemplateTaskIn) -> None:
 
 
 def _details(body: TemplateTaskIn) -> dict[str, object]:
-    return body.model_dump() | {
+    return body.model_dump(exclude={"needs_link"}) | {
+        "is_dynamic_slot": body.needs_link,
         "phase": phase_of(body.due_day),
         "consulted": [p.value for p in body.consulted],
         "informed": [p.value for p in body.informed],
@@ -270,7 +271,6 @@ def edit_task(
         key=old.key,
         position=old.position,
         resource_id=old.resource_id,
-        is_dynamic_slot=old.is_dynamic_slot,
         survey_checkpoint=old.survey_checkpoint,
     )
     session.add(new)
@@ -284,6 +284,8 @@ def _keeps_check_in(old: TemplateTask, body: TemplateTaskIn) -> None:
     """The form opens on its own day and only the joiner can answer it."""
     if body.responsible != TaskParty.JOINER or body.requires_review or body.is_compliance:
         raise InvalidRequestError("A check-in belongs to the joiner and cannot need a review.")
+    if body.needs_link:
+        raise InvalidRequestError("A check-in opens in this app, so it does not need a link.")
     if old.survey_checkpoint is not None and body.due_day < old.survey_checkpoint:
         raise InvalidRequestError(
             f"This check-in opens on day {old.survey_checkpoint}, so it cannot be due earlier."

@@ -385,6 +385,8 @@ class TemplateTaskIn(RequestModel):
     informed: list[TaskParty] = Field(default=[], max_length=5)
     is_compliance: bool = False
     requires_review: bool = False
+    # The manager is asked for the link a few days before the step is due.
+    needs_link: bool = False
 
     @model_validator(mode="after")
     def _makes_sense(self) -> Self:
@@ -418,6 +420,7 @@ class IdeaOut(BaseModel):
     accountable: TaskParty
     consulted: list[TaskParty]
     informed: list[TaskParty]
+    needs_link: bool
     # The role whose plan this step is from. Empty when the AI wrote it.
     from_role: str | None
 
