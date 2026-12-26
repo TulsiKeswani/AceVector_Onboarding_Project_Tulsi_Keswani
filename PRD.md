@@ -52,11 +52,11 @@
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
 
 ### C. HR Team
-* **Home (one screen):** AI daily brief first, then what needs HR, who is stuck and why, and the next 7 days.
+* **Home (one screen):** AI daily brief first, then what needs HR, who needs help and why, and the next 7 days. Long lists open in a paged pop-up.
 * **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
-* **Reports:** Done against planned, late steps by department and 90-day stages.
+* **Look deeper (lower on Home):** Done against planned, late steps by department and 90-day stages.
 * **AI Daily Brief & `Share Note with Manager`:** What matters most today, each sentence tied to a live fact, and direct note push to managers.
 
 ---
