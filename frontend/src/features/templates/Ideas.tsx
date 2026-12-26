@@ -116,6 +116,11 @@ export function IdeasDrawer({ home, template, onClose }: {
                             {idea.from_role && ` · From the ${idea.from_role} plan`}
                           </span>
                           <span className="mt-2 block">{idea.summary}</span>
+                          {idea.needs_link && (
+                            <span className="mt-1 block text-sm">
+                              The manager is asked to add a link for this step.
+                            </span>
+                          )}
                           {idea.steps.length > 0 && (
                             <span className="mt-2 block space-y-1 text-sm">
                               {idea.steps.map((step, i) => (

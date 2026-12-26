@@ -28,6 +28,7 @@ export function StepForm({ home, template, step, onClose }: {
     accountable: step?.accountable ?? ("manager" as Party),
     is_compliance: step?.is_compliance ?? false,
     requires_review: step?.requires_review ?? false,
+    needs_link: step?.needs_link ?? false,
   });
   const [told, setTold] = useState<Partial<Record<Party, Part>>>(() =>
     Object.fromEntries([
@@ -52,7 +53,7 @@ export function StepForm({ home, template, step, onClose }: {
     onChange: (event: { target: { value: string } }) =>
       setValues({ ...values, [name]: event.target.value }),
   });
-  const tick = (name: "is_compliance" | "requires_review", label: string, help: string) => (
+  const tick = (name: "is_compliance" | "requires_review" | "needs_link", label: string, help: string) => (
     <label className="flex items-start gap-2">
       <input
         type="checkbox"
@@ -156,6 +157,11 @@ export function StepForm({ home, template, step, onClose }: {
         {home === "/hr/templates" &&
           tick("is_compliance", "Mandatory training", "HR is told when it is late.")}
         {tick("requires_review", "Needs a check", "Someone approves it before it is complete.")}
+        {tick(
+          "needs_link",
+          "Needs a link",
+          "Such as a repository or a document. The manager is asked for it 3 days before.",
+        )}
         <Button type="submit" busy={change.isPending} disabled={problem !== null}>
           {step ? "Save step" : "Add step"}
         </Button>

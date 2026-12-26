@@ -59,6 +59,21 @@ function ExplainSteps({ task }: { task: Task }) {
 
 function TaskDetails({ task }: { task: Task }) {
   const change = useChange();
+  const askForLink = (label: string) =>
+    task.actions.includes("request_link") && (
+      <Button
+        look={task.needs_link ? "secondary" : "quiet"}
+        busy={change.isPending}
+        onClick={() =>
+          change.save({
+            path: `/tasks/${task.id}/request_link`,
+            success: "Your manager has been asked for the link",
+          })
+        }
+      >
+        {label}
+      </Button>
+    );
   const waitingOnOthers = task.waiting_on !== null && task.waiting_on !== "joiner";
   return (
     <>
@@ -101,9 +116,10 @@ function TaskDetails({ task }: { task: Task }) {
           </ol>
         )}
         <ExplainSteps task={task} />
+        {!task.needs_link && askForLink("I need a link for this step")}
       </Section>
 
-      {task.needs_link && (
+      {(task.needs_link || task.external_link || task.link_requested) && (
         <Section title="Link you need">
           {task.external_link ? (
             <a
@@ -115,24 +131,13 @@ function TaskDetails({ task }: { task: Task }) {
               Open link <ExternalLink size={16} aria-hidden />
             </a>
           ) : task.link_requested ? (
-            <p className="text-muted">You have asked your manager. The link will appear here.</p>
+            <p className="text-muted">Your manager has been asked for it. The link will appear here.</p>
           ) : (
             <>
-              <p className="mb-3 text-muted">Your manager has not added this yet.</p>
-              {task.actions.includes("request_link") && (
-                <Button
-                  look="secondary"
-                  busy={change.isPending}
-                  onClick={() =>
-                    change.save({
-                      path: `/tasks/${task.id}/request_link`,
-                      success: "Your manager has been asked for the link",
-                    })
-                  }
-                >
-                  Ask manager for the link
-                </Button>
-              )}
+              <p className="mb-3 text-muted">
+                Your manager is asked for it 3 days before this step is due. You can also ask now.
+              </p>
+              {askForLink("Ask manager for the link")}
             </>
           )}
         </Section>

@@ -40,6 +40,7 @@ function Step({ step, onEdit, onRemove, busy }: {
               ))}
             </ol>
           )}
+          {step.needs_link && <p className="text-sm">The manager adds a link for this step.</p>}
           {step.guide && <p className="text-sm">Guide: {step.guide}</p>}
         </div>
         <div className="flex shrink-0">
