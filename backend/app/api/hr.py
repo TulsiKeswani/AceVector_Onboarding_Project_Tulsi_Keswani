@@ -417,7 +417,7 @@ def _today(
     queue = escalations.everything(session, actor)
     found = today.build(joiners, rows, queue, unanswered, settings)
     overview = organisation.overview(session, joiners, settings)
-    return found, gather_brief(overview, joiners, found)
+    return found, gather_brief(overview, joiners, found, queue)
 
 
 Today = Annotated[tuple[TodayOut, BriefFacts], Depends(_today)]

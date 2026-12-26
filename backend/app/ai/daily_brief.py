@@ -1,29 +1,31 @@
-"""Writes HR's one-minute brief: where onboarding is stuck, why, and where it is heading.
+"""Writes HR's one-minute brief: the few things that matter most across all of onboarding.
 
-The lists on the page name people. The brief never does: it looks for patterns across departments,
-owners and time. Rules find the patterns, and AI joins them into one sentence for each topic. A
-sentence that strays from the facts is replaced by the plain fact, and rules write the whole brief
-if the AI cannot.
+Rules look at every area HR answers for, keep only what is wrong, and rank it, so nothing urgent
+depends on the AI noticing it. AI then says each one in a sentence that explains it. The lists on
+the page name people, so the brief never does. A sentence that strays from the facts is replaced by
+the plain fact, and rules write the whole brief if the AI cannot.
 """
 
 import hashlib
 import re
 from collections import Counter, OrderedDict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from itertools import count
 
 from pydantic import BaseModel, ConfigDict
 
 from app.ai.client import Label, Provider, generate
 from app.ai.hr_assistant import numbers_in, supported_by
 from app.models import OnboardingAssignment, TaskInstance
-from app.models.enums import TaskParty
+from app.models.enums import EscalationKind, EscalationStatus, TaskParty
+from app.schemas.assistant import Source
 from app.schemas.hr import (
     BriefOut,
     BriefPointOut,
-    BriefTopic,
     DepartmentOut,
+    EscalationOut,
     HrCitationOut,
     OverviewOut,
     TodayOut,
@@ -31,16 +33,16 @@ from app.schemas.hr import (
 from app.services.progress import is_overdue, waiting_on
 from app.services.today import days
 
-TOPICS: tuple[BriefTopic, ...] = ("where", "cause", "training", "outlook")
-_DEPARTMENTS = 4
+_MOST_POINTS = 5
 _SOON = "next 7 days"
 _AHEAD = re.compile(r"\b(?:due|starts?|starting|joins?)\b", re.IGNORECASE)
 _KEPT = 50
+# Words that carry the point of a fact, so a sentence about it must keep them.
+_POINT = ("mandatory training", "slipping", "urgent")
+_VERB = re.compile(r"\b(?:is|are|has|have|had|waits?|cannot|starts?|falls?|were|was)\b")
 # Short enough for two lines, and light enough to read once.
 _LONGEST = 130
 _MOST_NUMBERS = 3
-# With fewer true sentences than this, the AI's answer is not worth keeping.
-_ENOUGH = 2
 _PER_JOINER = re.compile(r"late steps (?:for (?:each|every)|per|a) joiner")
 # "In the next 7 days" is a stretch of time. "In 7 days" and "within 7 days" are deadlines.
 _DEADLINE = re.compile(r"\bwithin (?!the next)|\bin (?:7|seven) days\b", re.IGNORECASE)
@@ -52,28 +54,24 @@ _OWNER = {
     TaskParty.IT: "IT support",
 }
 
-SYSTEM = """You brief a senior HR leader who has one minute to see the whole picture of onboarding.
-They already have lists of people, so never write about one person. Show the pattern.
+SYSTEM = """You brief a senior HR leader who has one minute to see what matters most in onboarding.
+They already have lists of people, so never write about one person.
 
-Write exactly one sentence for each topic, using only the facts under that topic:
-"where": which department is most stuck for its size, and what makes it stand out. The first one
-listed is the most stuck.
-"cause": who or what holds up the most work across the company.
-"training": how things stand with mandatory training.
-"outlook": whether things are getting better or worse, and what the next days bring.
+You get the most important issues, most urgent first, each with its facts. Write exactly one
+sentence for each issue, in the same order, using only the facts of that issue.
+Always use the first fact of an issue, and one more if it explains more. Say the first number of
+every fact you use, with what it counts. Give the F labels you used in "facts", one or two of them.
 
-Each sentence has 10 to 18 words, at most 120 characters and at most three numbers.
-Join two facts when that explains more
-than one alone, and say what they mean together. Leave out facts that add little. Give the F labels
-you used in "facts", one or two of them, never more.
+Each sentence has 8 to 18 words, at most 120 characters and at most three numbers.
 Never add a fact, number, cause, effect, deadline or advice that is not in the facts. Copy numbers
-exactly. "3 days late" means the date passed 3 days ago. Keep the words "in the next 7 days".
+exactly. "3 days late" means the date passed 3 days ago. Keep the words "in the next 7 days", and
+keep the word "urgent" wherever a fact has it, and only there.
 Name at most one department in a sentence.
-Always use the first fact of a topic, and one more if it helps. Say the first number of every fact
-you use, with what it counts.
-Write calm, complete sentences with a verb, the way a trusted colleague speaks, such as "Onboarding
-is slipping, 4 points behind plan against 1 point a week ago, and 3 joiners start soon." No
-headings, no orders, no blame, no markdown, and no F labels inside a sentence."""
+Write full, natural sentences with a verb and small words like "the" and "are", the way a trusted
+colleague speaks. Write "4 joiners are late" and never "4 joiners late". Write numbers as digits.
+Example: "The Finance department is behind, with 4 late steps for each joiner against 2 overall."
+No headings, no orders, no blame, no
+markdown, and no F labels inside a sentence."""
 
 
 class Sentence(BaseModel):
@@ -86,31 +84,35 @@ class Sentence(BaseModel):
 class BriefDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    where: Sentence
-    cause: Sentence
-    training: Sentence
-    outlook: Sentence
+    points: list[Sentence]
 
-    def parts(self) -> dict[BriefTopic, Sentence]:
-        return {topic: getattr(self, topic) for topic in TOPICS}
+
+@dataclass(frozen=True)
+class Issue:
+    """Something wrong, with the facts that show it. The first fact says it on its own."""
+
+    facts: dict[str, str]
+    urgent: bool
 
 
 @dataclass(frozen=True)
 class BriefFacts:
-    """For each topic, its facts by label, most telling first. They hold no one's name."""
+    """What matters most, in order. No fact holds anyone's name."""
 
-    topics: dict[BriefTopic, dict[str, str]]
+    issues: tuple[Issue, ...]
     departments: tuple[str, ...]
+    # About check-in answers. HR sees it, and the AI never does.
+    private: str | None
 
     def prompt(self) -> str:
         return "\n\n".join(
-            "\n".join([topic.upper(), *(f"{label}: {text}" for label, text in facts.items())])
-            for topic, facts in self.topics.items()
+            "\n".join(["ISSUE", *(f"{label}: {text}" for label, text in issue.facts.items())])
+            for issue in self.issues
         )
 
     def version(self) -> str:
         """Changes whenever a fact changes."""
-        return hashlib.sha256(self.prompt().encode()).hexdigest()[:16]
+        return hashlib.sha256(f"{self.private}\n{self.prompt()}".encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -149,30 +151,109 @@ def _most_stuck(department: DepartmentOut) -> tuple[float, str]:
     return -department.overdue / department.joiners, department.name
 
 
-def _where(departments: Sequence[DepartmentOut], late: Late) -> Iterator[str]:
-    stuck = sorted((d for d in departments if d.overdue), key=_most_stuck)
-    if not stuck:
-        yield "No department has late steps."
+# Each area gives the facts of one issue, or nothing when all is well.
+
+
+def _check_ins(today: TodayOut) -> str | None:
+    low = [n for n in today.needs if n.kind == "check_in"]
+    if not low:
+        return None
+    need = "low check-in needs" if len(low) == 1 else "low check-ins need"
+    secret = sum(n.confidential for n in low)
+    shared = "in confidence" if secret == len(low) else f"{secret} of them in confidence"
+    return f"{len(low)} {need} your follow-up{f', {shared}' if secret else ''}."
+
+
+def _no_access(today: TodayOut) -> Iterator[str]:
+    locked = {n.assignment_id for n in today.needs if n.kind == "sign_up"}
+    if not locked:
         return
-    total, joiners = len(late), sum(d.joiners for d in departments)
-    for d in stuck[:_DEPARTMENTS]:
-        owners = Counter(owner for name, owner, _ in late if name == d.name)
-        owner, number = owners.most_common(1)[0]
-        yield (
-            f"The {d.name} department has {_each(d.overdue, d.joiners)} late steps for each "
-            f"joiner, against {_each(total, joiners)} across the company."
-        )
-        yield (
-            f"The {d.name} department has {d.overdue} of the {total} late steps, and "
-            f"{number} of those {_wait(number)} on {_OWNER[owner]}."
-        )
-    if len(stuck) > _DEPARTMENTS:
-        yield f"{len(stuck) - _DEPARTMENTS} more departments have late steps too."
+    first = sum(
+        c.kind == "joins" and c.day == today.day and c.assignment_id in locked
+        for c in today.coming_up
+    )
+    if len(locked) == 1:
+        yield f"1 joiner cannot sign in{', and their first day is today' if first else ' yet'}."
+    else:
+        also = f", and {first} of them {'has' if first == 1 else 'have'} their first day today"
+        yield f"{_people(len(locked))} cannot sign in{also if first else ' yet'}."
 
 
-def _cause(late: Late, today: TodayOut) -> Iterator[str]:
+def _escalations(waiting: Sequence[EscalationOut], now: datetime) -> Iterator[str]:
+    if not waiting:
+        return
+    urgent = sum(i.severity == "high" for i in waiting)
+    one = len(waiting) == 1
+    kind = "urgent " if urgent == len(waiting) else ""
+    some = f", {urgent} of them urgent" if urgent and not kind else ""
+    yield (
+        f"{len(waiting)} {kind}{'escalation is' if one else 'escalations are'} waiting for your "
+        f"approval{some}."
+    )
+    age = max((now - i.created_at).days for i in waiting)
+    if age:
+        yield f"The oldest escalation has waited {days(age)} for approval."
+    (name, number), *others = Counter(i.department for i in waiting).most_common()
+    if one:
+        return
+    if not others:
+        yield f"All {number} escalations are about the {name} department."
+    elif others[0][1] < number:
+        yield f"{number} escalations are about the {name} department, more than any other."
+
+
+def _training(late: Late, today: TodayOut) -> Iterator[str]:
+    behind = [s.training_days_late for s in today.stuck if s.training]
+    if not behind:
+        return
+    verb = "is" if len(behind) == 1 else "are"
+    yield (
+        f"{len(behind)} of {_people(today.figures.joiners)} {verb} late on mandatory "
+        f"training, by up to {days(max(behind))}."
+    )
+    (name, number), *others = Counter(
+        name for name, _, t in late if t.definition.is_compliance
+    ).most_common()
+    if others and others[0][1] < number:
+        yield f"{number} late mandatory trainings are in the {name} department, the most of any."
+
+
+def _not_ready(today: TodayOut) -> Iterator[str]:
+    joining = [c for c in today.coming_up if c.kind == "joins"]
+    left = sum(not c.ready for c in joining)
+    if left:
+        verb = "starts" if len(joining) == 1 else "start"
+        state = "and is not ready" if len(joining) == 1 else f"and {left} of them are not ready"
+        yield f"{_people(len(joining))} {verb} in the next 7 days, {state}."
+
+
+def _department(department: DepartmentOut, average: float, late: Late) -> Iterator[str]:
+    name = department.name
+    yield (
+        f"The {name} department is behind, with {_each(department.overdue, department.joiners)} "
+        f"late steps for each joiner, against {f'{average:.1f}'.removesuffix('.0')} across the "
+        "company."
+    )
+    owners = Counter(owner for place, owner, _ in late if place == name)
+    owner, number = owners.most_common(1)[0]
+    yield (
+        f"{number} of the {department.overdue} late steps in the {name} department "
+        f"{_wait(number)} on {_OWNER[owner]}."
+    )
+
+
+def _lagging(departments: Sequence[DepartmentOut], late: Late) -> list[list[str]]:
+    """Departments with more late steps for each joiner than the company has, worst first."""
+    joiners = sum(d.joiners for d in departments)
+    if not late or len(departments) < 2:
+        return []
+    average = len(late) / joiners
+    behind = [d for d in departments if d.overdue / d.joiners > average]
+    return [list(_department(d, average, late)) for d in sorted(behind, key=_most_stuck)]
+
+
+def _blocker(late: Late, today: TodayOut) -> Iterator[str]:
     if not late:
-        yield "Nothing is holding up onboarding, because no step is late."
         return
     owners = Counter(owner for _, owner, _ in late).most_common()
     most = [owner for owner, number in owners if number == owners[0][1]]
@@ -182,45 +263,15 @@ def _cause(late: Late, today: TodayOut) -> Iterator[str]:
             f"{_OWNER[most[0]]}, more than on anyone else."
         )
     else:
-        names = " and ".join(_OWNER[owner] for owner in most)
-        yield f"The {len(late)} late steps wait mostly on {names}, {owners[0][1]} each."
+        names = " and ".join(_OWNER[owner] for owner in most[:2])
+        yield f"{owners[0][1]} late steps each wait on {names}, more than on most others."
     steps = Counter(task.definition.title for _, _, task in late).most_common()
     title, number = steps[0]
-    if number > 1:
-        shared = len(steps) > 1 and steps[1][1] == number
-        rank = "one of the most common late steps" if shared else "the most common late step"
-        yield f"{title} is {rank}, late for {number} of {_people(today.figures.joiners)}."
-    else:
-        yield "No step is late for more than one joiner, so there is no shared weak spot."
-    missed = sum(bool(s.sessions) for s in today.stuck)
-    if missed:
-        have = "has" if missed == 1 else "have"
-        yield f"{_people(missed)} {have} missed time with a manager or buddy."
-
-
-def _training(late: Late, today: TodayOut) -> Iterator[str]:
-    behind = [s.training_days_late for s in today.stuck if s.training]
-    if behind:
-        verb = "is" if len(behind) == 1 else "are"
-        places = Counter(name for name, _, t in late if t.definition.is_compliance)
-        name, number = places.most_common(1)[0]
-        where = f", all in the {name} department" if len(places) == 1 and len(behind) > 1 else ""
-        where = f", in the {name} department" if len(behind) == 1 else where
+    if number > 1 and (len(steps) == 1 or steps[1][1] < number):
         yield (
-            f"{len(behind)} of {_people(today.figures.joiners)} {verb} late on mandatory "
-            f"training, by up to {days(max(behind))}{where}."
+            f"{title} is the most common late step, late for {number} of "
+            f"{_people(today.figures.joiners)}."
         )
-        if len(places) > 1:
-            yield (
-                f"The {name} department has {number} of the {places.total()} late mandatory "
-                "trainings, the most of any department."
-            )
-    else:
-        yield "Nobody is late on mandatory training."
-    due = sum(c.kind == "training" for c in today.coming_up)
-    if due:
-        fall = "mandatory training falls" if due == 1 else "mandatory trainings fall"
-        yield f"{due} more {fall} due in the next 7 days."
 
 
 def _against_plan(gap: int) -> str:
@@ -228,48 +279,65 @@ def _against_plan(gap: int) -> str:
     return "on plan" if gap == 0 else f"{points} {'behind' if gap > 0 else 'ahead of'} plan"
 
 
-def _outlook(overview: OverviewOut, today: TodayOut) -> Iterator[str]:
+def _slipping(overview: OverviewOut) -> Iterator[str]:
     gaps = [d.planned - d.percent for d in overview.daily_progress]
-    if len(gaps) > 7:
-        now, before = gaps[-1], gaps[-8]
-        trend = "slipping" if now > before else "catching up" if now < before else "holding steady"
-        yield (
-            f"Onboarding is {trend}: {_against_plan(now)} today, against "
-            f"{_against_plan(before)} a week ago."
-        )
+    if len(gaps) <= 7 or gaps[-1] <= max(0, gaps[-8]):
+        return
+    yield (
+        f"Onboarding is slipping, {_against_plan(gaps[-1])} today, against "
+        f"{_against_plan(gaps[-8])} a week ago."
+    )
     now = sum(d.completed_last_7_days for d in overview.departments)
     before = sum(d.completed_previous_7_days for d in overview.departments)
-    yield f"Joiners finished {now} steps this past week, against {before} the week before."
-    joining = [c for c in today.coming_up if c.kind == "joins"]
-    if joining:
-        verb = "starts" if len(joining) == 1 else "start"
-        gaps_left = sum(not c.ready for c in joining)
-        state = f"{gaps_left} of them not ready" if gaps_left else "all of them ready"
-        yield f"{_people(len(joining))} {verb} in the next 7 days, {state}."
-    else:
-        yield "Nobody starts in the next 7 days."
+    if now < before:
+        yield f"{now} steps were finished in the past week, against {before} the week before."
+
+
+def _little_support(today: TodayOut) -> Iterator[str]:
+    missed = sum(bool(s.sessions) for s in today.stuck)
+    if missed:
+        have = "has" if missed == 1 else "have"
+        yield f"{_people(missed)} {have} missed time with a manager or buddy."
+    ignored = sum(n.kind == "reminder" for n in today.needs)
+    if ignored:
+        alerts = "risk alert has" if ignored == 1 else "risk alerts have"
+        yield f"{ignored} {alerts} had no response from a manager."
 
 
 def gather_brief(
     overview: OverviewOut,
     joiners: Sequence[OnboardingAssignment],
     today: TodayOut,
+    queue: Sequence[EscalationOut],
 ) -> BriefFacts:
+    """Looks at every area, most urgent first, and keeps the first few that have a problem."""
     late = _late_steps(joiners, today.day)
-    found = {
-        "where": _where(overview.departments, late),
-        "cause": _cause(late, today),
-        "training": _training(late, today),
-        "outlook": _outlook(overview, today),
-    }
-    topics: dict[BriefTopic, dict[str, str]] = {}
-    number = 0
-    for topic in TOPICS:
-        topics[topic] = {}
-        for text in found[topic]:
-            number += 1
-            topics[topic][f"F{number}"] = text
-    return BriefFacts(topics, tuple(d.name for d in overview.departments))
+    waiting = [
+        i
+        for i in queue
+        if i.status != EscalationStatus.SENT and i.kind != EscalationKind.LOW_CHECK_IN
+    ]
+    lagging = _lagging(overview.departments, late)
+    private, no_access = _check_ins(today), list(_no_access(today))
+    ranked: list[tuple[bool, Iterable[str]]] = [
+        (True, no_access),
+        (True, _escalations(waiting, datetime.now(UTC))),
+        (True, _training(late, today)),
+        # Someone who cannot sign in is the same news.
+        (False, [] if no_access else _not_ready(today)),
+        (False, lagging[0] if lagging else []),
+        (False, _slipping(overview)),
+        (False, _blocker(late, today)),
+        (False, _little_support(today)),
+        (False, lagging[1] if len(lagging) > 1 else []),
+    ]
+    found = [(urgent, facts) for urgent, texts in ranked if (facts := list(texts))]
+    labels = count(1)
+    issues = [
+        Issue({f"F{next(labels)}": text for text in facts}, urgent)
+        for urgent, facts in found[: _MOST_POINTS - bool(private)]
+    ]
+    return BriefFacts(tuple(issues), tuple(d.name for d in overview.departments), private)
 
 
 def _late_steps(joiners: Sequence[OnboardingAssignment], today: date) -> Late:
@@ -284,18 +352,39 @@ def _late_steps(joiners: Sequence[OnboardingAssignment], today: date) -> Late:
 # Writing the brief
 
 
-def brief_by_rules(known: BriefFacts) -> BriefOut:
-    """Complete on its own, so the page never waits for the AI."""
+def _brief(known: BriefFacts, sentences: Sequence[Sentence], source: Source | None) -> BriefOut:
+    points = [
+        BriefPointOut(text=sentence.text.strip(), urgent=issue.urgent)
+        for issue, sentence in zip(known.issues, sentences, strict=True)
+    ]
+    if known.private:
+        points.insert(0, BriefPointOut(text=known.private, urgent=True))
+    if not points:
+        text = "Onboarding is going well. No step is late and no escalation is waiting."
+        points = [BriefPointOut(text=text, urgent=False)]
     return BriefOut(
-        points=[
-            BriefPointOut(topic=topic, text=next(iter(facts.values())))
-            for topic, facts in known.topics.items()
+        points=points,
+        citations=[
+            HrCitationOut(text=issue.facts[label], assignment_id=None)
+            for issue, sentence in zip(known.issues, sentences, strict=True)
+            for label in dict.fromkeys(sentence.facts)
+            if source
         ],
-        citations=[],
-        source="fallback",
-        degraded=True,
+        source=source or "fallback",
+        # With nothing to explain, there is nothing for the AI to add.
+        degraded=source is None and bool(known.issues),
         generated_at=datetime.now(UTC),
     )
+
+
+def _plain(issue: Issue) -> Sentence:
+    label, text = next(iter(issue.facts.items()))
+    return Sentence(text=text, facts=[label])
+
+
+def brief_by_rules(known: BriefFacts) -> BriefOut:
+    """Complete on its own, so the page never waits for the AI."""
+    return _brief(known, [_plain(issue) for issue in known.issues], None)
 
 
 def _about(text: str, departments: Sequence[str]) -> set[str]:
@@ -308,6 +397,11 @@ def _says(text: str, fact: str) -> bool:
     numbers = numbers_in(fact)
     if numbers and numbers[0] not in numbers_in(text):
         return False
+    # "5 cannot sign in, and 2 of them start today" must not become "5 start today".
+    if "today" in fact and "today" in text and not set(numbers) <= set(numbers_in(text)):
+        return False
+    if "up to" in fact and numbers[-1] in numbers_in(text) and "up to" not in text:
+        return False
     # What lies ahead must be said to be due or to start, or late things would seem to lie ahead.
     if _SOON in fact and not _AHEAD.search(text):
         return False
@@ -315,8 +409,8 @@ def _says(text: str, fact: str) -> bool:
     return not _PER_JOINER.search(fact) or bool(_PER_JOINER.search(text))
 
 
-def _is_true(topic: BriefTopic, part: Sentence, known: BriefFacts) -> bool:
-    text, facts, used = part.text.strip(), known.topics[topic], set(part.facts)
+def _is_true(part: Sentence, facts: dict[str, str], departments: Sequence[str]) -> bool:
+    text, used = part.text.strip(), set(part.facts)
     if not text or len(text) > _LONGEST or _DEADLINE.search(text):
         return False
     if not 1 <= len(used) <= 2 or not used <= facts.keys() or next(iter(facts)) not in used:
@@ -327,39 +421,34 @@ def _is_true(topic: BriefTopic, part: Sentence, known: BriefFacts) -> bool:
         return False
     # One department at a time, so its numbers cannot be given to another.
     source = " ".join(facts[label] for label in used)
-    named, known_there = _about(text, known.departments), _about(source, known.departments)
+    if not _VERB.search(text) or any((p in text.lower()) != (p in source) for p in _POINT):
+        return False
+    named, known_there = _about(text, departments), _about(source, departments)
     if len(known_there) > 1 or not named <= known_there:
         return False
     return supported_by(text, source) and all(_says(text, facts[label]) for label in used)
 
 
-def _checked(draft: BriefDraft, known: BriefFacts) -> dict[BriefTopic, Sentence]:
-    """The AI's sentences that hold up. Rules say the rest."""
-    return {t: part for t, part in draft.parts().items() if _is_true(t, part, known)}
+def _checked(draft: BriefDraft, known: BriefFacts) -> list[Sentence | None]:
+    """For each issue, the AI's sentence if it holds up."""
+    return [
+        next((p for p in draft.points if _is_true(p, issue.facts, known.departments)), None)
+        for issue in known.issues
+    ]
 
 
 def write_brief(known: BriefFacts, providers: list[Provider], cache: BriefCache) -> BriefOut:
     def mostly_true(draft: BriefDraft) -> bool:
-        return len(_checked(draft, known)) >= _ENOUGH
+        found = _checked(draft, known)
+        return 2 * sum(part is not None for part in found) >= len(found)
 
+    if not known.issues:
+        return brief_by_rules(known)
     result = generate(providers, SYSTEM, known.prompt(), BriefDraft, mostly_true, {})
     if result is None:
         return brief_by_rules(known)
     draft, source = result
-    parts = _checked(draft, known)
-    for topic, facts in known.topics.items():
-        label, text = next(iter(facts.items()))
-        parts.setdefault(topic, Sentence(text=text, facts=[label]))
-    brief = BriefOut(
-        points=[BriefPointOut(topic=t, text=parts[t].text.strip()) for t in TOPICS],
-        citations=[
-            HrCitationOut(text=known.topics[topic][label], assignment_id=None)
-            for topic in TOPICS
-            for label in dict.fromkeys(parts[topic].facts)
-        ],
-        source=source,
-        degraded=False,
-        generated_at=datetime.now(UTC),
-    )
+    kept = zip(known.issues, _checked(draft, known), strict=True)
+    brief = _brief(known, [part or _plain(issue) for issue, part in kept], source)
     cache.keep(known.version(), brief)
     return brief
