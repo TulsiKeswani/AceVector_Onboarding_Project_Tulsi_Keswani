@@ -98,6 +98,7 @@ class EscalationKind(StrEnum):
     WORK_OVERDUE = "work_overdue"
     LOW_CHECK_IN = "low_check_in"
     RAISED_BY_HR = "raised_by_hr"
+    JOINER_MESSAGE = "joiner_message"
 
 
 class TemplateStatus(StrEnum):

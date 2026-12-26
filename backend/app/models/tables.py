@@ -404,6 +404,11 @@ class Escalation(RecordMixin, Base):
         ),
         Index("ix_escalations_status_created_at", "status", "created_at"),
         CheckConstraint("NOT confidential OR note_id IS NULL", name="confidential_has_no_note"),
+        CheckConstraint(
+            "(kind = 'joiner_message') = (joiner_message IS NOT NULL) "
+            "AND (joiner_message IS NULL OR confidential)",
+            name="joiner_message_is_confidential",
+        ),
     )
 
     assignment_id: Mapped[uuid.UUID] = mapped_column(
@@ -426,6 +431,9 @@ class Escalation(RecordMixin, Base):
     decided_at: Mapped[datetime | None]
     # When the message went out: to the manager, or to the joiner if it is confidential.
     sent_at: Mapped[datetime | None]
+    sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # What the joiner wrote to HR in private. Lists never include it: opening it is recorded.
+    joiner_message: Mapped[str | None] = mapped_column(String(2000))
     resolution: Mapped[str | None] = mapped_column(String(2000))
     # The note the manager received, when it was sent to them.
     note_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hr_manager_notes.id"))
