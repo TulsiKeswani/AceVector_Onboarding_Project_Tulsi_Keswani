@@ -72,6 +72,7 @@ const overview: Overview = {
 const joiner: HrJoiner = {
   assignment_id: "a1",
   full_name: "Sneha Iyer",
+  photo_id: null,
   email: "sneha.iyer@example.com",
   designation: "People Operations Associate",
   department: "HR",
@@ -350,6 +351,7 @@ const today: Today = {
       waiting_on: ["Sneha Iyer", "IT support"],
     },
   ],
+  progress: [],
   coming_up: [
     {
       kind: "joins",

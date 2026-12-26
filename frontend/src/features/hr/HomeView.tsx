@@ -9,6 +9,7 @@ import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../component
 import { Badge, Empty, Loaded } from "../../components/ui";
 import { Analysis } from "./Analysis";
 import { FullList } from "./FullList";
+import { PeopleProgress, PersonRow, byRole } from "./PeopleProgress";
 import { useFilters } from "./useFilters";
 
 /** Rows on the page itself, however long the list is. */
@@ -344,6 +345,19 @@ function OpenList({ today }: { today: Today }) {
         <FullList {...shared} title="Next 7 days" items={today.coming_up} row={weekRow(today.day, true)}
           words={(c) => `${c.joiner_name} ${c.title} ${c.detail}`} />
       );
+    case "team": {
+      const roles = byRole(today.progress).map(([role]) => role);
+      return (
+        <FullList
+          {...shared}
+          title="How candidates are doing"
+          items={today.progress.filter((p) => !roles.includes(values.only) || p.role === values.only)}
+          row={(p) => <PersonRow key={p.assignment_id} person={p} showRole />}
+          words={(p) => `${p.full_name} ${p.role}`}
+          choices={roles.toSorted().map((role) => [role, role])}
+        />
+      );
+    }
     default:
       return null;
   }
@@ -389,6 +403,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                   row={weekRow(today.day)}
                 />
               </div>
+              <PeopleProgress people={today.progress} />
               <Analysis />
               <OpenList today={today} />
             </>

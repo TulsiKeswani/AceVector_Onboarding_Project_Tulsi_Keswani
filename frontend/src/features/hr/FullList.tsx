@@ -60,7 +60,7 @@ export function FullList<T>({ title, items, row, words, choices, values, offset,
             <input
               type="search"
               aria-label={`Search ${title}`}
-              placeholder="Search by name, step or person"
+              placeholder="Search this list"
               className={`${inputStyle} pl-9`}
               value={values.search}
               onChange={(event) => set("search", event.target.value)}
