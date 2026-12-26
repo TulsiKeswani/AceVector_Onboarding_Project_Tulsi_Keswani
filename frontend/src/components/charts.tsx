@@ -6,7 +6,7 @@ import type { Party } from "../api/types";
 import { Card } from "./ui";
 
 /** Finished work, late work, and the pale tone for what is still to come. */
-export const chartColor = { main: "#0a6c9e", late: "#dc3c3d", soft: "#c3d5df" };
+export const chartColor = { main: "#0a6c9e", late: "#dc3c3d", soft: "#c3d5df", planned: "#6b8796" };
 
 /** Each owner keeps one colour everywhere. Checked to be told apart with colour blindness. */
 export const ownerColor: Record<Party, string> = {
@@ -16,11 +16,6 @@ export const ownerColor: Record<Party, string> = {
   hr: "#7d5bd0",
   it: "#d64c8c",
 };
-
-const groupColors = [chartColor.main, "#eb6834", "#1baa8a", "#7d5bd0", "#d64c8c"];
-
-/** One colour for each group, in a fixed order. Any beyond the fifth share a grey. */
-export const groupColor = (index: number) => groupColors[index] ?? "#8496a1";
 
 /** The numbers behind a chart, also shown as a table for anyone who prefers one. */
 export interface ChartTable {
@@ -148,13 +143,12 @@ export interface Column {
   to?: string;
 }
 
-/** Upright bars on one shared scale. `stacked` piles the values of one column up. */
-export function Columns({ items, max, unit = "", colors = [chartColor.main], stacked, tall }: {
+/** Upright bars on one shared scale. */
+export function Columns({ items, max, unit = "", colors = [chartColor.main], tall }: {
   items: Column[];
   max: number;
   unit?: string;
   colors?: string[];
-  stacked?: boolean;
   tall?: boolean;
 }) {
   const height = tall ? "h-72" : "h-44";
@@ -164,46 +158,22 @@ export function Columns({ items, max, unit = "", colors = [chartColor.main], sta
       {unit}
     </span>
   );
-  const pile = (values: number[]) => {
-    const total = values.reduce((sum, v) => sum + v, 0);
-    return (
-      <span
-        className="relative flex w-3/5 max-w-9 flex-col-reverse gap-0.5"
-        style={{ height: `${(total / max) * 100}%` }}
-      >
-        {total > 0 && number(total)}
-        {values.map(
-          (value, i) =>
-            value > 0 && (
-              <span
-                key={colors[i]}
-                aria-hidden
-                className="ace-rise block min-h-0 rounded-sm transition-opacity group-hover:opacity-80"
-                style={{ background: colors[i], flex: value }}
-              />
-            ),
-        )}
-      </span>
-    );
-  };
   const bars = ({ values }: Column) => (
     <span className={`flex ${height} items-end justify-center gap-0.5`}>
-      {stacked
-        ? pile(values)
-        : values.map((value, i) => (
-            <span
-              key={colors[i]}
-              className="relative block w-2/5 max-w-9"
-              style={{ height: `${(value / max) * 100}%` }}
-            >
-              {number(value)}
-              <span
-                aria-hidden
-                className="ace-rise block h-full rounded-t transition-opacity group-hover:opacity-80"
-                style={{ background: colors[i] }}
-              />
-            </span>
-          ))}
+      {values.map((value, i) => (
+        <span
+          key={colors[i]}
+          className="relative block w-2/5 max-w-9"
+          style={{ height: `${(value / max) * 100}%` }}
+        >
+          {number(value)}
+          <span
+            aria-hidden
+            className="ace-rise block h-full rounded-t transition-opacity group-hover:opacity-80"
+            style={{ background: colors[i] }}
+          />
+        </span>
+      ))}
     </span>
   );
   return (
@@ -242,7 +212,8 @@ export function Columns({ items, max, unit = "", colors = [chartColor.main], sta
 
 /** One measure over time. The latest point is marked, and each point explains itself on hover. */
 export function AreaLine({ points, max, unit = "", describe }: {
-  points: { label: string; value: number; tip: string }[];
+  /** `planned` draws a second, dashed line to compare with. */
+  points: { label: string; value: number; planned?: number; tip: string }[];
   max: number;
   unit?: string;
   describe: string;
@@ -251,6 +222,9 @@ export function AreaLine({ points, max, unit = "", describe }: {
   const x = (i: number) => ((i + 0.5) / points.length) * 100;
   const y = (value: number) => 100 - (value / max) * 100;
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`).join(" ");
+  const planned = points
+    .flatMap((p, i) => (p.planned === undefined ? [] : `${x(i)} ${y(p.planned)}`))
+    .join(" L");
   const last = points.length - 1;
   // Only as many dates as fit, always keeping the latest. A phone shows every second one.
   const every = Math.ceil(points.length / 8);
@@ -272,6 +246,16 @@ export function AreaLine({ points, max, unit = "", describe }: {
               fill={chartColor.main}
               fillOpacity={0.12}
             />
+            {planned && (
+              <path
+                d={`M${planned}`}
+                fill="none"
+                stroke={chartColor.planned}
+                strokeWidth={2}
+                strokeDasharray="5 5"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             <path
               d={line}
               fill="none"
@@ -336,11 +320,10 @@ const RADIUS = 42;
 const ROUND = 2 * Math.PI * RADIUS;
 
 /** Parts of one whole. The list beside it names every part, so colour is never the only clue. */
-export function Donut({ slices, unit, dark }: {
+export function Donut({ slices, unit }: {
   slices: Slice[];
   /** What is being counted, for example "joiners". */
   unit: string;
-  dark?: boolean;
 }) {
   const [active, setActive] = useState<string | null>(null);
   const total = slices.reduce((sum, s) => sum + s.value, 0);
@@ -377,7 +360,7 @@ export function Donut({ slices, unit, dark }: {
         </svg>
         <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-4xl leading-none font-bold">{shown ? shown.value : total}</span>
-          <span className={`mt-1 max-w-24 text-sm ${dark ? "text-white/80" : "text-muted"}`}>
+          <span className="mt-1 max-w-24 text-sm text-muted">
             {shown ? shown.label : unit}
           </span>
         </span>
@@ -388,9 +371,7 @@ export function Donut({ slices, unit, dark }: {
             <>
               <span aria-hidden className="size-3 rounded-full" style={{ background: color }} />
               <span className="flex-1 text-sm">{label}</span>
-              {note && (
-                <span className={`text-sm ${dark ? "text-white/70" : "text-muted"}`}>{note}</span>
-              )}
+              {note && <span className="text-sm text-muted">{note}</span>}
               <span className="min-w-6 text-right font-bold tabular-nums">{value}</span>
             </>
           );
@@ -407,7 +388,7 @@ export function Donut({ slices, unit, dark }: {
                   {...point}
                   onFocus={point.onMouseEnter}
                   onBlur={point.onMouseLeave}
-                  className={`${shape} ${dark ? "hover:bg-white/10 focus-visible:outline-white" : "hover:bg-canvas"}`}
+                  className={`${shape} hover:bg-canvas`}
                 >
                   {row}
                 </Link>
@@ -421,24 +402,5 @@ export function Donut({ slices, unit, dark }: {
         })}
       </ul>
     </div>
-  );
-}
-
-/** A small circle that fills with progress. The number stands beside it. */
-export function Ring({ percent }: { percent: number }) {
-  return (
-    <svg viewBox="0 0 100 100" aria-hidden className="size-12 -rotate-90">
-      <circle cx={50} cy={50} r={RADIUS} fill="none" strokeWidth={14} className="stroke-ace-soft" />
-      <circle
-        cx={50}
-        cy={50}
-        r={RADIUS}
-        fill="none"
-        stroke={chartColor.main}
-        strokeWidth={14}
-        strokeLinecap="round"
-        strokeDasharray={`${(percent / 100) * ROUND} ${ROUND}`}
-      />
-    </svg>
   );
 }

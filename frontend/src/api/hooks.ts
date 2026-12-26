@@ -5,6 +5,7 @@ import { ApiError, NetworkError, api } from "./client";
 import type {
   ActionItem,
   Alert,
+  Brief,
   BuddyOption,
   BuddyThread,
   DemoOptions,
@@ -12,7 +13,6 @@ import type {
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
-  HrSummary,
   JoinerCard,
   JoinerDetail,
   Journey,
@@ -29,6 +29,7 @@ import type {
   Survey,
   Template,
   TemplateSummary,
+  Today,
   WorkItem,
 } from "./types";
 
@@ -93,7 +94,16 @@ export const useWork = (filters: Record<string, string>, offset = 0) =>
 export const useSuggestedNotes = (offset = 0) =>
   usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
 export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
-export const useQuickSummary = () => useData<HrSummary>("/hr/summary");
+export const useToday = () => useData<Today>("/hr/today");
+/** The AI's brief for these facts. Asked for once, and again only when the facts change. */
+export const useBrief = (today: Today) =>
+  useQuery({
+    queryKey: ["/hr/today/brief", today.version],
+    queryFn: () => api.post<Brief>("/hr/today/brief"),
+    enabled: today.brief.degraded && today.figures.joiners > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
 export const useEscalations = (filters: Record<string, string>, offset = 0) =>
   usePage<Escalation>("/hr/escalations", filters, offset);
 export const useTemplates = () => useData<TemplateSummary[]>("/hr/templates");

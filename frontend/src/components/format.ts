@@ -125,6 +125,18 @@ export function shortDate(date: string): string {
   return dayFormat.format(new Date(year, month - 1, day));
 }
 
+const fullFormat = new Intl.DateTimeFormat("en-IN", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/** Such as "Monday, 12 January". */
+export function fullDate(date: string): string {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  return fullFormat.format(new Date(year, month - 1, day));
+}
+
 /** Such as "Day 9 of 90", or the start date before they join. */
 export function dayText(joiner: { current_day: number; joining_date: string }): string {
   const day = joiner.current_day;
@@ -133,4 +145,6 @@ export function dayText(joiner: { current_day: number; joining_date: string }): 
 
 export const dayOf = (moment: string) => dayFormat.format(new Date(moment));
 export const dateAndTime = (moment: string) => timeFormat.format(new Date(moment));
+const clockFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
+export const timeOf = (moment: string) => clockFormat.format(new Date(moment));
 export const firstName = (name: string) => name.split(" ")[0] ?? name;

@@ -19,14 +19,14 @@ export function SideShell({ me, tabs, onAsk, children }: {
   const signOut = useSignOut(me);
   return (
     <div className="ace-look min-h-dvh bg-canvas lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <header className="flex flex-wrap items-center justify-between gap-x-3 bg-linear-to-b from-ace-navy to-ace-petrol text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:flex-nowrap lg:items-stretch lg:overflow-x-hidden lg:overflow-y-auto lg:px-3 lg:py-6">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 bg-linear-to-b from-ace-navy to-ace-petrol text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:flex-nowrap lg:items-stretch lg:overflow-x-hidden lg:overflow-y-auto lg:px-3 lg:py-4">
         <div className="px-4 pt-3 lg:px-2 lg:pt-0">
           <Brand logoOnly />
           <p className="mt-1.5 text-sm font-semibold text-white/80 lg:mt-4 lg:text-base">{dashboardName(me)}</p>
         </div>
         <nav
           aria-label="Main"
-          className="order-last mt-2 flex w-full overflow-x-auto px-2 [scrollbar-width:none] lg:order-none lg:mt-6 lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0"
+          className="order-last mt-2 flex w-full overflow-x-auto px-2 [scrollbar-width:none] lg:order-none lg:mt-4 lg:flex-1 lg:flex-col lg:overflow-visible lg:px-0"
         >
           {tabs.map(({ to, label, icon: Icon, count, end }) => (
             <NavLink
@@ -74,7 +74,7 @@ export function SideShell({ me, tabs, onAsk, children }: {
           </button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl px-4 py-5 lg:px-8">{children}</main>
     </div>
   );
 }

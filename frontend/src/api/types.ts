@@ -439,9 +439,7 @@ export interface Overview {
   feedback: { given: number; joiners: number; joiners_without: number };
   stages: Record<Stage, number>;
   /** Share of all running plans done at the end of each day, oldest first. */
-  daily_progress: { day: string; percent: number; joiners: number }[];
-  /** Check-ins answered each week by department name, oldest first. Never scores. */
-  weekly_check_ins: { start: string; answers: Record<string, number> }[];
+  daily_progress: { day: string; percent: number; planned: number; joiners: number }[];
   pulse_alerts: number;
   pending_escalations: number;
 }
@@ -556,9 +554,69 @@ export interface HrAnswer {
   degraded: boolean;
 }
 
-export interface HrSummary extends HrAnswer {
-  actions: string[];
+export interface Brief {
+  headline: string;
+  points: string[];
+  citations: HrAnswer["citations"];
+  source: HrAnswer["source"];
+  degraded: boolean;
   generated_at: string;
+}
+
+/** Something only HR can move. */
+export interface Need {
+  kind: "check_in" | "sign_up" | "approval" | "step" | "buddy";
+  assignment_id: string;
+  task_id: string | null;
+  joiner_name: string;
+  title: string;
+  detail: string;
+  confidential: boolean;
+  urgent: boolean;
+}
+
+/** A joiner with late steps: what is missing, and who has to act. */
+export interface Stuck {
+  assignment_id: string;
+  joiner_name: string;
+  band: Band;
+  late_steps: number;
+  days_late: number;
+  missing: string[];
+  training: string[];
+  training_days_late: number;
+  sessions: string[];
+  waiting_on: string[];
+}
+
+export interface ComingUp {
+  kind: "joins" | "review" | "check_in" | "training";
+  day: string;
+  assignment_id: string;
+  joiner_name: string;
+  title: string;
+  detail: string;
+  ready: boolean;
+}
+
+/** HR's first page. */
+export interface Today {
+  day: string;
+  figures: {
+    joiners: number;
+    on_track: number;
+    at_risk: number;
+    delayed: number;
+    late_steps: number;
+    training_late: number;
+    sessions_missed: number;
+    finished_today: number;
+  };
+  needs: Need[];
+  stuck: Stuck[];
+  coming_up: ComingUp[];
+  brief: Brief;
+  version: string;
 }
 
 export interface DemoOptions {
