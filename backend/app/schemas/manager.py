@@ -62,7 +62,15 @@ class TeamFiguresOut(BaseModel):
 class ActionItemOut(BaseModel):
     """Something only the manager can move forward."""
 
-    kind: Literal["review", "link", "task", "assign_buddy", "plan_one_on_one", "finish_one_on_one"]
+    kind: Literal[
+        "review",
+        "link",
+        "session",
+        "task",
+        "assign_buddy",
+        "plan_one_on_one",
+        "finish_one_on_one",
+    ]
     assignment_id: uuid.UUID
     joiner_name: str
     task_id: uuid.UUID | None

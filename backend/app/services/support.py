@@ -1,6 +1,7 @@
 """The joiner's support hub: people, support actions, shared notes and resources."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import Select, func, or_, select
@@ -16,7 +17,12 @@ from app.models import (
     SupportIntervention,
     User,
 )
-from app.models.enums import EscalationKind, EscalationStatus, InterventionStatus
+from app.models.enums import (
+    EscalationKind,
+    EscalationStatus,
+    InterventionStatus,
+    InterventionType,
+)
 from app.schemas.common import Pagination, Saved
 from app.schemas.joiner import (
     HrMessageOut,
@@ -177,6 +183,32 @@ def acknowledge_intervention(session: Session, actor: Actor, intervention_id: uu
     if item.status == InterventionStatus.OPEN:
         item.status = InterventionStatus.ACKNOWLEDGED
         audit.record(session, actor, "intervention", item.id, "acknowledge")
+    return Saved(id=item.id, status=item.status)
+
+
+def _help_requests() -> Select[SupportIntervention]:
+    """What managers raised with IT or HR that nobody has dealt with yet."""
+    return select(SupportIntervention).where(
+        SupportIntervention.type == InterventionType.ESCALATION,
+        SupportIntervention.status != InterventionStatus.COMPLETED,
+    )
+
+
+def help_requests(
+    session: Session, joiners: Sequence[OnboardingAssignment]
+) -> list[SupportIntervention]:
+    query = _help_requests().where(SupportIntervention.assignment_id.in_([a.id for a in joiners]))
+    return list(session.scalars(query.order_by(SupportIntervention.created_at)))
+
+
+def close_help_request(session: Session, actor: Actor, item_id: uuid.UUID) -> Saved:
+    item = session.scalar(
+        _help_requests().where(SupportIntervention.id == item_id).with_for_update()
+    )
+    if item is None:
+        raise NotFoundError("That request was not found, or is already done.")
+    item.status = InterventionStatus.COMPLETED
+    audit.record(session, actor, "intervention", item.id, "complete")
     return Saved(id=item.id, status=item.status)
 
 

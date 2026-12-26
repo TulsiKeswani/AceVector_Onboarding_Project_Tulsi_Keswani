@@ -138,13 +138,15 @@ class HrJoinerOut(BaseModel):
 
 
 class SupportStatusOut(BaseModel):
-    """That support happened, without what was said."""
+    """That support happened, without what was said, unless it was a request for HR's help."""
 
     id: uuid.UUID
     type: InterventionType
     status: InterventionStatus
     scheduled_at: datetime | None
     created_at: datetime
+    # Only for a request to IT or HR.
+    message: str | None
 
 
 class HrNoteSentOut(BaseModel):
@@ -265,6 +267,8 @@ class WorkItemOut(BaseModel):
     is_compliance: bool
     due_date: date
     is_overdue: bool
+    # When the manager last asked for this to move.
+    reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.
     for_hr: bool
 
@@ -312,6 +316,7 @@ class TemplateTaskOut(BaseModel):
     requires_review: bool
     is_compliance: bool
     needs_link: bool
+    needs_session: bool
     survey_checkpoint: int | None
     guide: str | None
     # Written for this role, not one of the steps every new joiner gets.
@@ -387,6 +392,8 @@ class TemplateTaskIn(RequestModel):
     requires_review: bool = False
     # The manager is asked for the link a few days before the step is due.
     needs_link: bool = False
+    # Held at a set time. Whoever is accountable is asked to set it a few days before.
+    needs_session: bool = False
 
     @model_validator(mode="after")
     def _makes_sense(self) -> Self:
@@ -421,6 +428,7 @@ class IdeaOut(BaseModel):
     consulted: list[TaskParty]
     informed: list[TaskParty]
     needs_link: bool
+    needs_session: bool = False
     # The role whose plan this step is from. Empty when the AI wrote it.
     from_role: str | None
 
@@ -548,7 +556,16 @@ class NeedOut(BaseModel):
     """Something only HR can move. A person always takes the action."""
 
     kind: Literal[
-        "message", "check_in", "sign_up", "approval", "step", "follow_up", "reminder", "buddy"
+        "message",
+        "check_in",
+        "sign_up",
+        "approval",
+        "help",
+        "session",
+        "step",
+        "follow_up",
+        "reminder",
+        "buddy",
     ]
     assignment_id: uuid.UUID
     task_id: uuid.UUID | None = None

@@ -56,6 +56,13 @@ class SubmissionOut(BaseModel):
     submitted_at: datetime | None
 
 
+class SessionOut(BaseModel):
+    """When and where a step happens."""
+
+    starts_at: datetime
+    place: str
+
+
 class TaskOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -76,6 +83,11 @@ class TaskOut(BaseModel):
     needs_link: bool
     external_link: str | None
     link_requested: bool
+    # Held at a set time. `session` stays empty until someone sets it.
+    needs_session: bool
+    session: SessionOut | None
+    # When the manager last reminded whoever this waits on. Never shown to the joiner.
+    reminded_at: datetime | None
     # Only for the person who did the work and whoever approves it.
     submission: SubmissionOut | None
     contacts: list[ContactOut]
@@ -98,6 +110,16 @@ class FocusOut(BaseModel):
     task_id: uuid.UUID | None
 
 
+class SessionTodayOut(BaseModel):
+    """A session today or tomorrow, so the joiner does not miss it."""
+
+    task_id: uuid.UUID
+    title: str
+    starts_at: datetime
+    place: str
+    is_today: bool
+
+
 class JourneyOut(BaseModel):
     full_name: str
     designation: str
@@ -110,6 +132,7 @@ class JourneyOut(BaseModel):
     pace: Pace
     phases: list[PhaseProgressOut]
     focus: FocusOut
+    sessions: list[SessionTodayOut]
     tasks: list[TaskOut]
 
 
@@ -219,6 +242,8 @@ class TaskActionIn(RequestModel):
     link: str | None = Field(default=None, max_length=2048)
     due_date: date | None = None
     status: TaskStatus | None = None
+    session_at: AwareDatetime | None = None
+    place: str | None = Field(default=None, max_length=500)
 
 
 class QuestionIn(RequestModel):

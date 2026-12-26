@@ -73,6 +73,7 @@
       "responsible": "joiner",
       "accountable": "hr",
       "due_day": 1,
+      "needs_session": true,
       "resource": "company_overview"
     },
     {
@@ -82,7 +83,8 @@
       "phase": "onboarding",
       "responsible": "it",
       "accountable": "hr",
-      "due_day": 1
+      "due_day": 1,
+      "needs_session": true
     },
     {
       "key": "meet_buddy_team",
@@ -91,7 +93,8 @@
       "phase": "onboarding",
       "responsible": "buddy",
       "accountable": "manager",
-      "due_day": 1
+      "due_day": 1,
+      "needs_session": true
     },
     {
       "key": "job_training",
@@ -101,6 +104,7 @@
       "responsible": "joiner",
       "accountable": "manager",
       "due_day": 5,
+      "needs_session": true,
       "requires_review": true
     },
     {
@@ -111,6 +115,7 @@
       "responsible": "joiner",
       "accountable": "hr",
       "due_day": 7,
+      "needs_session": true,
       "requires_review": true,
       "is_compliance": true,
       "resource": "posh_pii_guide"

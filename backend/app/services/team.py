@@ -61,6 +61,8 @@ from app.services.progress import (
     due_date_for,
     expected_percent,
     is_overdue,
+    needs_time,
+    session_is_ahead,
     waiting_on,
 )
 from app.services.risk import Readiness, SignalCode, assess
@@ -259,9 +261,15 @@ def list_joiners(
     return cards[offset : offset + limit], page
 
 
+def _must_set_time(task: TaskInstance, today: date) -> bool:
+    return task.definition.accountable == TaskParty.MANAGER and needs_time(task, today)
+
+
 def needs_manager_now(task: TaskInstance, today: date) -> bool:
     """Waiting on the manager, and not just a later step that has yet to come up."""
-    if waiting_on(task) != TaskParty.MANAGER:
+    if _must_set_time(task, today):
+        return True
+    if waiting_on(task) != TaskParty.MANAGER or session_is_ahead(task):
         return False
     if task.link_requested_at is not None and task.external_link is None:
         return True
@@ -276,6 +284,8 @@ def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
         kind = "review"
     elif task.link_requested_at is not None and task.external_link is None:
         kind = "link"
+    elif _must_set_time(task, today):
+        kind = "session"
     return ActionItemOut.model_validate(
         {
             "kind": kind,

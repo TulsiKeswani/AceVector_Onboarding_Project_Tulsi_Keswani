@@ -84,7 +84,7 @@ def test_manager_reviews_work_and_joiner_cannot(actor, task):
 def test_only_hr_verifies_compliance(actor, task):
     posh = task("Sneha Iyer", "posh_pii_training")
     posh.status = TaskStatus.SUBMITTED
-    assert allowed_task_actions(actor("Ananya Sharma"), posh) == set()
+    assert allowed_task_actions(actor("Ananya Sharma"), posh) == {TaskAction.REMIND}
     assert allowed_task_actions(actor("Meera Nair"), posh) == {
         TaskAction.APPROVE,
         TaskAction.REQUEST_CHANGES,
@@ -94,7 +94,10 @@ def test_only_hr_verifies_compliance(actor, task):
 
 def test_hr_acts_for_it(actor, task):
     setup = task("Sneha Iyer", "workspace_setup")
-    assert allowed_task_actions(actor("Meera Nair"), setup) == {TaskAction.START}
+    assert allowed_task_actions(actor("Meera Nair"), setup) == {
+        TaskAction.START,
+        TaskAction.SET_SESSION,
+    }
     assert allowed_task_actions(actor("Sneha Iyer"), setup) == set()
 
 

@@ -65,6 +65,12 @@ def miss_training(
     task.status, task.due_date = TaskStatus.NOT_STARTED, today - timedelta(days=1)
     task.submitted_at = task.completed_at = task.completed_by = None
     task.submission_note = task.submission_link = None
+    # The session was held and they missed it. Without a time, it would be HR who is late.
+    if task.session_at is None or task.session_at > datetime.now(UTC):
+        task.session_at, task.session_place = (
+            datetime.now(UTC) - timedelta(days=1),
+            "Sample session",
+        )
     after = {"status": task.status.value, "due_date": task.due_date.isoformat()}
     audit.record(session, actor, "task", task.id, "demo", before=before, after=after, reason=REASON)
     session.flush()

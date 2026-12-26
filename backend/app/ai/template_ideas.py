@@ -132,6 +132,7 @@ def gather_role(
                 consulted=[TaskParty(p) for p in task.consulted],
                 informed=[TaskParty(p) for p in task.informed],
                 needs_link=task.is_dynamic_slot,
+                needs_session=task.needs_session,
                 from_role=task.template.designation,
             )
         )

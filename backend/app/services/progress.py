@@ -1,10 +1,15 @@
 """Progress calculations shared by all three dashboards. No database access."""
 
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
+from app.core.settings import get_settings
 from app.models import TaskInstance
 from app.models.enums import Phase, TaskParty, TaskStatus
+
+# How long before a session is due that someone is asked to set its time.
+SET_TIME_BEFORE = timedelta(days=3)
 
 
 def due_date_for(joining_date: date, due_day: int) -> date:
@@ -22,6 +27,39 @@ def is_overdue(task: TaskInstance, today: date) -> bool:
     return task.status != TaskStatus.COMPLETED and task.due_date < today
 
 
+def session_day(task: TaskInstance) -> date | None:
+    if task.session_at is None:
+        return None
+    return task.session_at.astimezone(ZoneInfo(get_settings().app_timezone)).date()
+
+
+def session_is_ahead(task: TaskInstance) -> bool:
+    """The time is set and has not come yet, so there is nothing to chase."""
+    return (
+        task.status == TaskStatus.NOT_STARTED
+        and task.session_at is not None
+        and task.session_at > datetime.now(UTC)
+    )
+
+
+def needs_time(task: TaskInstance, today: date) -> bool:
+    """A session is near or late, and nobody has said when it is."""
+    return (
+        task.definition.needs_session
+        and task.status == TaskStatus.NOT_STARTED
+        and task.session_at is None
+        and task.due_date <= today + SET_TIME_BEFORE
+    )
+
+
+def _held_up_by_session(task: TaskInstance) -> bool:
+    """No time has been set, or it was set for after the due date and has not come yet."""
+    if not task.definition.needs_session or task.status != TaskStatus.NOT_STARTED:
+        return False
+    day = session_day(task)
+    return day is None or (day > task.due_date and session_is_ahead(task))
+
+
 def waiting_on(task: TaskInstance) -> TaskParty | None:
     """Who has to act next. Keeps joiners from being blamed for other people's delays."""
     if task.status == TaskStatus.COMPLETED:
@@ -32,6 +70,8 @@ def waiting_on(task: TaskInstance) -> TaskParty | None:
         return TaskParty.MANAGER
     if task.definition.responsible == TaskParty.BUDDY and task.assignment.buddy_id is None:
         return TaskParty.MANAGER
+    if task.definition.responsible == TaskParty.JOINER and _held_up_by_session(task):
+        return task.definition.accountable
     return task.definition.responsible
 
 

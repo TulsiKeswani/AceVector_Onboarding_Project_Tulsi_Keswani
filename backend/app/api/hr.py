@@ -66,6 +66,7 @@ from app.services import (
     people_ops,
     photos,
     samples,
+    support,
     template_drafts,
     today,
 )
@@ -458,6 +459,13 @@ def _ai_facts(
 AiFacts = Annotated[HrFacts, Depends(_ai_facts)]
 
 
+@router.post("/support/{item_id}/complete")
+def close_help_request(item_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: support.close_help_request(change.session, change.actor, item_id))
+    )
+
+
 @router.post("/ask")
 def ask(body: QuestionIn, known: AiFacts, providers: Providers) -> Envelope[HrAnswerOut]:
     return ok(answer_hr_question(body.question, known, providers))
@@ -469,7 +477,8 @@ def _today(
     rows = organisation.joiner_rows(session, joiners, settings)
     unanswered = organisation.unanswered_alerts(session, joiners)
     queue = escalations.everything(session, actor)
-    found = today.build(joiners, rows, queue, unanswered, settings)
+    asked = support.help_requests(session, joiners)
+    found = today.build(joiners, rows, queue, unanswered, asked, settings)
     overview = organisation.overview(session, joiners, settings)
     return found, gather_brief(overview, joiners, found, queue)
 

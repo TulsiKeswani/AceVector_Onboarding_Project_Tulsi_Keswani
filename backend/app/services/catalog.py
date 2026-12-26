@@ -34,6 +34,7 @@ class TaskSpec(_Strict):
     requires_review: bool = False
     is_compliance: bool = False
     is_dynamic_slot: bool = False
+    needs_session: bool = False
     survey_checkpoint: int | None = None
     resource: str | None = None
 

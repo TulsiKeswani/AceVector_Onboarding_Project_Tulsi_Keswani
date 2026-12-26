@@ -14,7 +14,7 @@ from app.models import OnboardingAssignment, Resource
 from app.models.enums import TaskParty, TaskStatus
 from app.schemas.assistant import AnswerOut, CitationOut, SuggestedTaskOut
 from app.services.journey import joiner_next_tasks
-from app.services.progress import current_day, is_overdue, waiting_on
+from app.services.progress import current_day, is_overdue, session_day, waiting_on
 
 SYSTEM = """You help a new employee with their 90-day onboarding.
 Use only the TASKS and DOCUMENTS provided. Never invent a policy, date, link or person.
@@ -119,6 +119,10 @@ def gather(
             details.append(f"waiting on: {_PARTY[waiting]}")
         if task.definition.is_compliance:
             details.append("mandatory")
+        if day := session_day(task):
+            details.append(f"session on: {day.isoformat()}")
+        elif task.definition.needs_session and waiting is not None:
+            details.append("no session time set yet")
         text = f"{task.definition.summary} ({'; '.join(details)})"
         facts[label] = Fact(label, "task", task.id, task.definition.title, text)
     for number, item in enumerate(resources, start=1):

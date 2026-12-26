@@ -1,7 +1,7 @@
 """Builds what the joiner sees. Every field here is allowed by the access matrix."""
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -9,6 +9,7 @@ from sqlalchemy.sql.base import ExecutableOption
 
 from app.core.access import (
     Actor,
+    Relationship,
     TaskAction,
     acts_for,
     allowed_task_actions,
@@ -25,6 +26,8 @@ from app.schemas.joiner import (
     Pace,
     PhaseProgressOut,
     ResourceOut,
+    SessionOut,
+    SessionTodayOut,
     SharedFeedbackOut,
     SubmissionOut,
     TaskOut,
@@ -36,6 +39,8 @@ from app.services.progress import (
     due_date_for,
     expected_percent,
     is_overdue,
+    session_day,
+    session_is_ahead,
     waiting_on,
 )
 
@@ -155,6 +160,13 @@ def task_out(
         needs_link=definition.is_dynamic_slot,
         external_link=task.external_link,
         link_requested=task.link_requested_at is not None,
+        needs_session=definition.needs_session,
+        session=SessionOut(starts_at=task.session_at, place=task.session_place)
+        if task.session_at and task.session_place
+        else None,
+        reminded_at=None
+        if relationship_to(actor, task.assignment) is Relationship.JOINER
+        else task.reminded_at,
         submission=_submission(task, actor),
         contacts=_contacts(task),
         resource=resource_out(definition.resource) if definition.resource else None,
@@ -175,6 +187,7 @@ def joiner_next_tasks(assignment: OnboardingAssignment, today: date) -> list[Tas
         t
         for t in assignment.tasks
         if waiting_on(t) == TaskParty.JOINER
+        and not session_is_ahead(t)
         and (
             t.definition.survey_checkpoint is None
             or survey_is_open(assignment, t.definition.survey_checkpoint, today)
@@ -217,6 +230,25 @@ def _focus(assignment: OnboardingAssignment, today: date) -> FocusOut:
     return FocusOut(title="You are all caught up", message=message, task_id=None)
 
 
+def _sessions(tasks: Sequence[TaskInstance], today: date) -> list[SessionTodayOut]:
+    """Today's and tomorrow's, soonest first. Finished ones are left out."""
+    found = [
+        SessionTodayOut(
+            task_id=t.id,
+            title=t.definition.title,
+            starts_at=t.session_at,
+            place=t.session_place,
+            is_today=session_day(t) == today,
+        )
+        for t in tasks
+        if t.session_at is not None
+        and t.session_place is not None
+        and t.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
+        and session_day(t) in {today, today + timedelta(days=1)}
+    ]
+    return sorted(found, key=lambda s: s.starts_at)
+
+
 def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
     late = [waiting_on(t) for t in tasks if is_overdue(t, today)]
     if TaskParty.JOINER in late:
@@ -253,5 +285,6 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         pace=_pace(tasks, today),
         phases=phases,
         focus=_focus(assignment, today),
+        sessions=_sessions(tasks, today),
         tasks=[task_out(t, actor, today, feedback) for t in tasks if can_view_task(actor, t)],
     )

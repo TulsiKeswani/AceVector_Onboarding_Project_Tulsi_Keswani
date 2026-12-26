@@ -129,6 +129,7 @@ def _task_out(actor: Actor, template: RaciTemplate, task: TemplateTask) -> Templ
         requires_review=task.requires_review,
         is_compliance=task.is_compliance,
         needs_link=task.is_dynamic_slot,
+        needs_session=task.needs_session,
         survey_checkpoint=task.survey_checkpoint,
         guide=task.resource.title if task.resource else None,
         for_role=task.key.startswith(ROLE_STEP),
@@ -286,6 +287,8 @@ def _keeps_check_in(old: TemplateTask, body: TemplateTaskIn) -> None:
         raise InvalidRequestError("A check-in belongs to the joiner and cannot need a review.")
     if body.needs_link:
         raise InvalidRequestError("A check-in opens in this app, so it does not need a link.")
+    if body.needs_session:
+        raise InvalidRequestError("A check-in can be answered any time, so it needs no session.")
     if old.survey_checkpoint is not None and body.due_day < old.survey_checkpoint:
         raise InvalidRequestError(
             f"This check-in opens on day {old.survey_checkpoint}, so it cannot be due earlier."

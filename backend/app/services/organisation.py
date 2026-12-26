@@ -30,6 +30,7 @@ from app.models.enums import (
     AssignmentStatus,
     BlockerTag,
     EscalationKind,
+    InterventionType,
     Phase,
     ReadinessBand,
     SurveyVisibility,
@@ -505,6 +506,7 @@ def joiner_detail(
                 status=s.status,
                 scheduled_at=s.scheduled_at,
                 created_at=s.created_at,
+                message=s.message if s.type == InterventionType.ESCALATION else None,
             )
             for s in support
         ],
@@ -545,6 +547,7 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),
+                    reminded_at=task.reminded_at,
                     for_hr=owner in HR_PARTIES,
                 )
             )

@@ -1,18 +1,23 @@
 """Task changes. Every change is locked, permission-checked and audited."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor, TaskAction, allowed_task_actions, can_view_task
-from app.core.errors import ForbiddenError, InvalidRequestError
+from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
+from app.core.settings import get_settings
 from app.models import Feedback, TaskInstance
 from app.models.enums import TaskStatus
 from app.services import audit
+from app.services.progress import is_overdue
+
+FURTHEST_SESSION = timedelta(days=180)
 
 
 def _snapshot(task: TaskInstance) -> dict[str, Any]:
@@ -21,6 +26,7 @@ def _snapshot(task: TaskInstance) -> dict[str, Any]:
         "due_date": task.due_date.isoformat(),
         "external_link": task.external_link,
         "link_requested": task.link_requested_at is not None,
+        "session_at": task.session_at.isoformat() if task.session_at else None,
     }
 
 
@@ -52,6 +58,23 @@ def valid_link(value: str | None) -> str:
     return cleaned
 
 
+def _place(value: str | None) -> str:
+    """A room in words, or a safe link to join."""
+    place = _require_text(value, "The place or link", 500)
+    return valid_link(place) if "://" in place else place
+
+
+def _remind(task: TaskInstance, now: datetime) -> None:
+    """Once a day at most, and only about something late."""
+    zone = ZoneInfo(get_settings().app_timezone)
+    today = now.astimezone(zone).date()
+    if not is_overdue(task, today):
+        raise InvalidRequestError("This is not late yet, so there is nothing to remind about.")
+    if task.reminded_at is not None and task.reminded_at.astimezone(zone).date() == today:
+        raise ConflictError("A reminder was already sent today.")
+    task.reminded_at = now
+
+
 def perform(
     session: Session,
     actor: Actor,
@@ -62,6 +85,8 @@ def perform(
     link: str | None = None,
     due_date: date | None = None,
     status: TaskStatus | None = None,
+    session_at: datetime | None = None,
+    place: str | None = None,
 ) -> TaskInstance:
     """Apply one action. `text` is the note, the feedback or the reason, by action."""
     # Lock and reload, so the check below uses the latest saved state.
@@ -108,6 +133,15 @@ def perform(
             task.link_requested_at = now
         case TaskAction.ATTACH_LINK:
             task.external_link = valid_link(link)
+        case TaskAction.SET_SESSION:
+            if session_at is None or not now < session_at <= now + FURTHEST_SESSION:
+                raise InvalidRequestError("Choose a time in the future, within 6 months.")
+            task.session_place = _place(place)
+            task.session_at = session_at
+            # Setting the time is the answer to any reminder.
+            task.reminded_at = None
+        case TaskAction.REMIND:
+            _remind(task, now)
         case TaskAction.EXTEND:
             reason = _require_text(text, "A reason", 500)
             if due_date is None or due_date <= task.due_date:

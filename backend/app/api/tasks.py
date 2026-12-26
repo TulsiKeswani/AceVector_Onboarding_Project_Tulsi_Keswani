@@ -33,6 +33,8 @@ def perform(
             link=details.link,
             due_date=details.due_date,
             status=details.status,
+            session_at=details.session_at,
+            place=details.place,
         )
         refresh_readiness(change.session, task.assignment, settings)
         return Saved(id=task.id, status=task.status)

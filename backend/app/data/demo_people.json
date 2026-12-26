@@ -77,6 +77,10 @@
       "role": "employee"
     }
   ],
+  "sessions": {
+    "time": "11:00",
+    "place": "Training room, first floor"
+  },
   "joiners": [
     {
       "full_name": "Aarav Mehta",
@@ -131,6 +135,7 @@
       "manager": "neha.kapoor@example.com",
       "buddy": "isha.menon@example.com",
       "current_day": 5,
+      "no_time": ["posh_pii_training"],
       "completed": [
         "joining_documentation",
         "welcome_email",

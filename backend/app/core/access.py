@@ -9,6 +9,7 @@ from sqlalchemy import Select, false, or_, select
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment, TaskInstance, TemplateTask, User
 from app.models.enums import TaskParty, TaskStatus, UserRole
+from app.services.progress import session_is_ahead, waiting_on
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,8 @@ class TaskAction(StrEnum):
     REQUEST_CHANGES = "request_changes"
     REQUEST_LINK = "request_link"
     ATTACH_LINK = "attach_link"
+    SET_SESSION = "set_session"
+    REMIND = "remind"
     EXTEND = "extend"
     OVERRIDE = "override"
 
@@ -171,6 +174,19 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
             and task.link_requested_at is None
         ):
             actions.add(TaskAction.REQUEST_LINK)
+
+    if (
+        definition.needs_session
+        and definition.accountable in parties
+        and task.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
+    ):
+        actions.add(TaskAction.SET_SESSION)
+    if (
+        relationship is Relationship.MANAGER
+        and waiting_on(task) in {TaskParty.HR, TaskParty.IT, TaskParty.BUDDY}
+        and not session_is_ahead(task)
+    ):
+        actions.add(TaskAction.REMIND)
 
     exception_owner = Relationship.HR if definition.is_compliance else Relationship.MANAGER
     # Nobody else can answer a check-in. Refusing always also hides whether one was sent.

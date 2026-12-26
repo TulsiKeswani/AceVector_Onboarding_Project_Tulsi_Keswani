@@ -30,7 +30,7 @@ from app.models import (
 from app.models.enums import BlockerTag, SurveyVisibility, TaskParty, TaskStatus, UserRole
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
-from app.services.progress import due_date_for
+from app.services.progress import SET_TIME_BEFORE, due_date_for
 from app.services.provisioning import NewJoiner, provision
 from app.services.risk import assess
 
@@ -72,6 +72,8 @@ class JoinerSpec(_Strict):
     manager: str
     buddy: str
     current_day: int = Field(ge=1)
+    # Sessions nobody has given a time yet.
+    no_time: list[str] = []
     completed: list[str]
     in_progress: list[str] = []
     # Steps waiting for approval, each with what the joiner says they did.
@@ -81,6 +83,13 @@ class JoinerSpec(_Strict):
     surveys: list[SurveySpec] = []
     feedback: list[FeedbackSpec] = []
     questions: list[str] = []
+
+
+class SessionSpec(_Strict):
+    """When and where the sample sessions are held."""
+
+    time: time
+    place: str
 
 
 class SlotSpec(_Strict):
@@ -93,7 +102,24 @@ class DemoData(_Strict):
     departments: list[str]
     people: list[PersonSpec]
     joiners: list[JoinerSpec]
+    sessions: SessionSpec
     buddy_slots: list[SlotSpec] = []
+
+
+def _set_sessions(
+    assignment: OnboardingAssignment, spec: JoinerSpec, sessions: SessionSpec, settings: Settings
+) -> None:
+    """Everything due by now, or in the next few days, was given a time on its due date."""
+    zone, soon = ZoneInfo(settings.app_timezone), settings.today() + SET_TIME_BEFORE
+    for task in assignment.tasks:
+        definition = task.definition
+        if (
+            definition.needs_session
+            and definition.key not in spec.no_time
+            and task.due_date <= soon
+        ):
+            task.session_at = datetime.combine(task.due_date, sessions.time, zone)
+            task.session_place = sessions.place
 
 
 def _finisher(task: TaskInstance, assignment: OnboardingAssignment, hr: User) -> User:
@@ -217,6 +243,7 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
                 joining_date=settings.today() - timedelta(days=spec.current_day - 1),
             ),
         )
+        _set_sessions(assignment, spec, data.sessions, settings)
         _apply_history(session, assignment, spec, hr, now)
         readiness = assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
         sync_alert(session, assignment, readiness, now)

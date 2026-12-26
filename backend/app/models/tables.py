@@ -163,6 +163,8 @@ class TemplateTask(RecordMixin, Base):
     requires_review: Mapped[bool] = mapped_column(default=False)
     is_compliance: Mapped[bool] = mapped_column(default=False)
     is_dynamic_slot: Mapped[bool] = mapped_column(default=False)
+    # Held at a set time, which whoever is accountable chooses for each joiner.
+    needs_session: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     survey_checkpoint: Mapped[int | None]
     # The C and I of RACI: asked for advice before, and told afterwards.
     consulted: Mapped[list[str]] = mapped_column(
@@ -231,6 +233,7 @@ class TaskInstance(RecordMixin, Base):
             "submission_link IS NULL OR submission_link ~* '^https?://'",
             name="submission_link_is_http",
         ),
+        CheckConstraint("(session_at IS NULL) = (session_place IS NULL)", name="session_has_place"),
         Index("ix_task_instances_status_due_date", "status", "due_date"),
     )
 
@@ -242,6 +245,11 @@ class TaskInstance(RecordMixin, Base):
     due_date: Mapped[date]
     external_link: Mapped[str | None] = mapped_column(String(2048))
     link_requested_at: Mapped[datetime | None]
+    session_at: Mapped[datetime | None]
+    # A room, or the link to join.
+    session_place: Mapped[str | None] = mapped_column(String(500))
+    # When the manager last reminded whoever this waits on.
+    reminded_at: Mapped[datetime | None]
     submitted_at: Mapped[datetime | None]
     # What was done, in the words of whoever sent it for review. Kept when changes are asked for.
     submission_note: Mapped[str | None] = mapped_column(String(2000))

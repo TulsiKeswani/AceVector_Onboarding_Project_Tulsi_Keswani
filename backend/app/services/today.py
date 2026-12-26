@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.core.settings import Settings
-from app.models import OnboardingAssignment, TaskInstance
+from app.models import OnboardingAssignment, SupportIntervention, TaskInstance
 from app.models.enums import (
     EscalationKind,
     EscalationStatus,
@@ -29,7 +29,7 @@ from app.schemas.hr import (
 )
 from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
 from app.services.performance import compare
-from app.services.progress import is_overdue, waiting_on
+from app.services.progress import is_overdue, needs_time, session_is_ahead, waiting_on
 from app.services.risk import SignalCode
 
 WEEK = timedelta(days=6)
@@ -46,7 +46,27 @@ def days(number: int) -> str:
 
 def _when_due(task: TaskInstance, today: date) -> str:
     late = (today - task.due_date).days
+    if late < 0:
+        return f"due in {days(-late)}"
     return "due today" if late == 0 else f"{days(late)} late"
+
+
+def _more(tasks: Sequence[TaskInstance]) -> str:
+    return f" and {len(tasks) - 1} more" if len(tasks) > 1 else ""
+
+
+def _reminder(task: TaskInstance, assignment: OnboardingAssignment) -> str:
+    return f" {assignment.manager.full_name} sent a reminder." if task.reminded_at else ""
+
+
+def _times_to_set(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
+    """Sessions that HR has to give a time."""
+    found = [
+        t
+        for t in assignment.tasks
+        if t.definition.accountable == TaskParty.HR and needs_time(t, today)
+    ]
+    return sorted(found, key=lambda t: (t.due_date, t.definition.position))
 
 
 def _late(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
@@ -169,20 +189,39 @@ def _own_work(
             urgent=assignment.joining_date <= today + timedelta(days=1),
         )
         found.append((2, (assignment.joining_date - today).days, need))
+    unset = _times_to_set(assignment, today)
+    if unset:
+        first = unset[0]
+        need = NeedOut(
+            kind="session",
+            assignment_id=assignment.id,
+            task_id=first.id,
+            joiner_name=name,
+            title=f"Set a time: {first.definition.title}{_more(unset)}",
+            detail=f"{_when_due(first, today).capitalize()}.{_reminder(first, assignment)}",
+            urgent=is_overdue(first, today),
+        )
+        found.append((4, (first.due_date - today).days, need))
     for rank, owner in ((4, TaskParty.HR), (5, TaskParty.IT)):
-        due = [t for t in assignment.tasks if waiting_on(t) == owner and t.due_date <= today]
+        due = [
+            t
+            for t in assignment.tasks
+            if waiting_on(t) == owner
+            and t.due_date <= today
+            and t not in unset
+            and not session_is_ahead(t)
+        ]
         if not due:
             continue
         first = min(due, key=lambda t: (t.due_date, t.definition.position))
-        more = f" and {len(due) - 1} more" if len(due) > 1 else ""
         who = "Waiting on IT support" if owner == TaskParty.IT else "Waiting on HR"
         need = NeedOut(
             kind="step",
             assignment_id=assignment.id,
             task_id=first.id,
             joiner_name=name,
-            title=f"{first.definition.title}{more}",
-            detail=f"{who}, {_when_due(first, today)}.",
+            title=f"{first.definition.title}{_more(due)}",
+            detail=f"{who}, {_when_due(first, today)}.{_reminder(first, assignment)}",
             urgent=is_overdue(first, today),
         )
         found.append((rank, (first.due_date - today).days, need))
@@ -208,6 +247,19 @@ def _own_work(
         )
         found.append((9, (assignment.joining_date - today).days, need))
     return found
+
+
+def _help_asked(item: SupportIntervention, assignment: OnboardingAssignment) -> Ranked:
+    """A manager raised something with IT or HR. IT does not sign in, so HR gets both."""
+    need = NeedOut(
+        kind="help",
+        assignment_id=assignment.id,
+        joiner_name=assignment.employee.full_name,
+        title=f"{assignment.manager.full_name} asked for help",
+        detail=item.message,
+        urgent=True,
+    )
+    return 3, 0, need
 
 
 def _stuck(assignment: OnboardingAssignment, row: HrJoinerOut, today: date) -> StuckOut | None:
@@ -284,6 +336,7 @@ def build(
     rows: Sequence[HrJoinerOut],
     queue: Sequence[EscalationOut],
     unanswered: Mapping[uuid.UUID, int],
+    asked: Sequence[SupportIntervention],
     settings: Settings,
 ) -> TodayOut:
     """`rows` come ordered by who most needs attention."""
@@ -293,6 +346,7 @@ def build(
     needs = _decisions(queue, now)
     for assignment in joiners:
         needs += _own_work(assignment, unanswered.get(assignment.id), today, now)
+    needs += [_help_asked(item, by_id[item.assignment_id]) for item in asked]
     found = (_stuck(by_id[row.assignment_id], row, today) for row in rows)
     stuck = [s for s in found if s is not None]
     coming = [item for a in joiners for item in _coming_up(a, today, now)]
