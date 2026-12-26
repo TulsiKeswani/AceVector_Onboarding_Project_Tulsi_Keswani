@@ -8,7 +8,7 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 - **Static Role-Based RACI Templates:** Templates are assigned at provisioning by designation (section 4.1), never dynamically rewritten by years of experience (YOE).
 - **Audit-Safe Schedule Integrity:** No silent calendar rewriting. Overdue tasks remain flagged in backlog/overdue queues; AI proposes triage order and escalations, while humans approve consequential changes.
 - **Deterministic AI Contracts:** LLMs produce strict JSON schemas grounded in DB records and approved docs, always backed by rule-based fallbacks.
-- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings.
+- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. HR alone sees a score of each person against their own plan (`services/performance.py`).
 
 ---
 

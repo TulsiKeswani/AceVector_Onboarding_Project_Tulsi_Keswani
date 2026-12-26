@@ -10,6 +10,9 @@
 ## 2. Core Features
 
 1. **Home, Today in One Minute:** The first screen, in order of urgency: an AI brief, four key figures (on track, late mandatory training, missed sessions, late steps), then **Needs you**, **Who needs help** and **Next 7 days**. Each list shows its three most urgent rows. **View complete list** (or **View details** for a short one) opens a pop-up with search and adjustable pages, so 5 or 500 people fit the same page. Each row leads to where HR can act.
+   * **How candidates are doing** comes next, before the charts: each role with its people and photos, steps done and due, and whoever needs the most help first. It is for HR only, so it is not a leaderboard: joiners and managers never see it, and nobody gets a rank.
+   * **The score (0 to 100) is not a count of finished steps.** It compares people with their own plan up to today: only their own steps count, harder steps count for more, late work counts for half, waiting on someone else never lowers it, and a short record is pulled towards the middle. It starts on day 7.
+   * **Photos** are added by HR on the candidate page. The browser shrinks them first, and only HR can open them.
 2. **Provisioning & Assignment Panel:** `+ Add candidate` page (name, email, phone, role, start date, Manager, Buddy) with a live plan preview. It clones the template atomically, writes an audit entry and emails a one-time sign-up link.
 3. **Employee-Wise & Phase-Wise Completion Table:** Searchable/filterable across `Pre-joining`, `Onboarding (D1–30)`, and `Post-onboarding (D31–90)` with a tracker page for each candidate: timeline, overdue steps, feedback and audit trail.
 4. **Overdue Queue & Survey Insights:** Filters overdue activities by `owner_role` (highlighting Manager-owned or IT/compliance delays) and tracks pulse averages + low-rating alerts with cohort privacy aggregation.
