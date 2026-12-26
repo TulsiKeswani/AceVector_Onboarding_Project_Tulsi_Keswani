@@ -416,6 +416,22 @@ test("the AI brief replaces the basic one by itself and shows what it is based o
   await user.click(screen.getByRole("button", { name: "Refresh" }));
   await waitFor(() => expect(calls("GET").filter(([u]) => u === "/api/hr/today")).toHaveLength(2));
   expect(calls("POST")).toHaveLength(1);
+  expect(await screen.findByText("Checked just now, nothing new")).toBeVisible();
+});
+
+test("a refresh says when something changed, and when it could not check", async () => {
+  let answer = () => reply({ ...today, brief: written });
+  const { user } = open("/hr", { ...routes, "GET /hr/today": () => answer() });
+  expect(await screen.findByText(written.points[0]!.text)).toBeVisible();
+  // A list can change while the brief stays the same.
+  answer = () => reply({ ...today, needs: [], brief: written });
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("Updated just now")).toBeVisible();
+  expect(screen.getByText("Nothing needs you today.")).toBeVisible();
+  answer = () => reply("The server had a problem.", 400);
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("Could not check. Please try again.")).toBeVisible();
+  expect(screen.getByText(written.points[0]!.text)).toBeVisible();
 });
 
 test("without AI the basic brief stays, says so, and can be tried again", async () => {

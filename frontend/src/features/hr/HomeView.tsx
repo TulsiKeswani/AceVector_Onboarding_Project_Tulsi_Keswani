@@ -1,6 +1,6 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Lock, RefreshCw, Sparkles } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useToday } from "../../api/hooks";
@@ -17,17 +17,35 @@ type ListName = "needs" | "help" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
+/** How long the result of a refresh stays on screen. */
+const NOTE_MS = 6000;
+
+/** The page's facts, without the brief, whose time of writing always differs. */
+const factsOf = (today?: Today) => JSON.stringify({ ...today, brief: null });
+
 /** The whole picture. The lists below it name people, so this never does. */
 function Brief({ today }: { today: Today }) {
   const ai = useBrief(today);
   const client = useQueryClient();
   const checking = useIsFetching({ queryKey: ["/hr/today"] }) > 0 || ai.isFetching;
   const brief = ai.data ?? today.brief;
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(""), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
   const refresh = async () => {
-    await client.invalidateQueries({ queryKey: ["/hr/today"] });
+    setNote("");
+    await client.invalidateQueries({ queryKey: ["/hr/today"], exact: true });
+    const latest = client.getQueryState<Today>(["/hr/today"]);
+    if (latest?.status === "error") return setNote("Could not check. Please try again.");
+    const same = factsOf(latest?.data) === factsOf(today);
     // The same facts keep the same brief. A basic one is worth another try.
-    if (brief.degraded) await ai.refetch();
+    if (brief.degraded && latest?.data?.version === today.version) await ai.refetch();
+    setNote(same ? "Checked just now, nothing new" : "Updated just now");
   };
+  const showNote = note !== "" && !ai.isFetching;
   return (
     <section
       aria-label="Today's brief"
@@ -45,7 +63,10 @@ function Brief({ today }: { today: Today }) {
         ))}
       </ul>
       <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/15 pt-2 text-sm text-white/75">
-        <span className="flex items-center gap-1.5">
+        <span role="status" className={showNote ? "font-semibold text-white" : "sr-only"}>
+          {showNote && note}
+        </span>
+        <span className={showNote ? "hidden" : "flex items-center gap-1.5"}>
           <Sparkles size={14} aria-hidden />
           {brief.source !== "fallback"
             ? "Written by AI, checked against records"
@@ -55,7 +76,7 @@ function Brief({ today }: { today: Today }) {
                 ? "AI is not available, so this is the basic version"
                 : "Written from today's records"}
         </span>
-        <span>Updated {timeOf(brief.generated_at)}</span>
+        <span className={showNote ? "hidden" : ""}>Updated {timeOf(brief.generated_at)}</span>
         {brief.citations.length > 0 && (
           <details>
             <summary className="cursor-pointer font-semibold text-white focus-visible:outline-white">
