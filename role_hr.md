@@ -9,12 +9,12 @@
 
 ## 2. Core Features
 
-1. **Organisation-Wide KPI Strip:** Active joiners, average completion %, `On Track` / `At Risk` / `Delayed` counts, overdue tasks by owner role, and Buddy assignment coverage.
+1. **Home, Today in One Minute:** One screen without charts, in order of urgency: an AI brief, four key figures (on track, late mandatory training, missed sessions, late steps), then **Needs you**, **Who is stuck** and **Next 7 days**. Each row leads to where HR can act.
 2. **Provisioning & Assignment Panel:** `+ Add candidate` page (name, email, phone, role, start date, Manager, Buddy) with a live plan preview. It clones the template atomically, writes an audit entry and emails a one-time sign-up link.
 3. **Employee-Wise & Phase-Wise Completion Table:** Searchable/filterable across `Pre-joining`, `Onboarding (D1–30)`, and `Post-onboarding (D31–90)` with a tracker page for each candidate: timeline, overdue steps, feedback and audit trail.
 4. **Overdue Queue & Survey Insights:** Filters overdue activities by `owner_role` (highlighting Manager-owned or IT/compliance delays) and tracks pulse averages + low-rating alerts with cohort privacy aggregation.
-5. **Department Trends & Risk Feed:** Completion/overdue comparisons by department, phase bottleneck bars, and escalation-worthy risks (unattended alerts, compliance misses like POSH, systemic blockers).
-6. **AI Executive Summary & Interventions:** Grounded org/dept summaries with `Refresh Summary`, timestamps, fallback indicators, recommended HR actions, and **Share Note with Manager** (persisted to `hr_manager_notes` and `audit_logs`).
+5. **Reports:** Trends for reviews: done against planned, late steps by department, where joiners are in their 90 days, and check-in averages (hidden below 3 answers).
+6. **AI Daily Brief & Interventions:** Rules rank today's facts and AI says what matters most. Each sentence is checked against the one fact it came from, and rules write the brief if it strays or AI is down. Shows its facts, its time and whether AI wrote it. Names and confidential check-ins never reach the AI. HR can also **Share Note with Manager** (persisted to `hr_manager_notes` and `audit_logs`).
 7. **Escalation Queue:** Drafts for overdue steps and low shared check-ins wait for HR to approve, edit or dismiss. Confidential check-ins are marked and never reach the manager.
 8. **Templates:** HR views each role's plan with its RACI owners, and can add or edit steps for people added later.
 9. **HR & IT Task Completion:** HR completes HR-owned tasks, records completion of IT-owned tasks (there is no IT login), and verifies compliance tasks such as POSH.
