@@ -1,11 +1,11 @@
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button, Empty, Pager, Popup, inputStyle } from "../../components/ui";
+import { Button, Empty, Pager, Popup, inputStyle } from "./ui";
 
 const SIZES = [7, 10, 12, 25, 50];
 
-/** A complete list in a window over the page, with search and as many rows at a time as HR likes. */
+/** A complete list in a window over the page, with search and as many rows at a time as the reader likes. */
 export function FullList<T>({ title, items, row, words, choices, values, offset, set, setOffset, onClose }: {
   title: string;
   items: T[];

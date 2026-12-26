@@ -8,7 +8,7 @@ import type { ComingUp, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
 import { Analysis } from "./Analysis";
-import { FullList } from "./FullList";
+import { FullList } from "../../components/FullList";
 import { PeopleProgress, PersonRow, byRole } from "./PeopleProgress";
 import { useFilters } from "./useFilters";
 
