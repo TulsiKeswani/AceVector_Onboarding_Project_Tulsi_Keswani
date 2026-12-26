@@ -1,5 +1,4 @@
 import {
-  ChartColumn,
   FileStack,
   FlaskConical,
   House,
@@ -24,7 +23,6 @@ import { EscalationsView } from "../features/hr/EscalationsView";
 import { HomeView } from "../features/hr/HomeView";
 import { HrNotesView } from "../features/hr/HrNotesView";
 import { NewCandidate } from "../features/hr/NewCandidate";
-import { ReportsView } from "../features/hr/ReportsView";
 import { TemplatesView } from "../features/hr/TemplatesView";
 import { WorkView } from "../features/hr/WorkView";
 
@@ -82,7 +80,6 @@ export function HrDashboard({ me }: { me: Me }) {
       icon: MessageSquareText,
       count: suggested.data?.items.filter((n) => !n.last_note_at).length,
     },
-    { to: "/hr/reports", label: "Reports", icon: ChartColumn },
   ];
   const homeActions = (
     <>
@@ -108,7 +105,6 @@ export function HrDashboard({ me }: { me: Me }) {
         <Route path="/hr/templates" element={<TemplatesView />} />
         <Route path="/hr/work" element={<WorkView onOpen={open} />} />
         <Route path="/hr/notes" element={<HrNotesView />} />
-        <Route path="/hr/reports" element={<ReportsView />} />
         <Route path="*" element={<OldAddress />} />
       </Routes>
 

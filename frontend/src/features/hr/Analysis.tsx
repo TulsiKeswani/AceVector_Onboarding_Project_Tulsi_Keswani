@@ -139,28 +139,26 @@ function CheckIns({ data }: { data: Overview }) {
   );
 }
 
-/** For monthly reviews. Anything that needs action today is on Home instead. */
-export function ReportsView() {
+/** Below the first screen of Home, for when HR has time to look deeper. */
+export function Analysis() {
   return (
-    <div className="space-y-5">
+    <section aria-labelledby="analysis" className="space-y-3 pt-4">
       <div>
-        <h1 className="text-2xl font-bold">Reports</h1>
-        <p className="text-muted">Trends for reviews and planning. Today's work is on Home.</p>
+        <h2 id="analysis" className="text-xl font-bold">
+          Look deeper
+        </h2>
+        <p className="text-muted">Trends for reviews and planning.</p>
       </div>
       <Loaded query={useOverview()}>
-        {(data) =>
-          data.active_joiners === 0 ? (
-            <Empty>Nobody is being onboarded right now.</Empty>
-          ) : (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <Progress data={data} />
-              <LateByDepartment data={data} />
-              <Stages data={data} />
-              <CheckIns data={data} />
-            </div>
-          )
-        }
+        {(data) => (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Progress data={data} />
+            <LateByDepartment data={data} />
+            <Stages data={data} />
+            <CheckIns data={data} />
+          </div>
+        )}
       </Loaded>
-    </div>
+    </section>
   );
 }

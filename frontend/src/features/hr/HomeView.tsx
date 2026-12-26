@@ -1,15 +1,19 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Lock, RefreshCw, Sparkles } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useToday } from "../../api/hooks";
 import type { ComingUp, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../components/format";
-import { Badge, Button, Empty, Loaded } from "../../components/ui";
+import { Badge, Empty, Loaded } from "../../components/ui";
+import { Analysis } from "./Analysis";
+import { FullList } from "./FullList";
+import { useFilters } from "./useFilters";
 
-/** Rows shown before "Show all", so the whole page fits one screen. */
+/** Rows on the page itself, however long the list is. */
 const SHOWN = 3;
+type ListName = "needs" | "help" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -18,6 +22,7 @@ function Brief({ today }: { today: Today }) {
   const client = useQueryClient();
   const checking = useIsFetching({ queryKey: ["/hr/today"] }) > 0 || ai.isFetching;
   const brief = ai.data ?? today.brief;
+  const secret = today.needs.filter((n) => n.confidential).length;
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: ["/hr/today"] });
     // The same facts keep the same brief. A basic one is worth another try.
@@ -37,6 +42,13 @@ function Brief({ today }: { today: Today }) {
               {point}
             </li>
           ))}
+          {secret > 0 && (
+            <li className="flex gap-2 leading-snug font-semibold">
+              <Lock size={14} aria-hidden className="mt-1 shrink-0" />
+              {secret === 1 ? "1 confidential check-in needs" : `${secret} confidential check-ins need`} you.
+              Kept away from the AI.
+            </li>
+          )}
         </ul>
       </div>
       <div className="relative mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/75">
@@ -77,78 +89,121 @@ function Brief({ today }: { today: Today }) {
   );
 }
 
-function Figure({ label, value, of, to, alert }: {
+function Figure({ label, value, note, to, alert }: {
   label: string;
-  value: number;
-  of?: number;
+  value: ReactNode;
+  note: string;
   to: string;
-  /** Marks a number above zero as something to act on. */
+  /** Marks a number to act on. */
   alert?: boolean;
 }) {
   return (
     <Link
       to={to}
-      className="flex flex-col justify-center rounded-xl border border-line bg-white px-4 py-2.5 transition-colors hover:border-brand"
+      className="flex min-w-0 flex-col justify-center rounded-xl border border-line bg-white px-4 py-2.5 leading-snug transition-colors hover:border-brand"
     >
-      <span className={`text-3xl leading-tight font-bold ${alert && value > 0 ? "text-bad" : ""}`}>
-        {value}
-        {of !== undefined && <span className="text-lg text-muted"> of {of}</span>}
-      </span>
-      <span className="text-sm text-muted">{label}</span>
+      <span className="text-sm font-semibold">{label}</span>
+      <span className={`text-3xl leading-tight font-bold ${alert ? "text-bad" : ""}`}>{value}</span>
+      <span className="text-sm text-muted">{note}</span>
     </Link>
   );
 }
 
-/** A short list that opens in place, so nothing is hidden behind another page. */
-function List<T>({ title, items, empty, children }: {
+function Figures({ today }: { today: Today }) {
+  const { figures, stuck } = today;
+  const most = (values: number[]) => Math.max(0, ...values);
+  const trainingDays = most(stuck.map((s) => s.training_days_late));
+  const missed = stuck.filter((s) => s.sessions.length > 0).length;
+  const oldest = most(stuck.map((s) => s.days_late));
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Figure
+        label="On track"
+        value={
+          <>
+            {figures.on_track}
+            <span className="text-lg text-muted"> of {figures.joiners}</span>
+          </>
+        }
+        note={`${figures.at_risk} at risk, ${figures.delayed} delayed`}
+        to="/hr/candidates"
+      />
+      <Figure
+        label="Mandatory training"
+        value={figures.training_late}
+        note={trainingDays ? `late, up to ${count(trainingDays, "day")}` : "nobody is late"}
+        to="/hr?list=help&only=training"
+        alert={figures.training_late > 0}
+      />
+      <Figure
+        label="Missed sessions"
+        value={figures.sessions_missed}
+        note={missed ? `across ${count(missed, "joiner")}` : "with manager or buddy"}
+        to="/hr?list=help&only=sessions"
+      />
+      <Figure
+        label="Late steps"
+        value={figures.late_steps}
+        note={oldest ? `oldest ${count(oldest, "day")} late` : "everything is on time"}
+        to="/hr/work?due=overdue"
+      />
+    </div>
+  );
+}
+
+/** The most urgent few of a list. The rest open in a pop-up, so the page keeps its shape. */
+function List<T>({ name, title, items, empty, row }: {
+  name: ListName;
   title: string;
   items: T[];
   empty: string;
-  children: (item: T) => ReactNode;
+  row: (item: T) => ReactNode;
 }) {
-  const [all, setAll] = useState(false);
-  const extra = items.length > SHOWN;
   return (
-    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-4 pt-2.5 pb-2">
-      <div className="mb-1 flex min-h-8 items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">
-          {title}
-          {items.length > 0 && <span className="ml-2 text-base text-muted">{items.length}</span>}
-        </h2>
-        {extra && (
-          <Button look="quiet" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? "Show less" : "Show all"}
-          </Button>
-        )}
-      </div>
+    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-4 pt-3 pb-2">
+      <h2 className="mb-1 text-lg font-bold">
+        {title}
+        {items.length > 0 && <span className="ml-2 text-base text-muted">{items.length}</span>}
+      </h2>
       {items.length === 0 ? (
         <Empty>{empty}</Empty>
       ) : (
-        <ul className="-mx-2 divide-y divide-line">
-          {(all ? items : items.slice(0, SHOWN)).map(children)}
-        </ul>
+        <ul className="-mx-2 divide-y divide-line">{items.slice(0, SHOWN).map(row)}</ul>
+      )}
+      {items.length > SHOWN && (
+        <Link
+          to={`/hr?list=${name}`}
+          className="mt-auto flex min-h-9 items-center justify-center gap-1 border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
+        >
+          View complete list ({items.length})
+        </Link>
       )}
     </section>
   );
 }
 
-function Row({ to, name, badge, title, detail }: {
+function Row({ to, name, badge, title, detail, full }: {
   to: string;
   name: string;
   badge?: ReactNode;
   title: ReactNode;
   detail: string;
+  /** In the pop-up there is room for every word. */
+  full?: boolean;
 }) {
+  const line = full ? "block text-sm break-words" : "block truncate text-sm";
   return (
     <li>
       <Link to={to} className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-canvas">
         <span className="min-w-0 flex-1 leading-snug">
           <span className="flex items-center justify-between gap-2">
-            <span className="truncate font-semibold">{name}</span>
-            {badge}
+            <span className="truncate font-semibold" title={name}>
+              {name}
+            </span>
+            <span className="shrink-0">{badge}</span>
           </span>
-          <span className="block truncate text-sm">{title}</span>
-          <span className="block truncate text-sm text-muted" title={detail}>
+          <span className={line}>{title}</span>
+          <span className={`${line} text-muted`} title={full ? undefined : detail}>
             {detail}
           </span>
         </span>
@@ -162,6 +217,8 @@ const needLink = (need: Need) =>
   ({
     check_in: "/hr/escalations?kind=low_check_in",
     approval: "/hr/escalations",
+    follow_up: "/hr/escalations?status=sent",
+    reminder: "/hr/notes",
     buddy: "/hr/notes",
     sign_up: `/hr/candidates/${need.assignment_id}`,
     step: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
@@ -170,142 +227,161 @@ const needLink = (need: Need) =>
 const needAction: Record<Need["kind"], string> = {
   check_in: "Follow up",
   approval: "Review",
+  follow_up: "Check",
+  reminder: "Remind",
   buddy: "Remind",
   sign_up: "Fix now",
   step: "Update",
 };
 
-function NeedRow({ need }: { need: Need }) {
-  return (
-    <Row
-      to={needLink(need)}
-      name={need.joiner_name}
-      badge={<Badge tone={need.urgent ? "bad" : "neutral"}>{needAction[need.kind]}</Badge>}
-      title={
-        <>
-          {need.confidential && <Lock size={13} aria-label="Confidential" className="mr-1 inline" />}
-          {need.title}
-        </>
-      }
-      detail={need.detail}
-    />
-  );
-}
+const needRow = (full?: boolean) => (need: Need) => (
+  <Row
+    key={`${need.kind}${need.assignment_id}${need.task_id}${need.title}${need.detail}`}
+    full={full}
+    to={needLink(need)}
+    name={need.joiner_name}
+    badge={<Badge tone={need.urgent ? "bad" : "neutral"}>{needAction[need.kind]}</Badge>}
+    title={
+      <>
+        {need.confidential && <Lock size={13} aria-label="Confidential" className="mr-1 inline" />}
+        {need.title}
+      </>
+    }
+    detail={need.detail}
+  />
+);
 
-function StuckRow({ joiner }: { joiner: Stuck }) {
-  const [first, ...rest] = joiner.missing;
-  const more = rest.length ? ` and ${rest.length} more` : "";
+const helpRow = (full?: boolean) => (joiner: Stuck) => {
+  const late = joiner.days_late > 0 && `${count(joiner.days_late, "day")} late`;
+  const what = [...joiner.missing, ...joiner.notes];
   return (
     <Row
+      key={joiner.assignment_id}
+      full={full}
       to={`/hr/candidates/${joiner.assignment_id}?tab=alerts`}
       name={joiner.joiner_name}
       badge={
         joiner.band === "on_track" ? (
-          <span className="shrink-0 text-sm text-muted">{count(joiner.days_late, "day")} late</span>
+          <span className="text-sm text-muted">{late || "Needs a look"}</span>
         ) : (
           <Badge tone={bandTone[joiner.band]}>
-            {bandName[joiner.band]}, {count(joiner.days_late, "day")}
+            {[bandName[joiner.band], late].filter(Boolean).join(", ")}
           </Badge>
         )
       }
       title={
-        <span title={joiner.missing.join(", ")}>
+        <span title={what.join(", ")}>
           {joiner.training.length > 0 && <span className="font-semibold text-bad">Mandatory: </span>}
-          {first}
-          {more}
+          {full
+            ? `${what.slice(0, 3).join(", ") || "Behind plan"}${what.length > 3 ? ` and ${what.length - 3} more` : ""}`
+            : `${what[0] ?? "Behind plan"}${what.length > 1 ? ` and ${what.length - 1} more` : ""}`}
         </span>
       }
       detail={`Waiting on ${joiner.waiting_on.join(", ")}`}
     />
   );
-}
+};
 
-function ComingUpRow({ item, today }: { item: ComingUp; today: string }) {
-  return (
-    <Row
-      to={`/hr/candidates/${item.assignment_id}`}
-      name={item.joiner_name}
-      badge={
-        <Badge tone={item.ready ? "neutral" : "bad"}>
-          {item.day === today ? "Today" : shortDate(item.day)}
-        </Badge>
-      }
-      title={item.title}
-      detail={item.detail}
-    />
-  );
+const weekRow = (today: string, full?: boolean) => (item: ComingUp) => (
+  <Row
+    key={`${item.assignment_id}${item.day}${item.title}`}
+    full={full}
+    to={`/hr/candidates/${item.assignment_id}`}
+    name={item.joiner_name}
+    badge={
+      <Badge tone={item.ready ? "neutral" : "bad"}>
+        {item.day === today ? "Today" : shortDate(item.day)}
+      </Badge>
+    }
+    title={item.title}
+    detail={item.detail}
+  />
+);
+
+const only: Record<string, { label: string; keep: (joiner: Stuck) => boolean }> = {
+  training: { label: "Late on mandatory training", keep: (j) => j.training.length > 0 },
+  sessions: { label: "Missed a session", keep: (j) => j.sessions.length > 0 },
+};
+
+/** The complete list named in the address, so Back returns to the same page of it. */
+function OpenList({ today }: { today: Today }) {
+  const { values, offset, set, setOffset, clear } = useFilters(["list", "only", "search", "rows"]);
+  const shared = { values, offset, set, setOffset, onClose: clear };
+  switch (values.list) {
+    case "needs":
+      return (
+        <FullList {...shared} title="Needs you" items={today.needs} row={needRow(true)}
+          words={(n) => `${n.joiner_name} ${n.title} ${n.detail}`} />
+      );
+    case "help": {
+      const chosen = only[values.only];
+      return (
+        <FullList
+          {...shared}
+          title="Who needs help"
+          items={chosen ? today.stuck.filter(chosen.keep) : today.stuck}
+          row={helpRow(true)}
+          words={(j) => [j.joiner_name, ...j.missing, ...j.notes, ...j.waiting_on].join(" ")}
+          choices={Object.entries(only).map(([key, { label }]) => [key, label])}
+        />
+      );
+    }
+    case "week":
+      return (
+        <FullList {...shared} title="Next 7 days" items={today.coming_up} row={weekRow(today.day, true)}
+          words={(c) => `${c.joiner_name} ${c.title} ${c.detail}`} />
+      );
+    default:
+      return null;
+  }
 }
 
 export function HomeView({ actions }: { actions: ReactNode }) {
   return (
     <Loaded query={useToday()}>
-      {(today) => {
-        const { figures } = today;
-        return (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <h1 className="text-2xl leading-tight font-bold">{fullDate(today.day)}</h1>
-              <div className="flex flex-wrap gap-2">{actions}</div>
-            </div>
-            {figures.joiners === 0 ? (
-              <Empty>Nobody is being onboarded right now. Add a candidate to begin.</Empty>
-            ) : (
-              <>
-                <div className="grid gap-3 lg:grid-cols-3">
-                  <Brief today={today} />
-                  <div className="grid grid-cols-2 gap-3">
-                    <Figure
-                      label="On track"
-                      value={figures.on_track}
-                      of={figures.joiners}
-                      to="/hr/candidates"
-                    />
-                    <Figure
-                      label="Late on mandatory training"
-                      value={figures.training_late}
-                      to="/hr/escalations?kind=compliance_overdue"
-                      alert
-                    />
-                    <Figure
-                      label="Missed sessions"
-                      value={figures.sessions_missed}
-                      to="/hr/work?due=overdue"
-                    />
-                    <Figure
-                      label="Late steps"
-                      value={figures.late_steps}
-                      to="/hr/work?due=overdue"
-                    />
-                  </div>
-                </div>
-                <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <List title="Needs you" items={today.needs} empty="Nothing needs you today.">
-                    {(need) => (
-                      <NeedRow key={`${need.kind}${need.assignment_id}${need.task_id}${need.title}`} need={need} />
-                    )}
-                  </List>
-                  <List title="Who is stuck" items={today.stuck} empty="Nobody has late steps.">
-                    {(joiner) => <StuckRow key={joiner.assignment_id} joiner={joiner} />}
-                  </List>
-                  <List
-                    title="Next 7 days"
-                    items={today.coming_up}
-                    empty="No first days, reviews or check-ins this week."
-                  >
-                    {(item) => (
-                      <ComingUpRow
-                        key={`${item.assignment_id}${item.day}${item.title}`}
-                        item={item}
-                        today={today.day}
-                      />
-                    )}
-                  </List>
-                </div>
-              </>
-            )}
+      {(today) => (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h1 className="text-2xl leading-tight font-bold">{fullDate(today.day)}</h1>
+            <div className="flex flex-wrap gap-2">{actions}</div>
           </div>
-        );
-      }}
+          {today.figures.joiners === 0 ? (
+            <Empty>Nobody is being onboarded right now. Add a candidate to begin.</Empty>
+          ) : (
+            <>
+              <div className="grid gap-3 lg:grid-cols-3">
+                <Brief today={today} />
+                <Figures today={today} />
+              </div>
+              <div className="grid gap-3 lg:grid-cols-3">
+                <List
+                  name="needs"
+                  title="Needs you"
+                  items={today.needs}
+                  empty="Nothing needs you today."
+                  row={needRow()}
+                />
+                <List
+                  name="help"
+                  title="Who needs help"
+                  items={today.stuck}
+                  empty="Everyone is doing well."
+                  row={helpRow()}
+                />
+                <List
+                  name="week"
+                  title="Next 7 days"
+                  items={today.coming_up}
+                  empty="No first days, reviews or check-ins this week."
+                  row={weekRow(today.day)}
+                />
+              </div>
+              <Analysis />
+              <OpenList today={today} />
+            </>
+          )}
+        </div>
+      )}
     </Loaded>
   );
 }

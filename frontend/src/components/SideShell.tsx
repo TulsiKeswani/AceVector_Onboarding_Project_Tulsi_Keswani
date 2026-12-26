@@ -74,7 +74,7 @@ export function SideShell({ me, tabs, onAsk, children }: {
           </button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl px-4 py-5 lg:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-[100rem] px-4 py-5 lg:px-8">{children}</main>
     </div>
   );
 }

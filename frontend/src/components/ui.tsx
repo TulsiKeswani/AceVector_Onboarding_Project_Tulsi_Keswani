@@ -154,14 +154,15 @@ export function Loaded<T>({ query, children }: {
   );
 }
 
-/** A side panel. The browser's own dialog keeps keyboard focus inside and closes on Escape. */
-export function Drawer({ title, onClose, children, footer, wide }: {
+interface PanelProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  wide?: boolean;
-}) {
+}
+
+/** The browser's own dialog keeps keyboard focus inside and closes on Escape. */
+function Panel({ title, onClose, children, footer, shape }: PanelProps & { shape: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -179,7 +180,7 @@ export function Drawer({ title, onClose, children, footer, wide }: {
         onClose();
       }}
       onClick={(event) => event.target === ref.current && onClose()}
-      className={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full bg-white text-ink shadow-xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
+      className={`bg-white text-ink shadow-xl ${shape}`}
     >
       <div className="flex h-full flex-col">
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
@@ -201,6 +202,22 @@ export function Drawer({ title, onClose, children, footer, wide }: {
     </dialog>
   );
 }
+
+/** A panel at the side of the screen, for acting on one thing. */
+export const Drawer = ({ wide, ...rest }: PanelProps & { wide?: boolean }) => (
+  <Panel
+    {...rest}
+    shape={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full ${wide ? "max-w-2xl" : "max-w-lg"}`}
+  />
+);
+
+/** A window over the page, for a long list. Its height stays the same from page to page. */
+export const Popup = (props: PanelProps) => (
+  <Panel
+    {...props}
+    shape="m-auto h-[min(46rem,calc(100dvh-2rem))] max-h-none w-[calc(100%-1.5rem)] max-w-3xl rounded-xl"
+  />
+);
 
 /** Moves through a long list one page at a time. Hidden when everything fits. */
 export function Pager({ total, size, offset, onChange }: {

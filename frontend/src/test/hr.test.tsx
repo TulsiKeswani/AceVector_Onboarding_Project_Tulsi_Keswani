@@ -329,6 +329,7 @@ const today: Today = {
       training: ["POSH"],
       training_days_late: 3,
       sessions: [],
+      notes: [],
       waiting_on: ["Sneha Iyer", "IT support"],
     },
   ],
@@ -390,11 +391,14 @@ test("home shows what needs HR first, then who is stuck and what is coming", asy
     "/hr/candidates/a1",
     "/hr/candidates/a1?task=t1",
   ]);
-  const stuck = list(/Who is stuck/).getByRole("link");
+  const stuck = list(/Who needs help/).getByRole("link");
   expect(stuck).toHaveTextContent(/Delayed, 9 days.*Mandatory: POSH and 1 more/);
   expect(stuck).toHaveTextContent("Waiting on Sneha Iyer, IT support");
   expect(list(/Next 7 days/).getByRole("link")).toHaveTextContent(/Devika Shah.*Today.*no buddy/);
-  expect(screen.getByRole("link", { name: /1\s*Late on mandatory training/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Mandatory training\s*1\s*late, up to 3 days/ })).toHaveAttribute(
+    "href",
+    "/hr?list=help&only=training",
+  );
   expect(screen.queryByRole("button", { name: "Demo controls" })).toBeNull();
 });
 
@@ -418,13 +422,43 @@ test("without AI the basic brief stays, says so, and can be tried again", async 
   await waitFor(() => expect(calls("POST")).toHaveLength(2));
 });
 
-test("a long list opens in place", async () => {
-  const needs = [1, 2, 3, 4, 5].map((n) => ({ ...need, task_id: `t${n}`, title: `Step ${n}` }));
-  const { user } = open("/hr", { ...routes, "GET /hr/today": { ...today, needs } });
-  expect(await screen.findByText("Step 3")).toBeVisible();
-  expect(screen.queryByText("Step 4")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Show all" }));
-  expect(screen.getByText("Step 5")).toBeVisible();
+test("a long list opens in a pop-up that turns pages, searches and changes size", async () => {
+  const stuck = Array.from({ length: 50 }, (_, n) => ({
+    ...today.stuck[0]!,
+    assignment_id: `a${n + 1}`,
+    joiner_name: `Person ${n + 1}`,
+    training: n < 2 ? ["POSH"] : [],
+  }));
+  const { user } = open("/hr", { ...routes, "GET /hr/today": { ...today, stuck } });
+  await user.click(await screen.findByRole("link", { name: "View complete list (50)" }));
+  const popup = within(screen.getByRole("dialog", { name: "Who needs help" }));
+  expect(popup.getAllByRole("listitem")).toHaveLength(7);
+  await user.click(popup.getByRole("button", { name: "Next" }));
+  expect(popup.getByText("8 to 14 of 50")).toBeVisible();
+  expect(popup.getAllByRole("listitem")[0]).toHaveTextContent("Person 8");
+  await user.selectOptions(popup.getByLabelText("Rows at a time"), "12");
+  expect(popup.getByText("1 to 12 of 50")).toBeVisible();
+  await user.type(popup.getByRole("searchbox"), "person 50");
+  expect(popup.getAllByRole("listitem")).toHaveLength(1);
+  await user.type(popup.getByRole("searchbox"), "0");
+  expect(popup.getByText("Nothing matches your search.")).toBeVisible();
+  await user.click(popup.getByRole("button", { name: "Clear search" }));
+  await user.selectOptions(popup.getByLabelText("Show"), "training");
+  expect(popup.getAllByRole("listitem")).toHaveLength(2);
+  await user.click(popup.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an open list survives a page that no longer exists", async () => {
+  open("/hr?list=needs&from=700&rows=abc", routes);
+  const popup = within(await screen.findByRole("dialog", { name: "Needs you" }));
+  expect(popup.getAllByRole("listitem")).toHaveLength(3);
+});
+
+test("three people or fewer need no pop-up", async () => {
+  open("/hr", routes);
+  expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /View complete list/ })).toBeNull();
 });
 
 test("a failed load offers another try", async () => {
@@ -439,8 +473,8 @@ test("a failed load offers another try", async () => {
   expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
 });
 
-test("reports compare progress with the plan and hide averages that could point to one person", async () => {
-  const { user } = open("/hr/reports", routes);
+test("the analysis below compares progress with the plan and hide averages that could point to one person", async () => {
+  const { user } = open("/hr", routes);
   expect(await screen.findByText(/8 points behind plan today/)).toBeVisible();
   expect(
     screen.getByRole("img", { name: "On 20 Jan, 61% of all plans is done and 69% was planned." }),

@@ -565,7 +565,7 @@ export interface Brief {
 
 /** Something only HR can move. */
 export interface Need {
-  kind: "check_in" | "sign_up" | "approval" | "step" | "buddy";
+  kind: "check_in" | "sign_up" | "approval" | "step" | "follow_up" | "reminder" | "buddy";
   assignment_id: string;
   task_id: string | null;
   joiner_name: string;
@@ -575,7 +575,7 @@ export interface Need {
   urgent: boolean;
 }
 
-/** A joiner with late steps: what is missing, and who has to act. */
+/** A joiner who needs help: what is missing or wrong, and who has to act. */
 export interface Stuck {
   assignment_id: string;
   joiner_name: string;
@@ -586,6 +586,7 @@ export interface Stuck {
   training: string[];
   training_days_late: number;
   sessions: string[];
+  notes: string[];
   waiting_on: string[];
 }
 
