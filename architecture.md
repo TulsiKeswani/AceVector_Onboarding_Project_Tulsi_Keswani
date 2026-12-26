@@ -69,7 +69,7 @@ acevector-onboarding/
 - **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works.
 - **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `is_dynamic_slot`, `survey_checkpoint`, `due_day`).
 - **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
-- **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status.
+- **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status. `session_at` and `session_place` (always set together) say when and where a session happens, and `reminded_at` is when the manager last chased it.
 - **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `private_note` (1:1s only, read only by the manager who wrote it), `status` (`open` | `acknowledged` | `completed`).
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
 - **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
@@ -108,9 +108,9 @@ HR can add or edit a step. This saves a new version of the template for people a
 
 ### 5.2 Task Execution, JIT Link Requests & RACI Ownership
 1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
-2. A step marked `needs_link` with no `external_link` asks the manager by itself 3 days before it is due. It is asked once and logged as done by the system. The joiner can also ask earlier, or ask for a link on any of their own steps except mandatory ones and check-ins. The manager pastes the link in their "Needs you" list and it appears inside the joiner's task.
+2. A step marked `needs_link` with no `external_link` asks the manager by itself 3 days before it is due. It is asked once and logged as done by the system. The joiner can also ask earlier, or ask for a link on any of their own steps except mandatory ones and check-ins. The manager pastes the link in their "Needs you" list and it appears inside the joiner's task. A step marked `needs_session` works the same way: whoever is accountable (HR or the manager) sees "Set a time" from 3 days before. Until a time is set, or while it is set for after the due date, a late step waits on them and not on the joiner. The due date never moves.
 3. The responsible person moves a task `not_started` -> `in_progress`, then to `completed`, or to `submitted` when `requires_review` is set. Sending for review needs a short note on what was done, with an optional link to the work. Only the person who did it and whoever approves it can read them. Manager-owned (`R`/`A`) tasks appear read-only for the joiner and in the Manager action queue.
-4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates.
+4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates. The manager can remind HR (also for IT) or the buddy about a late step, once a day, and it is logged.
 
 ### 5.3 Mentorship: Embedded Buddy Q&A & Slot Booking
 1. Buddy configures availability slots in their own Employee dashboard (`My Buddies` section).
@@ -189,6 +189,8 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Approve / request changes | The accountable person; never the joiner for their own work |
 | Request link | Joiner |
 | Attach link, extend due date (non-compliance) | Manager |
+| Set the time of a session | Whoever is accountable: manager or HR |
+| Remind HR, IT or the buddy about late work | Manager, once a day |
 | Override status, with a reason | Manager; HR for compliance tasks |
 
 ### 9.2 Who sees what
@@ -200,7 +202,7 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
 | Survey answers | Full | Limited: answers the joiner shared. For private ones, only that they were sent. Nothing about confidential ones | None | Limited: averages, and answers the joiner shared with HR |
 | Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
-| Support actions | Full, except private 1:1 notes | Full, 1:1 notes only for their author | None | Limited: type, date and status |
+| Support actions | Full, except private 1:1 notes | Full, 1:1 notes only for their author | None | Limited: type, date and status, plus the message when the manager asks IT or HR for help |
 | Buddy Q&A | Full | None | Full | None |
 | HR-manager notes | Limited: explicitly shared | Full | None | Full |
 | Audit log | None | Limited: task events | None | Full |
