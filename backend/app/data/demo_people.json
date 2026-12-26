@@ -103,9 +103,9 @@
         "business_overview",
         "survey_30"
       ],
-      "submitted": [
-        "role_shadowing"
-      ],
+      "submitted": {
+        "role_shadowing": "I followed a full code review with the team, wrote down the points raised and why, and suggested one naming fix that was accepted."
+      },
       "links": {
         "role_shadowing": "https://example.com/sample-code-review"
       },

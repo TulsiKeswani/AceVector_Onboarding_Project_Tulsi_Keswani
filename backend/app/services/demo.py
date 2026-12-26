@@ -64,6 +64,7 @@ def miss_training(
     before = {"status": task.status.value, "due_date": task.due_date.isoformat()}
     task.status, task.due_date = TaskStatus.NOT_STARTED, today - timedelta(days=1)
     task.submitted_at = task.completed_at = task.completed_by = None
+    task.submission_note = task.submission_link = None
     after = {"status": task.status.value, "due_date": task.due_date.isoformat()}
     audit.record(session, actor, "task", task.id, "demo", before=before, after=after, reason=REASON)
     session.flush()

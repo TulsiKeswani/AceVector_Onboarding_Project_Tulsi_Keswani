@@ -63,7 +63,7 @@ def perform(
     due_date: date | None = None,
     status: TaskStatus | None = None,
 ) -> TaskInstance:
-    """Apply one action. `text` is the feedback for request_changes, else the reason."""
+    """Apply one action. `text` is the note, the feedback or the reason, by action."""
     # Lock and reload, so the check below uses the latest saved state.
     task = session.scalar(
         select(TaskInstance)
@@ -85,6 +85,9 @@ def perform(
         case TaskAction.START:
             _set_status(task, TaskStatus.IN_PROGRESS, actor, now)
         case TaskAction.SUBMIT:
+            # Whoever approves it needs something to go by.
+            task.submission_note = _require_text(text, "What you did", 2000)
+            task.submission_link = valid_link(link) if (link or "").strip() else None
             _set_status(task, TaskStatus.SUBMITTED, actor, now)
         case TaskAction.COMPLETE | TaskAction.APPROVE:
             _set_status(task, TaskStatus.COMPLETED, actor, now)

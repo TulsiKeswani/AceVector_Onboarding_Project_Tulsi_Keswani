@@ -48,6 +48,14 @@ class SharedFeedbackOut(BaseModel):
     created_at: datetime
 
 
+class SubmissionOut(BaseModel):
+    """What was sent for review."""
+
+    note: str
+    link: str | None
+    submitted_at: datetime | None
+
+
 class TaskOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -68,6 +76,8 @@ class TaskOut(BaseModel):
     needs_link: bool
     external_link: str | None
     link_requested: bool
+    # Only for the person who did the work and whoever approves it.
+    submission: SubmissionOut | None
     contacts: list[ContactOut]
     resource: ResourceOut | None
     feedback: list[SharedFeedbackOut]
@@ -203,7 +213,7 @@ class MentoringOut(BaseModel):
 
 
 class TaskActionIn(RequestModel):
-    """`text` is feedback when requesting changes, otherwise the reason."""
+    """`text` is what was done (submit), feedback (request changes), or else the reason."""
 
     text: LongText | None = None
     link: str | None = Field(default=None, max_length=2048)

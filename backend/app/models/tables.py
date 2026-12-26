@@ -227,6 +227,10 @@ class TaskInstance(RecordMixin, Base):
         CheckConstraint(
             "external_link IS NULL OR external_link ~* '^https?://'", name="link_is_http"
         ),
+        CheckConstraint(
+            "submission_link IS NULL OR submission_link ~* '^https?://'",
+            name="submission_link_is_http",
+        ),
         Index("ix_task_instances_status_due_date", "status", "due_date"),
     )
 
@@ -239,6 +243,9 @@ class TaskInstance(RecordMixin, Base):
     external_link: Mapped[str | None] = mapped_column(String(2048))
     link_requested_at: Mapped[datetime | None]
     submitted_at: Mapped[datetime | None]
+    # What was done, in the words of whoever sent it for review. Kept when changes are asked for.
+    submission_note: Mapped[str | None] = mapped_column(String(2000))
+    submission_link: Mapped[str | None] = mapped_column(String(2048))
     completed_at: Mapped[datetime | None]
     completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     rework_count: Mapped[int] = mapped_column(default=0)

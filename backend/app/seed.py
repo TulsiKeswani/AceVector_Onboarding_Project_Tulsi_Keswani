@@ -74,7 +74,8 @@ class JoinerSpec(_Strict):
     current_day: int = Field(ge=1)
     completed: list[str]
     in_progress: list[str] = []
-    submitted: list[str] = []
+    # Steps waiting for approval, each with what the joiner says they did.
+    submitted: dict[str, str] = {}
     links: dict[str, str] = {}
     link_requested_days_ago: dict[str, int] = {}
     surveys: list[SurveySpec] = []
@@ -125,8 +126,9 @@ def _apply_history(
             task.submitted_at = task.completed_at
     for key in spec.in_progress:
         tasks[key].status = TaskStatus.IN_PROGRESS
-    for key in spec.submitted:
+    for key, note in spec.submitted.items():
         tasks[key].status = TaskStatus.SUBMITTED
+        tasks[key].submission_note = note
         tasks[key].submitted_at = noon(tasks[key].due_date)
     for key, link in spec.links.items():
         tasks[key].external_link = link

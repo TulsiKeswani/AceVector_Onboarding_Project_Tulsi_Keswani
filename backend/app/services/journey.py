@@ -7,7 +7,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy.sql.base import ExecutableOption
 
-from app.core.access import Actor, TaskAction, allowed_task_actions, can_view_task
+from app.core.access import (
+    Actor,
+    TaskAction,
+    acts_for,
+    allowed_task_actions,
+    can_view_task,
+    relationship_to,
+)
 from app.core.errors import NotFoundError
 from app.models import Feedback, OnboardingAssignment, Resource, TaskInstance, TemplateTask, User
 from app.models.enums import Phase, TaskParty, TaskStatus
@@ -19,6 +26,7 @@ from app.schemas.joiner import (
     PhaseProgressOut,
     ResourceOut,
     SharedFeedbackOut,
+    SubmissionOut,
     TaskOut,
 )
 from app.services.links import ask_for_links
@@ -106,6 +114,19 @@ def _contacts(task: TaskInstance) -> list[ContactOut]:
     return contacts
 
 
+def _submission(task: TaskInstance, actor: Actor) -> SubmissionOut | None:
+    """Only for the person who did the work and whoever approves it."""
+    relationship = relationship_to(actor, task.assignment)
+    if task.submission_note is None or relationship is None:
+        return None
+    parties = acts_for(relationship, task.assignment)
+    if not parties & {task.definition.responsible, task.definition.accountable}:
+        return None
+    return SubmissionOut(
+        note=task.submission_note, link=task.submission_link, submitted_at=task.submitted_at
+    )
+
+
 def task_out(
     task: TaskInstance,
     actor: Actor,
@@ -134,6 +155,7 @@ def task_out(
         needs_link=definition.is_dynamic_slot,
         external_link=task.external_link,
         link_requested=task.link_requested_at is not None,
+        submission=_submission(task, actor),
         contacts=_contacts(task),
         resource=resource_out(definition.resource) if definition.resource else None,
         feedback=[f for f in feedback if f.task_id == task.id],

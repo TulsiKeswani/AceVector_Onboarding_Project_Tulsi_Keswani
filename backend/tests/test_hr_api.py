@@ -187,7 +187,8 @@ def test_hr_approves_mandatory_training(hr, browser, assignment):
     joiner = browser("Sneha Iyer")
     joiner.change(f"/tasks/{posh.id}/start")
     finish = "submit" if posh.definition.requires_review else "complete"
-    assert joiner.change(f"/tasks/{posh.id}/{finish}").status_code == 200
+    done = {"text": "Finished every module."}
+    assert joiner.change(f"/tasks/{posh.id}/{finish}", done).status_code == 200
     if finish == "submit":
         assert str(posh.id) in {i["task_id"] for i in hr.data("/hr/work?for_hr=true")}
         assert browser("Ananya Sharma").change(f"/tasks/{posh.id}/approve").status_code == 403

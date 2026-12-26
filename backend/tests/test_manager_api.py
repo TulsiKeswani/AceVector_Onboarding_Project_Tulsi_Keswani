@@ -227,7 +227,7 @@ def test_reviewing_submitted_work(browser):
     assert manager.change(f"{path}/request_changes", text).status_code == 200
     task = next(t for t in joiner.data("/me/journey")["tasks"] if t["id"] == review["task_id"])
     assert (task["status"], task["feedback"][0]["body"]) == ("in_progress", text["text"])
-    assert joiner.change(f"{path}/submit").status_code == 200
+    assert joiner.change(f"{path}/submit", {"text": "Added the test."}).status_code == 200
     assert manager.change(f"{path}/approve").status_code == 200
     assert _task(_detail(manager, "Aarav Mehta"), review["title"])["status"] == "completed"
 
