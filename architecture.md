@@ -70,7 +70,7 @@ acevector-onboarding/
 - **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `is_dynamic_slot`, `survey_checkpoint`, `due_day`).
 - **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
 - **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status.
-- **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `status` (`open` | `acknowledged` | `completed`).
+- **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `private_note` (1:1s only, read only by the manager who wrote it), `status` (`open` | `acknowledged` | `completed`).
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
 - **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
 - **`escalations`:** Drafts for HR to approve: reason, message, who or what wrote it, and `status` (pending, sent, resolved or dismissed).
@@ -108,7 +108,7 @@ HR can add or edit a step. This saves a new version of the template for people a
 
 ### 5.2 Task Execution, JIT Link Requests & RACI Ownership
 1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
-2. If `external_link` is null on a JIT slot, Employee clicks **Request Link from Manager** (`link_requested = true`, logged).
+2. A step marked `needs_link` with no `external_link` asks the manager by itself 3 days before it is due. It is asked once and logged as done by the system. The joiner can also ask earlier, or ask for a link on any of their own steps except mandatory ones and check-ins. The manager pastes the link in their "Needs you" list and it appears inside the joiner's task.
 3. The responsible person moves a task `not_started` -> `in_progress`, then to `completed`, or to `submitted` when `requires_review` is set. Manager-owned (`R`/`A`) tasks appear read-only for the joiner and in the Manager action queue.
 4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates.
 
@@ -118,10 +118,11 @@ HR can add or edit a step. This saves a new version of the template for people a
 3. State updates persist to the shared DB and surface in the Buddy's queue without creating a 4th portal.
 
 ### 5.4 Risk Detection, Agentic Proposal & Human-in-the-Loop Recovery
-1. Deterministic `risk_engine` evaluates signals: overdue count, mandatory/compliance slippage (e.g., POSH), rework spikes, and low pulse ratings (`<= 3/5`).
+1. Deterministic `risk_engine` evaluates signals: overdue count, mandatory/compliance slippage (e.g., POSH), rework spikes, and low pulse ratings (`<= 3/5`) that the joiner shared with their manager and HR.
 2. Alerts are **deduplicated per joiner** (never flooding dashboards with 5 duplicate cards for one person).
 3. AI generates a grounded brief + proposed next action (e.g., 1:1 session, extra KT link, IT escalation).
 4. Manager executes an intervention (`support_interventions`), moving the alert to `support_sent` / `resolved`. Unattended risks or systemic dept blockers escalate to HR's queue; HR can push a **Shared Note** to the Manager.
+5. Managers are reminded to plan a 1:1 around Day 15 and Day 30, from 3 days before to 10 days after, unless one is already planned. Nothing is booked for them.
 
 ### 5.5 Conversational & Executive AI Flows
 - **Employee:** *"What should I complete this week?"* -> Scoped to own tasks, overdue blockers, and docs.
@@ -197,9 +198,9 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Profile | Full | Full | Limited: name, designation, current day | Full |
 | Tasks | Full | Full | Limited: buddy-owned tasks | Full |
 | Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
-| Survey answers | Full | Limited: all except confidential ones | None | Limited: averages, and answers the joiner shared with HR |
+| Survey answers | Full | Limited: answers the joiner shared. For private ones, only that they were sent. Nothing about confidential ones | None | Limited: averages, and answers the joiner shared with HR |
 | Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
-| Support actions | Full | Full | None | Limited: type and status |
+| Support actions | Full, except private 1:1 notes | Full, 1:1 notes only for their author | None | Limited: type, date and status |
 | Buddy Q&A | Full | None | Full | None |
 | HR-manager notes | Limited: explicitly shared | Full | None | Full |
 | Audit log | None | Limited: task events | None | Full |
@@ -210,14 +211,14 @@ Everyone else, including other managers, sees nothing.
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
    An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
-2. **No back-calculation:** HR never sees the numeric health score. HR's readiness band, signals and alerts use only check-ins shared with HR, so a private low answer looks the same to HR as a good one.
+2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
-4. **The joiner chooses who reads each check-in:** their manager only (the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
-   - *Manager only:* HR sees that it was sent, and nothing else.
+4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
+   - *Private:* the manager and HR see that it was sent, and nothing else.
    - *HR only:* the manager's screens, alerts, history and AI answers do not change at all. HR sees a "Confidential, do not notify manager" item. The answer opens on a click, which is recorded, and is never sent to an AI service.
    - *Private messages to HR* follow the same rules and can be sent on any day. They are kept in `escalations.joiner_message`, which no list returns.
 5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
-6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text or buddy messages.
+6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text, buddy messages or 1:1 notes. HR's history does not show that a 1:1 note was written.
 
 ### 9.4 Risk rules
 

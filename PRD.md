@@ -43,7 +43,7 @@
 
 ### B. Hiring Manager
 * **RBAC-Scoped Joiners Roster:** Shows only assigned joiners (`manager_id`), phase, completion %, milestone status, and `Buddy Missing` alerts.
-* **Drill-Down Drawer:** Tasks, overdue backlog, JIT link requests, pulse history, intervention log, and audit timeline.
+* **Joiner Page:** Tasks by phase with their owner, shared check-ins, 1:1s with private notes, feedback, and audit timeline.
 * **Overdue & Manager-Owned (`R`/`A`) Queue:** Separates joiner delays from manager-owned milestones (*Day-15 1:1*, *Approve Starter Goal*).
 * **Review Queue & Status Controls:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback); exception overrides require `override_reason` + audit log.
 * **JIT Link Attachment & Explicit Extensions:** 1-click link attachment for `is_dynamic_slot` tasks; audit-logged extensions for non-compliance tasks.
