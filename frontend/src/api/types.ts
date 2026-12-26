@@ -485,6 +485,7 @@ export interface Overview {
 export interface HrJoiner {
   assignment_id: string;
   full_name: string;
+  photo_id: string | null;
   email: string;
   designation: string;
   department: string;
@@ -639,6 +640,23 @@ export interface ComingUp {
 }
 
 /** HR's first page. */
+/** A joiner's own steps. Steps waiting on other people are never held against them. */
+export interface PersonProgress {
+  assignment_id: string;
+  full_name: string;
+  photo_id: string | null;
+  role: string;
+  current_day: number;
+  joining_date: string;
+  steps: number;
+  done: number;
+  /** Theirs to do by today, of which `late` are past their date. */
+  due: number;
+  late: number;
+  /** Out of 100, or null in the first days. */
+  score: number | null;
+}
+
 export interface Today {
   day: string;
   figures: {
@@ -654,6 +672,8 @@ export interface Today {
   needs: Need[];
   stuck: Stuck[];
   coming_up: ComingUp[];
+  /** Lowest score first. */
+  progress: PersonProgress[];
   brief: Brief;
   version: string;
 }

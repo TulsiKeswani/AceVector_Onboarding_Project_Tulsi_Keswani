@@ -34,7 +34,7 @@ function Row({ joiner }: { joiner: HrJoiner }) {
     <tr className="block border-t border-line p-4 first:border-t-0 md:table-row md:p-0">
       <th scope="row" className={`${cell} text-left font-normal`}>
         <span className="flex items-center gap-3">
-          <Avatar name={joiner.full_name} />
+          <Avatar name={joiner.full_name} photoId={joiner.photo_id} />
           <span className="min-w-0">
             <span className="block font-semibold">{joiner.full_name}</span>
             <span className="block text-sm break-words text-muted">

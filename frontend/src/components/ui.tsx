@@ -1,7 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+
+import { photoUrl } from "../api/client";
 
 const buttonStyles = {
   primary: "bg-brand text-white hover:bg-brand-dark",
@@ -59,8 +61,24 @@ export function Card({ title, children, className = "" }: {
   );
 }
 
-/** A round marker with someone's initials, so people are easy to pick out in a list. */
-export function Avatar({ name, large }: { name: string; large?: boolean }) {
+/** Someone's photo, or their initials when there is none or it cannot be loaded. */
+export function Avatar({ name, photoId, large }: {
+  name: string;
+  photoId?: string | null;
+  large?: boolean;
+}) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (photoId && broken !== photoId) {
+    return (
+      <img
+        src={photoUrl(photoId)}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(photoId)}
+        className={`shrink-0 rounded-full object-cover ${large ? "size-16" : "size-10"}`}
+      />
+    );
+  }
   const words = name.split(" ").filter(Boolean);
   const initials = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => w?.[0] ?? "");
   return (

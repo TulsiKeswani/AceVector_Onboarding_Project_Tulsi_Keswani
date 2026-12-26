@@ -70,6 +70,9 @@ async function page<T>(path: string): Promise<Page<T>> {
   return { items: data, total: meta?.pagination?.total ?? data.length };
 }
 
+/** Where the browser can load a candidate's photo from. Only HR may open it. */
+export const photoUrl = (id: string) => `${baseUrl}/hr/photos/${id}`;
+
 export const api = {
   page,
   get: <T>(path: string) => request<T>("GET", path),

@@ -19,12 +19,13 @@ import {
   visibilityName,
 } from "../../components/format";
 import { ChartCard, Columns, Donut, chartColor } from "../../components/charts";
-import { Avatar, Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
+import { Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
 import { History } from "../staff/History";
 import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
 import { StaffTask } from "../staff/StaffTask";
 import { DraftEscalation, Reassign, SwitchTemplate, WelcomeEmail } from "./CandidateActions";
+import { CandidatePhoto } from "./CandidatePhoto";
 import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 import { EscalationItem } from "./EscalationItem";
 import { SentNotes } from "./HrNotesView";
@@ -68,7 +69,7 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
   return (
     <Card className="overflow-hidden">
       <div className="-mx-5 -mt-5 mb-5 flex flex-wrap items-center gap-4 bg-linear-to-br from-ace-navy to-ace-petrol p-5 text-white">
-        <Avatar name={joiner.full_name} large />
+        <CandidatePhoto joiner={joiner} />
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold">{joiner.full_name}</h1>
           <p className="text-white/85">
