@@ -120,7 +120,7 @@ HR can add or edit a step. This saves a new version of the template for people a
 - **Employee:** *"What should I complete this week?"* -> Scoped to own tasks, overdue blockers, and docs.
 - **Manager:** *"Who needs attention?"* -> Scoped to assigned joiners, JIT requests, and open alerts.
 - **HR:** *"Where are the onboarding bottlenecks?"* -> Scoped to dept completion, overdue owners, and privacy-safe survey rollups.
-- **HR daily brief:** `GET /hr/today` returns ranked facts with a brief written by rules, so Home never waits. `POST /hr/today/brief` asks the AI once for each set of facts, and every sentence must match the fact it cites.
+- **HR daily brief:** `GET /hr/today` returns ranked lists with a company-wide brief written by rules, so Home never waits. `POST /hr/today/brief` asks the AI once for each set of facts, and every sentence must match the facts it cites.
 
 ---
 
