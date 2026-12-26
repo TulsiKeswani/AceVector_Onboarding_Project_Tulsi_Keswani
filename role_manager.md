@@ -24,7 +24,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 7. **Alerts (`/manager/escalations`):** one alert per joiner with its reasons and tasks, and a drafted message with the time of the records it used. The manager edits and sends it, or closes the alert with a reason. Rules write the draft when AI is not available. Nothing is sent by itself.
 8. **HR Notes & Ask a question:** notes from HR, and an assistant that answers from the manager's own team only.
 
-9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. HR publishes. Managers never change a published template or the company's own steps.
+9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. A manager who cannot write it tells HR why, and HR asks someone else. HR publishes. Managers never change a published template or the company's own steps.
 
 ## 3. Expected Outcomes
 

@@ -89,10 +89,12 @@ Each has 20 equally weighted tasks taken from AceVector's 22-activity reference 
 
 HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
 
-**New roles.** HR can draft a template for a role that is not in the list. It starts with the steps most published templates share, so mandatory training and check-ins are never forgotten. A template is `draft`, `with_manager`, `returned` or `published`:
+**New roles.** HR can draft a template for a role that is not in the list. It starts with the steps most published templates share, so mandatory training and check-ins are never forgotten. A template is `draft`, `with_manager`, `returned`, `declined` or `published`:
 
 - HR writes the draft, or hands it to one hiring manager. Only one of them can change it at a time, and HR can take it back.
 - The manager sees only drafts handed to them. They can add, edit and remove the role's own steps, but not the company's steps, and cannot make a step mandatory training.
+- A manager who cannot write it tells HR why (`template_declines`). The draft goes back to HR with its steps kept, and the manager no longer sees it. Only HR reads the reason, and the audit log leaves it out.
+- HR sees which manager to ask, most suitable first. Fixed rules, not AI, set the order: anyone who declined this plan is last, then the role's own department, the fewest plans still to write, experience of a similar role, and the fewest new joiners. The facts are shown, team performance is never used, and HR always chooses.
 - Only HR publishes. A draft cannot be given to a joiner, and a published step cannot be removed.
 - **Suggest steps** asks the AI for steps with smaller parts, based on the role, department and HR's description. Each idea is checked, nothing is saved until a person chooses it, and the audit log records that it was suggested. Without AI, ideas come from other roles' published templates and say which one.
 
