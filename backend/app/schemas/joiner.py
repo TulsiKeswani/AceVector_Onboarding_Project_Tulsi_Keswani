@@ -180,14 +180,22 @@ class FocusOut(BaseModel):
     task_id: uuid.UUID | None
 
 
-class SessionTodayOut(BaseModel):
-    """A session today or tomorrow, so the joiner does not miss it."""
+class MeetingOut(BaseModel):
+    """Something the joiner has to be at, whoever planned it."""
 
-    task_id: uuid.UUID
+    id: uuid.UUID
+    kind: Literal["session", "one_on_one", "buddy_call"]
+    # The step it belongs to, if any.
+    task_id: uuid.UUID | None = None
     title: str
+    about: str | None = None
     starts_at: datetime
-    place: str
-    is_today: bool
+    ends_at: datetime | None = None
+    place: str | None = None
+    planned_by: str
+    planned_by_role: TaskParty
+    # Whose yes is still missing.
+    waiting_for: str | None = None
 
 
 class JourneyOut(BaseModel):
@@ -204,7 +212,7 @@ class JourneyOut(BaseModel):
     pace: Pace
     phases: list[PhaseProgressOut]
     focus: FocusOut
-    sessions: list[SessionTodayOut]
+    meetings: list[MeetingOut]
     tasks: list[TaskOut]
 
 

@@ -1,7 +1,7 @@
 """Builds what the joiner sees. Every field here is allowed by the access matrix."""
 
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -43,13 +43,13 @@ from app.schemas.joiner import (
     PhaseProgressOut,
     ResourceOut,
     SessionOut,
-    SessionTodayOut,
     SharedFeedbackOut,
     SharedItemOut,
     SubmissionOut,
     TaskOut,
 )
 from app.services.links import ask_for_links
+from app.services.meetings import upcoming
 from app.services.progress import (
     completion_percent,
     confirmed_by,
@@ -57,7 +57,6 @@ from app.services.progress import (
     due_date_for,
     expected_percent,
     is_overdue,
-    session_day,
     session_is_ahead,
     to_give,
     waiting_on,
@@ -317,25 +316,6 @@ def _focus(assignment: OnboardingAssignment, today: date) -> FocusOut:
     return FocusOut(title="You are all caught up", message=message, task_id=None)
 
 
-def _sessions(tasks: Sequence[TaskInstance], today: date) -> list[SessionTodayOut]:
-    """Today's and tomorrow's, soonest first. Finished ones are left out."""
-    found = [
-        SessionTodayOut(
-            task_id=t.id,
-            title=t.definition.title,
-            starts_at=t.session_at,
-            place=t.session_place,
-            is_today=session_day(t) == today,
-        )
-        for t in tasks
-        if t.session_at is not None
-        and t.session_place is not None
-        and t.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
-        and session_day(t) in {today, today + timedelta(days=1)}
-    ]
-    return sorted(found, key=lambda s: s.starts_at)
-
-
 def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
     late = [waiting_on(t) for t in tasks if is_overdue(t, today)]
     if TaskParty.JOINER in late:
@@ -360,6 +340,7 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         group = [t for t in tasks if t.definition.phase == phase]
         done = sum(t.status == TaskStatus.COMPLETED for t in group)
         phases.append(PhaseProgressOut(phase=phase, completed=done, total=len(group)))
+    visible = [t for t in tasks if can_view_task(actor, t)]
     return JourneyOut(
         full_name=assignment.employee.full_name,
         designation=assignment.employee.designation,
@@ -374,6 +355,6 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         pace=_pace(tasks, today),
         phases=phases,
         focus=_focus(assignment, today),
-        sessions=_sessions(tasks, today),
-        tasks=[task_out(t, actor, today, feedback) for t in tasks if can_view_task(actor, t)],
+        meetings=upcoming(session, assignment, visible, today),
+        tasks=[task_out(t, actor, today, feedback) for t in visible],
     )
