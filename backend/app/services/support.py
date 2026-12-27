@@ -130,7 +130,10 @@ def write_to_hr(session: Session, actor: Actor, message: str) -> Saved:
 
 
 def build_support(session: Session, actor: Actor) -> SupportOut:
-    assignment = own_assignment(session, actor)
+    return support_of(session, own_assignment(session, actor))
+
+
+def support_of(session: Session, assignment: OnboardingAssignment) -> SupportOut:
     interventions = session.scalars(
         select(SupportIntervention)
         .where(SupportIntervention.assignment_id == assignment.id)

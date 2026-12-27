@@ -118,6 +118,22 @@ class TaskOut(BaseModel):
     actions: list[TaskAction]
 
 
+SeenSection = Literal["manager", "buddy", "hr"]
+
+
+class NewItemOut(BaseModel):
+    """Something that arrived and was not looked at yet. `section` is where it is."""
+
+    id: uuid.UUID
+    section: Literal["files", "manager", "buddy", "hr"]
+    title: str
+    detail: str
+    created_at: datetime
+    task_id: uuid.UUID | None = None
+    # Set for files and links, so they open straight away.
+    shared: SharedItemOut | None = None
+
+
 class PhaseProgressOut(BaseModel):
     phase: Phase
     completed: int
