@@ -278,11 +278,11 @@ export function JourneyView({ me, onOpenTask }: { me: Me; onOpenTask: (id: strin
       {(journey) => (
         <div className="space-y-5">
           <Hello journey={journey} onHelp={tips ? undefined : () => setTips(true)} />
-          {tips && <HowItWorks onClose={() => setTips(false)} />}
           {journey.sessions.length > 0 && (
             <Sessions sessions={journey.sessions} onOpen={onOpenTask} />
           )}
           <DoNext journey={journey} onOpen={onOpenTask} />
+          {tips && <HowItWorks onClose={() => setTips(false)} />}
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <Plan tasks={journey.tasks} onOpen={onOpenTask} />
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
