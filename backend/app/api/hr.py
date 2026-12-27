@@ -12,6 +12,7 @@ from app.ai.hr_assistant import HrFacts, answer_hr_question, gather
 from app.api import template_routes
 from app.api.assistant import AiOff, Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
+from app.api.sharing import AppStorage
 from app.core.access import Actor
 from app.core.errors import ForbiddenError, RateLimitedError
 from app.core.rate_limit import check_rate
@@ -388,8 +389,18 @@ def publish_template(key: str, change: Change) -> Envelope[Saved]:
 
 
 @router.delete("/templates/{key}")
-def discard_template(key: str, change: Change) -> Envelope[Saved]:
-    return ok(change.run(None, lambda: template_drafts.discard(change.session, change.actor, key)))
+def discard_template(key: str, change: Change, storage: AppStorage) -> Envelope[Saved]:
+    files: list[str] = []
+
+    def apply() -> Saved:
+        saved, keys = template_drafts.discard(change.session, change.actor, key)
+        files.extend(keys)
+        return saved
+
+    saved = change.run(None, apply)
+    for file in files:
+        storage.delete(file)
+    return ok(saved)
 
 
 @router.get("/work")

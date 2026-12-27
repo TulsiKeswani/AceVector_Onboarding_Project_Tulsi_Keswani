@@ -9,13 +9,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import Actor, TaskAction, allowed_task_actions, can_view_task
+from app.core.access import Actor, TaskAction, allowed_task_actions, can_give, can_view_task
 from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
 from app.core.settings import get_settings
 from app.models import Feedback, TaskInstance
 from app.models.enums import TaskStatus
 from app.services import audit, shared
-from app.services.progress import is_overdue
+from app.services.progress import is_overdue, to_give
 
 FURTHEST_SESSION = timedelta(days=180)
 
@@ -75,6 +75,13 @@ def _papers_are_in(task: TaskInstance) -> bool:
     if missing:
         raise InvalidRequestError(f"Please upload these first: {', '.join(missing)}.")
     return True
+
+
+def _gave_everything(actor: Actor, task: TaskInstance) -> None:
+    """A step whose point is to give the joiner something is not done until they have it."""
+    left = [m["title"] for m in to_give(task) if can_give(actor, task, m["title"])]
+    if left:
+        raise InvalidRequestError(f"Please give them this first: {', '.join(left)}.")
 
 
 def _place(value: str | None) -> str:
@@ -137,6 +144,8 @@ def perform(
             task.submission_link = valid_link(link) if (link or "").strip() else None
             _set_status(task, TaskStatus.SUBMITTED, actor, now)
         case TaskAction.COMPLETE | TaskAction.APPROVE:
+            if action == TaskAction.COMPLETE:
+                _gave_everything(actor, task)
             _set_status(task, TaskStatus.COMPLETED, actor, now)
         case TaskAction.REQUEST_CHANGES:
             body = _require_text(text, "Feedback", 2000)

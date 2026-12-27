@@ -56,6 +56,7 @@ from app.services.alerts import sync_alert
 from app.services.journey import assignment_details, phase_for, task_out
 from app.services.links import ask_for_links
 from app.services.progress import (
+    asked_givers,
     completion_percent,
     current_day,
     due_date_for,
@@ -64,6 +65,7 @@ from app.services.progress import (
     needs_time,
     session_is_ahead,
     to_confirm,
+    to_give,
     waiting_on,
 )
 from app.services.risk import Readiness, SignalCode, assess
@@ -269,11 +271,11 @@ def _must_set_time(task: TaskInstance, today: date) -> bool:
 
 def needs_manager_now(task: TaskInstance, today: date) -> bool:
     """Waiting on the manager, and not just a later step that has yet to come up."""
-    if _must_set_time(task, today):
+    if _must_set_time(task, today) or TaskParty.MANAGER in asked_givers(task):
         return True
     if waiting_on(task) != TaskParty.MANAGER or session_is_ahead(task):
         return False
-    if to_confirm(task) or (task.link_requested_at is not None and not task.shared):
+    if to_confirm(task):
         return True
     return task.status != TaskStatus.NOT_STARTED or task.due_date <= today + COMING_UP
 
@@ -284,7 +286,7 @@ def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
     kind: str = "task"
     if task.status == TaskStatus.SUBMITTED:
         kind = "review"
-    elif task.link_requested_at is not None and not task.shared:
+    elif TaskParty.MANAGER in asked_givers(task):
         kind = "link"
     elif _must_set_time(task, today):
         kind = "session"
@@ -297,6 +299,11 @@ def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
             "joiner_name": task.assignment.employee.full_name,
             "task_id": task.id,
             "title": task.definition.title,
+            "missing": [
+                m["title"] for m in to_give(task) if m["given_by"] == TaskParty.MANAGER.value
+            ]
+            if kind == "link"
+            else [],
             "due_date": task.due_date,
             "is_overdue": is_overdue(task, today),
         }
@@ -532,7 +539,7 @@ def joiner_detail(
         tasks=[
             t.model_copy(update={"is_overdue": False}) if t.survey_checkpoint else t for t in tasks
         ],
-        shared=items_of(session, assignment),
+        shared=items_of(session, actor, assignment),
         can_share_files=settings.can_store_files,
         alert=_alert_out(alert, assignment) if alert else None,
         surveys=[_survey_out(s) for s in reversed(_known_surveys(assignment))],

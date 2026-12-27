@@ -31,14 +31,14 @@ _CALL = {
 def whats_new(session: Session, actor: Actor) -> list[NewItemOut]:
     assignment = own_assignment(session, actor)
     news = [
-        *_files(session, assignment),
+        *_files(session, actor, assignment),
         *_manager_and_hr(session, assignment),
         *_buddy(session, assignment),
     ]
     return sorted(news, key=lambda n: n.created_at, reverse=True)
 
 
-def _files(session: Session, assignment: OnboardingAssignment) -> list[NewItemOut]:
+def _files(session: Session, actor: Actor, assignment: OnboardingAssignment) -> list[NewItemOut]:
     unopened = set(
         session.scalars(
             select(SharedItem.id).where(
@@ -51,12 +51,12 @@ def _files(session: Session, assignment: OnboardingAssignment) -> list[NewItemOu
             id=item.id,
             section="files",
             title=item.title,
-            detail=f"For {item.task_title}" if item.task_title else "From your manager",
+            detail=f"For {item.task_title}" if item.task_title else "For your whole plan",
             created_at=item.created_at,
             task_id=item.task_id,
             shared=item,
         )
-        for item in items_of(session, assignment)
+        for item in items_of(session, actor, assignment)
         if item.id in unopened
     ]
 
@@ -168,6 +168,6 @@ def mark_opened(session: Session, actor: Actor, item_id: uuid.UUID) -> None:
         )
     )
     if item is None:
-        raise NotFoundError("Your manager has removed this.")
+        raise NotFoundError("This was removed.")
     if item.opened_at is None:
         item.opened_at = datetime.now(UTC)

@@ -1,6 +1,7 @@
 """Loads templates and resources from data/onboarding_catalog.json."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
@@ -23,6 +24,11 @@ class ResourceSpec(_Strict):
     content: str
 
 
+class MaterialSpec(_Strict):
+    title: str
+    given_by: Literal["manager", "hr"]
+
+
 class TaskSpec(_Strict):
     key: str
     title: str
@@ -33,7 +39,8 @@ class TaskSpec(_Strict):
     due_day: int
     requires_review: bool = False
     is_compliance: bool = False
-    is_dynamic_slot: bool = False
+    # Named here with who gives it. Nothing is the same for everyone, so no file or link.
+    materials: list[MaterialSpec] = []
     needs_session: bool = False
     survey_checkpoint: int | None = None
     resource: str | None = None

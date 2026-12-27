@@ -590,7 +590,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Read what the change is for",
@@ -726,7 +726,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Learn why the feature is being made",
@@ -858,7 +858,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Make sure the candidate has agreed",
@@ -990,7 +990,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Agree on a time with that person",
@@ -1126,7 +1126,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Learn about the customer before the call",
@@ -1254,7 +1254,7 @@
         "steps": [
           {
             "do": "Ask your manager who you will watch",
-            "how": "If they have shared a link or file for this step, it is under “From your manager”."
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
           },
           {
             "do": "Learn the goal of the session",

@@ -140,7 +140,7 @@
       "accountable": "manager",
       "due_day": 28,
       "requires_review": true,
-      "is_dynamic_slot": true
+      "materials": [{ "title": "Link for this step", "given_by": "manager" }]
     },
     {
       "key": "business_overview",

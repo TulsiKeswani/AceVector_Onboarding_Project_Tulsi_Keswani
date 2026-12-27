@@ -14,7 +14,9 @@ from app.core.access import (
     acts_for,
     allowed_task_actions,
     can_add_files,
+    can_give,
     can_open_files,
+    can_open_shared,
     can_view_task,
     relationship_to,
 )
@@ -35,6 +37,7 @@ from app.schemas.joiner import (
     DocumentOut,
     FocusOut,
     JourneyOut,
+    MaterialOut,
     Pace,
     PersonCardOut,
     PhaseProgressOut,
@@ -56,6 +59,7 @@ from app.services.progress import (
     is_overdue,
     session_day,
     session_is_ahead,
+    to_give,
     waiting_on,
 )
 
@@ -185,9 +189,30 @@ def shared_out(item: SharedItem, task_title: str | None) -> SharedItemOut:
 
 def _shared(task: TaskInstance, actor: Actor) -> list[SharedItemOut]:
     """Between the joiner, their manager and HR. A buddy does not see it."""
+    return [
+        shared_out(item, task.definition.title)
+        for item in task.shared
+        if can_open_shared(actor, task.assignment, task, item)
+    ]
+
+
+def _materials(task: TaskInstance, actor: Actor) -> list[MaterialOut]:
     if relationship_to(actor, task.assignment) is Relationship.BUDDY:
         return []
-    return [shared_out(item, task.definition.title) for item in task.shared]
+    missing = {m["title"] for m in to_give(task)}
+    return [
+        MaterialOut(
+            title=m["title"],
+            given_by=m["given_by"],
+            url=m.get("url"),
+            file_id=m.get("file_id"),
+            file_name=m.get("file_name"),
+            size_bytes=m.get("size_bytes"),
+            given=m["title"] not in missing,
+            can_give=can_give(actor, task, m["title"]),
+        )
+        for m in task.definition.materials
+    ]
 
 
 def task_out(
@@ -215,7 +240,7 @@ def task_out(
         survey_checkpoint=definition.survey_checkpoint,
         responsible=definition.responsible,
         waiting_on=waiting_on(task),
-        needs_link=definition.is_dynamic_slot,
+        materials=_materials(task, actor),
         shared=_shared(task, actor),
         link_requested=task.link_requested_at is not None,
         needs_session=definition.needs_session,

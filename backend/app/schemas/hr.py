@@ -26,7 +26,7 @@ from app.models.enums import (
     TemplateStatus,
 )
 from app.schemas.assistant import Source
-from app.schemas.common import Email, LongText, RequestModel, ShortText
+from app.schemas.common import Email, GivenBy, LongText, RequestModel, ShortText
 from app.schemas.joiner import PhaseProgressOut, SharedItemOut, TaskOut
 from app.schemas.manager import HistoryOut, SignalOut
 
@@ -247,7 +247,8 @@ class HrJoinerDetailOut(HrJoinerOut):
     invite_status: InviteStatus | Literal["activated"]
     invite_sent_at: datetime | None
     can_sign_in: bool
-    # What the manager gave them, newest first.
+    # What the manager and HR gave them, newest first.
+    can_share_files: bool
     shared: list[SharedItemOut]
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
@@ -304,6 +305,36 @@ class BuddyChoiceOut(ChoiceOut):
     supporting: int
 
 
+DocumentName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)
+]
+
+
+class Material(RequestModel):
+    """Something the joiner gets for a step. Decided once, in the plan.
+
+    The company gives the same link or file to everyone, so it is added here. A manager or HR
+    gives each joiner their own, so here it only has a name.
+    """
+
+    title: DocumentName
+    given_by: GivenBy
+    url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048)] | None = None
+    file_id: uuid.UUID | None = None
+    # Filled in by the server.
+    file_name: str | None = Field(default=None, max_length=200)
+    size_bytes: int | None = None
+
+    @model_validator(mode="after")
+    def _has_what_it_needs(self) -> Self:
+        added = (self.url is not None) + (self.file_id is not None)
+        if self.given_by == "company" and added != 1:
+            raise ValueError(f"Add the link or the file for “{self.title}”")
+        if self.given_by != "company" and added:
+            raise ValueError(f"“{self.title}” is given to each joiner, so add it for them later")
+        return self
+
+
 class TemplateTaskOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -317,7 +348,7 @@ class TemplateTaskOut(BaseModel):
     informed: list[TaskParty]
     requires_review: bool
     is_compliance: bool
-    needs_link: bool
+    materials: list[Material]
     needs_session: bool
     documents: list[str]
     survey_checkpoint: int | None
@@ -372,6 +403,8 @@ class TemplateOut(TemplateSummaryOut):
     # Steps written for this role, not counting the ones every new joiner gets.
     role_steps: int
     can_edit: bool
+    # Whether file storage is set up, so a file can be added for everyone.
+    can_add_files: bool
     tasks: list[TemplateTaskOut]
 
 
@@ -409,10 +442,6 @@ class ReturnTemplateIn(RequestModel):
 MAX_SMALL_STEPS = 8
 SmallStep = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 
-DocumentName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)
-]
-
 
 class TemplateTaskIn(RequestModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -425,8 +454,8 @@ class TemplateTaskIn(RequestModel):
     informed: list[TaskParty] = Field(default=[], max_length=5)
     is_compliance: bool = False
     requires_review: bool = False
-    # The manager is asked for the link a few days before the step is due.
-    needs_link: bool = False
+    # What the joiner gets. A person who gives something is asked a few days before it is due.
+    materials: list[Material] = Field(default=[], max_length=10)
     # Held at a set time. Whoever is accountable is asked to set it a few days before.
     needs_session: bool = False
     # Papers the joiner uploads. Whoever is accountable checks them.
@@ -443,6 +472,8 @@ class TemplateTaskIn(RequestModel):
                 raise ValueError("Documents come from the new joiner, and someone must check them")
             if len({d.casefold() for d in self.documents}) < len(self.documents):
                 raise ValueError("Name each document once")
+        if len({m.title.casefold() for m in self.materials}) < len(self.materials):
+            raise ValueError("Give each thing the joiner gets its own name")
         told = [*self.consulted, *self.informed]
         if len(set(told)) < len(told) or self.responsible in told:
             raise ValueError("Give each person one part only: responsible, consulted or informed")
@@ -469,8 +500,10 @@ class IdeaOut(BaseModel):
     accountable: TaskParty
     consulted: list[TaskParty]
     informed: list[TaskParty]
-    needs_link: bool
+    materials: list[Material] = []
     needs_session: bool = False
+    requires_review: bool = False
+    documents: list[str] = []
     # The role whose plan this step is from. Empty when the AI wrote it.
     from_role: str | None
 
@@ -605,6 +638,7 @@ class NeedOut(BaseModel):
         "help",
         "session",
         "step",
+        "attach",
         "follow_up",
         "reminder",
         "buddy",

@@ -7,7 +7,7 @@ from enum import IntEnum, StrEnum
 from sqlalchemy import Select, false, or_, select
 
 from app.core.errors import ForbiddenError
-from app.models import OnboardingAssignment, TaskInstance, TemplateTask, User
+from app.models import OnboardingAssignment, SharedItem, TaskInstance, TemplateTask, User
 from app.models.enums import TaskParty, TaskStatus, UserRole
 from app.services.progress import awaits_session, confirmed_by, session_is_ahead, waiting_on
 
@@ -159,9 +159,31 @@ def can_open_files(actor: Actor, task: TaskInstance) -> bool:
     return checks and task.submitted_at is not None
 
 
+def can_give(actor: Actor, task: TaskInstance, title: str) -> bool:
+    """Something the plan asks for by name, from the person it asks."""
+    relationship = relationship_to(actor, task.assignment)
+    if relationship is None or task.status == TaskStatus.COMPLETED:
+        return False
+    parties = {p.value for p in acts_for(relationship, task.assignment)}
+    return any(m["title"] == title and m["given_by"] in parties for m in task.definition.materials)
+
+
+def can_open_shared(
+    actor: Actor, assignment: OnboardingAssignment, task: TaskInstance | None, item: SharedItem
+) -> bool:
+    """The joiner, their manager and HR. What HR gives, such as a letter, is not the manager's."""
+    relationship = relationship_to(actor, assignment)
+    if relationship is Relationship.MANAGER and task is not None and item.answers is not None:
+        return not any(
+            m["title"] == item.answers and m["given_by"] == TaskParty.HR.value
+            for m in task.definition.materials
+        )
+    return relationship in {Relationship.JOINER, Relationship.MANAGER, Relationship.HR}
+
+
 def _can_have_link(definition: TemplateTask) -> bool:
     """Planned to need one, or the joiner's own work, where the need often shows up later."""
-    return definition.is_dynamic_slot or (
+    return any(m["given_by"] != "company" for m in definition.materials) or (
         definition.responsible == TaskParty.JOINER
         and definition.survey_checkpoint is None
         and not definition.is_compliance

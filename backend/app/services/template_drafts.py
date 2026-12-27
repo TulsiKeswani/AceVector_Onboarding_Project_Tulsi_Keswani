@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
-from app.models import Department, RaciTemplate, TemplateDecline, TemplateTask
+from app.models import Department, RaciTemplate, TemplateDecline, TemplateFile, TemplateTask
 from app.models.enums import TemplateStatus, UserRole
 from app.schemas.common import Saved
 from app.schemas.hr import HandOverIn, NewTemplateIn, TemplateRoleIn
@@ -19,7 +19,7 @@ from app.services.templates import ROLE_STEP, current_tasks, editable_template, 
 
 _COPIED = (
     "key title summary steps phase responsible accountable due_day requires_review is_compliance "
-    "is_dynamic_slot needs_session documents survey_checkpoint consulted informed resource_id"
+    "materials needs_session documents survey_checkpoint consulted informed resource_id"
 ).split()
 
 
@@ -197,14 +197,20 @@ def publish(session: Session, actor: Actor, key: str) -> Saved:
     return Saved(id=template.id, status=template.status.value)
 
 
-def discard(session: Session, actor: Actor, key: str) -> Saved:
-    """No joiner has ever had a draft, so nothing else depends on it."""
+def discard(session: Session, actor: Actor, key: str) -> tuple[Saved, list[str]]:
+    """No joiner has ever had a draft, so nothing else depends on it.
+
+    Also returns where its files are kept, so they can be deleted once this is saved.
+    """
     template = _draft(session, actor, key)
     if template.status == TemplateStatus.WITH_MANAGER:
         raise ConflictError("A manager has this draft now. Take it back to discard it.")
     before = {"role": template.designation}
     audit.record(session, actor, "template", template.id, "discard", before=before)
     session.execute(delete(TemplateTask).where(TemplateTask.template_id == template.id))
+    files = select(TemplateFile.storage_key).where(TemplateFile.template_id == template.id)
+    keys = list(session.scalars(files))
+    session.execute(delete(TemplateFile).where(TemplateFile.template_id == template.id))
     session.delete(template)
     session.flush()
-    return Saved(id=template.id, status="discarded")
+    return Saved(id=template.id, status="discarded"), keys

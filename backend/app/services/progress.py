@@ -2,12 +2,15 @@
 
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.core.settings import get_settings
 from app.models import TaskInstance
 from app.models.enums import Phase, TaskParty, TaskStatus
 
+# Added to the plan once, the same for everyone.
+COMPANY = "company"
 # How long before a session is due that someone is asked to set its time.
 SET_TIME_BEFORE = timedelta(days=3)
 
@@ -83,6 +86,28 @@ def needs_time(task: TaskInstance, today: date) -> bool:
     )
 
 
+def to_give(task: TaskInstance) -> list[dict[str, Any]]:
+    """What the plan says a person gives this joiner, and nobody has given yet."""
+    asked = [m for m in task.definition.materials if m["given_by"] != COMPANY]
+    given = {item.answers for item in task.shared}
+    from_manager = [m for m in asked if m["given_by"] == TaskParty.MANAGER.value]
+    if None in given and len(from_manager) == 1:
+        # The manager shared something without naming it, and only one thing was asked of them.
+        given.add(from_manager[0]["title"])
+    return [m for m in asked if m["title"] not in given]
+
+
+def asked_givers(task: TaskInstance) -> list[TaskParty]:
+    """Everyone who has been asked for something for this step and has not given it."""
+    if task.link_requested_at is None or not _is_open(task):
+        return []
+    if missing := to_give(task):
+        return list(dict.fromkeys(TaskParty(m["given_by"]) for m in missing))
+    planned = any(m["given_by"] != COMPANY for m in task.definition.materials)
+    # The joiner asked for something the plan did not foresee. That goes to their manager.
+    return [] if task.shared or planned else [TaskParty.MANAGER]
+
+
 def _held_up_by_session(task: TaskInstance) -> bool:
     """No time has been set, or it was set for after the due date and has not come yet."""
     if not _joiner_attends(task) or not _is_open(task):
@@ -97,8 +122,8 @@ def waiting_on(task: TaskInstance) -> TaskParty | None:
         return None
     if task.status == TaskStatus.SUBMITTED:
         return task.definition.accountable
-    if task.link_requested_at is not None and not task.shared:
-        return TaskParty.MANAGER
+    if givers := asked_givers(task):
+        return givers[0]
     if task.definition.responsible == TaskParty.BUDDY and task.assignment.buddy_id is None:
         return TaskParty.MANAGER
     if _held_up_by_session(task) or to_confirm(task):

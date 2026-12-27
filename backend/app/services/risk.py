@@ -9,7 +9,13 @@ from zoneinfo import ZoneInfo
 
 from app.models import PulseSurvey, TaskInstance
 from app.models.enums import ReadinessBand, SurveyVisibility, TaskParty, TaskStatus
-from app.services.progress import completion_percent, expected_percent, is_overdue, waiting_on
+from app.services.progress import (
+    asked_givers,
+    completion_percent,
+    expected_percent,
+    is_overdue,
+    waiting_on,
+)
 
 LINK_WAIT_LIMIT = timedelta(days=2)
 DELAYED_GAP = 20
@@ -102,7 +108,7 @@ def assess(
         for t in tasks
         if t.status != TaskStatus.COMPLETED
         and t.link_requested_at is not None
-        and not t.shared
+        and TaskParty.MANAGER in asked_givers(t)
         and now - t.link_requested_at > LINK_WAIT_LIMIT
     ]
 

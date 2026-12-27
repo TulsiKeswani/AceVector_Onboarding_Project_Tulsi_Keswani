@@ -10,10 +10,19 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.access import Actor
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
-from app.models import OnboardingAssignment, RaciTemplate, TemplateDecline, TemplateTask, User
+from app.core.settings import get_settings
+from app.models import (
+    OnboardingAssignment,
+    RaciTemplate,
+    TemplateDecline,
+    TemplateFile,
+    TemplateTask,
+    User,
+)
 from app.models.enums import AssignmentStatus, Phase, TaskParty, TemplateStatus, UserRole
 from app.schemas.common import Saved
 from app.schemas.hr import (
+    Material,
     TemplateDeclineOut,
     TemplateOut,
     TemplateSummaryOut,
@@ -21,6 +30,7 @@ from app.schemas.hr import (
     TemplateTaskOut,
 )
 from app.services import audit
+from app.services.tasks import valid_link
 
 MAX_STEPS = 60
 # Steps written for one role. The rest are the ones every new joiner gets.
@@ -134,7 +144,7 @@ def _task_out(actor: Actor, template: RaciTemplate, task: TemplateTask) -> Templ
         informed=[TaskParty(p) for p in task.informed],
         requires_review=task.requires_review,
         is_compliance=task.is_compliance,
-        needs_link=task.is_dynamic_slot,
+        materials=[Material.model_validate(m) for m in task.materials],
         needs_session=task.needs_session,
         documents=task.documents,
         survey_checkpoint=task.survey_checkpoint,
@@ -182,6 +192,7 @@ def get_template(session: Session, actor: Actor, key: str) -> TemplateOut:
         declines=_declines(session, actor, template),
         role_steps=sum(t.key.startswith(ROLE_STEP) for t in tasks),
         can_edit=_can_edit(actor, template),
+        can_add_files=get_settings().can_store_files,
         tasks=[_task_out(actor, template, t) for t in tasks],
     )
 
@@ -191,9 +202,36 @@ def _check_mandatory(actor: Actor, body: TemplateTaskIn) -> None:
         raise InvalidRequestError("Only HR can make a step mandatory training.")
 
 
-def _details(body: TemplateTaskIn) -> dict[str, object]:
-    return body.model_dump(exclude={"needs_link"}) | {
-        "is_dynamic_slot": body.needs_link,
+def _materials(
+    session: Session, template: RaciTemplate, body: TemplateTaskIn, old: TemplateTask | None
+) -> list[dict[str, object]]:
+    """Checked links, and files with the name and size the server knows."""
+    kept = {m["file_id"]: m for m in (old.materials if old else []) if "file_id" in m}
+    found = []
+    for item in body.materials:
+        saved = item.model_dump(
+            mode="json", include={"title", "given_by", "url", "file_id"}, exclude_none=True
+        )
+        if item.url is not None:
+            saved["url"] = valid_link(item.url)
+        if item.file_id is not None:
+            file = session.get(TemplateFile, item.file_id)
+            # A company step brings its file along from another plan.
+            if file is None or (file.template_id != template.id and str(file.id) not in kept):
+                raise InvalidRequestError("That file was not found. Please add it again.")
+            saved |= {"file_name": file.file_name, "size_bytes": file.size_bytes}
+        found.append(saved)
+    return found
+
+
+def _details(
+    session: Session,
+    template: RaciTemplate,
+    body: TemplateTaskIn,
+    old: TemplateTask | None = None,
+) -> dict[str, object]:
+    return body.model_dump() | {
+        "materials": _materials(session, template, body, old),
         "phase": phase_of(body.due_day),
         "consulted": [p.value for p in body.consulted],
         "informed": [p.value for p in body.informed],
@@ -237,7 +275,7 @@ def _add(
         .values(position=TemplateTask.position + 1)
     )
     task = TemplateTask(
-        **_details(body),
+        **_details(session, template, body),
         template_id=template.id,
         key=f"{ROLE_STEP}{uuid.uuid4().hex[:12]}",
         position=position,
@@ -283,7 +321,7 @@ def edit_task(
         raise ConflictError(f"This template already has a step called “{body.title}”.")
     if old.survey_checkpoint is not None:
         _keeps_check_in(old, body)
-    details = _details(body)
+    details = _details(session, template, body, old)
     changed = [name for name, value in details.items() if getattr(old, name) != value]
     if not changed:
         raise InvalidRequestError("Nothing has been changed.")
@@ -308,8 +346,8 @@ def _keeps_check_in(old: TemplateTask, body: TemplateTaskIn) -> None:
     """The form opens on its own day and only the joiner can answer it."""
     if body.responsible != TaskParty.JOINER or body.requires_review or body.is_compliance:
         raise InvalidRequestError("A check-in belongs to the joiner and cannot need a review.")
-    if body.needs_link:
-        raise InvalidRequestError("A check-in opens in this app, so it does not need a link.")
+    if body.materials:
+        raise InvalidRequestError("A check-in opens in this app, so it needs no links or files.")
     if body.documents:
         raise InvalidRequestError("A check-in is a short form, so it cannot ask for documents.")
     if body.needs_session:

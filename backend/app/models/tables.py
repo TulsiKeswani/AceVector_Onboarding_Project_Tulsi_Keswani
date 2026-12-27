@@ -175,7 +175,6 @@ class TemplateTask(RecordMixin, Base):
     due_day: Mapped[int]
     requires_review: Mapped[bool] = mapped_column(default=False)
     is_compliance: Mapped[bool] = mapped_column(default=False)
-    is_dynamic_slot: Mapped[bool] = mapped_column(default=False)
     # Held at a set time, which whoever is accountable chooses for each joiner.
     needs_session: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     survey_checkpoint: Mapped[int | None]
@@ -188,6 +187,11 @@ class TemplateTask(RecordMixin, Base):
     )
     # The step split into smaller parts, in order. Empty when it is simple.
     steps: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    # What the joiner gets for the step: {title, given_by} and, when it is the same for everyone
+    # (given_by company), its url or file. The rest is asked for by itself before the step is due.
+    materials: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
     # Papers the joiner has to upload, by name. Whoever is accountable checks them.
@@ -236,6 +240,19 @@ class OnboardingAssignment(RecordMixin, Base):
     template: Mapped[RaciTemplate] = relationship()
     tasks: Mapped[list["TaskInstance"]] = relationship(back_populates="assignment")
     surveys: Mapped[list["PulseSurvey"]] = relationship(order_by="PulseSurvey.checkpoint_day")
+
+
+class TemplateFile(RecordMixin, Base):
+    """A file added to a plan once, for every joiner who gets the step."""
+
+    __tablename__ = "template_files"
+
+    template_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("raci_templates.id"), index=True)
+    # Where the private file storage keeps it. Never sent to a browser.
+    storage_key: Mapped[str] = mapped_column(String(200), unique=True)
+    file_name: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int]
 
 
 class TaskInstance(RecordMixin, Base):
@@ -300,7 +317,7 @@ class JoinerDocument(RecordMixin, Base):
 
 
 class SharedItem(RecordMixin, Base):
-    """A file or link the manager gave a joiner, for one step or for the whole plan."""
+    """A file or link given to one joiner, for one step or for the whole plan."""
 
     __tablename__ = "shared_items"
     __table_args__ = (
@@ -320,6 +337,8 @@ class SharedItem(RecordMixin, Base):
     )
     task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("task_instances.id"), index=True)
     shared_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # Which of the things the plan asks for this is, by title. Empty when it is an extra.
+    answers: Mapped[str | None] = mapped_column(String(100))
     kind: Mapped[SharedKind] = mapped_column(enum_type(SharedKind, "kind"))
     title: Mapped[str] = mapped_column(String(200))
     url: Mapped[str | None] = mapped_column(String(2048))

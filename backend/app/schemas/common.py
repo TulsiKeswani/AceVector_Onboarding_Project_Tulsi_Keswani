@@ -1,10 +1,13 @@
 import uuid
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.core.middleware import request_id_var
+
+# "company" is the same for everyone and is added to the plan once.
+GivenBy = Literal["company", "manager", "hr"]
 
 
 class RequestModel(BaseModel):

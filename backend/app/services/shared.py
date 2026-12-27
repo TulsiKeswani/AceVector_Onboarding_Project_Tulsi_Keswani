@@ -1,7 +1,8 @@
-"""Files and links a manager gives a joiner, for one step or for the whole plan.
+"""Files and links given to a joiner, for one step or for the whole plan.
 
-Only the joiner, their manager and HR can open them. Files stay in private storage and are only
-handed out by the API after that check.
+The manager may share anything. HR gives what the plan asks HR for, which only the joiner and HR
+can open. The joiner, their manager and HR can open the rest. Files stay in private storage and
+are only handed out by the API after that check.
 """
 
 import hashlib
@@ -15,11 +16,11 @@ from sqlalchemy.orm import Session
 
 from app.core.access import (
     Actor,
-    Relationship,
     TaskAction,
     allowed_task_actions,
+    can_give,
+    can_open_shared,
     can_view_task,
-    relationship_to,
 )
 from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError, NotFoundError
 from app.models import OnboardingAssignment, SharedItem, TaskInstance
@@ -101,6 +102,30 @@ def step_of(
     return task
 
 
+def step_to_give(
+    session: Session, actor: Actor, task_id: uuid.UUID, title: str, *, lock: bool = False
+) -> TaskInstance:
+    """The step, if the plan asks this person for this thing."""
+    query = select(TaskInstance).where(TaskInstance.id == task_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    task = session.scalar(query)
+    # Same answer for "missing" and "not yours", so ids cannot be probed.
+    if task is None or not can_give(actor, task, title):
+        raise ForbiddenError("The plan does not ask you for this now.")
+    check_room(session, task.assignment_id)
+    return task
+
+
+def take_back(session: Session, actor: Actor, item_id: uuid.UUID) -> tuple[Saved, str | None]:
+    """Undoes a mistake. The thing is then asked for again."""
+    item = session.get(SharedItem, item_id)
+    task = session.get(TaskInstance, item.task_id) if item and item.task_id else None
+    if item is None or task is None or not can_give(actor, task, item.answers or ""):
+        raise NotFoundError("That was already removed.")
+    return remove(session, actor, task.assignment, item_id)
+
+
 def check_room(session: Session, assignment_id: uuid.UUID, adding: int = 1) -> None:
     query = select(func.count()).where(SharedItem.assignment_id == assignment_id)
     if (session.scalar(query) or 0) + adding > MAX_ITEMS:
@@ -139,9 +164,10 @@ def add_link(
     task: TaskInstance | None,
     title: str,
     url: str,
+    answers: str | None = None,
 ) -> SharedItem:
     check_room(session, assignment.id)
-    item = SharedItem(kind=SharedKind.LINK, title=title, url=url)
+    item = SharedItem(kind=SharedKind.LINK, title=title, url=url, answers=answers)
     return _add(session, actor, assignment, task, item)
 
 
@@ -162,11 +188,13 @@ def add_file(
     content_type: str,
     size: int,
     key: str,
+    answers: str | None = None,
 ) -> SharedItem:
     check_room(session, assignment.id)
     item = SharedItem(
         kind=SharedKind.FILE,
         title=title,
+        answers=answers,
         storage_key=key,
         file_name=name,
         content_type=content_type,
@@ -183,12 +211,12 @@ def file_for(session: Session, actor: Actor, item_id: uuid.UUID) -> SharedItem:
     """The file, if this person may open it."""
     item = session.get(SharedItem, item_id)
     assignment = session.get(OnboardingAssignment, item.assignment_id) if item else None
-    allowed = {Relationship.JOINER, Relationship.MANAGER, Relationship.HR}
+    task = session.get(TaskInstance, item.task_id) if item and item.task_id else None
     if (
         item is None
         or assignment is None
         or item.kind != SharedKind.FILE
-        or relationship_to(actor, assignment) not in allowed
+        or not can_open_shared(actor, assignment, task, item)
     ):
         # Same answer for "missing" and "not yours", so ids cannot be probed.
         raise NotFoundError("That file was not found.")
@@ -204,7 +232,8 @@ def remove(
         .where(SharedItem.id == item_id, SharedItem.assignment_id == assignment.id)
         .with_for_update()
     )
-    if item is None:
+    task = session.get(TaskInstance, item.task_id) if item and item.task_id else None
+    if item is None or not can_open_shared(actor, assignment, task, item):
         raise NotFoundError("That was already removed.")
     key = item.storage_key
     entity = ("task", item.task_id) if item.task_id else ("assignment", assignment.id)
@@ -217,15 +246,19 @@ def remove(
     return Saved(id=item_id, status="removed"), key
 
 
-def items_of(session: Session, assignment: OnboardingAssignment) -> list[SharedItemOut]:
+def items_of(
+    session: Session, actor: Actor, assignment: OnboardingAssignment
+) -> list[SharedItemOut]:
     """Newest first."""
-    titles = {t.id: t.definition.title for t in assignment.tasks}
+    tasks = {t.id: t for t in assignment.tasks}
     query = select(SharedItem).where(SharedItem.assignment_id == assignment.id)
-    return [
-        shared_out(item, titles.get(item.task_id) if item.task_id else None)
-        for item in session.scalars(query.order_by(SharedItem.created_at.desc(), SharedItem.id))
-    ]
+    found = []
+    for item in session.scalars(query.order_by(SharedItem.created_at.desc(), SharedItem.id)):
+        task = tasks.get(item.task_id) if item.task_id else None
+        if can_open_shared(actor, assignment, task, item):
+            found.append(shared_out(item, task.definition.title if task else None))
+    return found
 
 
 def own_items(session: Session, actor: Actor) -> list[SharedItemOut]:
-    return items_of(session, own_assignment(session, actor))
+    return items_of(session, actor, own_assignment(session, actor))

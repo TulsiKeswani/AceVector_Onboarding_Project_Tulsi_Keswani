@@ -2,12 +2,16 @@
 the services decide which templates and steps each of them may change."""
 
 import uuid
+from typing import Annotated
+from urllib.parse import unquote
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Header
 
 from app.ai.template_ideas import gather_role, suggest
 from app.api.assistant import Providers, count_ai_use
 from app.api.deps import Change, CurrentActor, DbSession
+from app.api.sharing import HOUR, UPLOADS_PER_HOUR, AppStorage, keep_file, own_file
+from app.core.rate_limit import check_rate
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.hr import (
     IdeasIn,
@@ -17,7 +21,8 @@ from app.schemas.hr import (
     TemplateSummaryOut,
     TemplateTaskIn,
 )
-from app.services import template_drafts, templates
+from app.schemas.manager import FileDetails
+from app.services import shared, template_drafts, template_files, templates
 
 router = APIRouter(prefix="/templates")
 
@@ -81,4 +86,41 @@ def add_ideas(key: str, body: SeveralTasksIn, change: Change) -> Envelope[Saved]
         change.run(
             body, lambda: templates.add_suggested(change.session, change.actor, key, body.tasks)
         )
+    )
+
+
+@router.post("/{key}/files")
+def add_file(
+    key: str,
+    change: Change,
+    content: Annotated[bytes, Depends(own_file)],
+    storage: AppStorage,
+    x_file_name: Annotated[str, Header(min_length=1, max_length=1000)],
+) -> Envelope[Saved]:
+    """A file for every joiner who gets the step. The body is the file itself.
+
+    It is used once a step is saved with its id.
+    """
+    session, actor = change.session, change.actor
+    check_rate("upload", str(actor.id), UPLOADS_PER_HOUR, HOUR)
+    name = shared.clean_name(unquote(x_file_name))
+    content_type = shared.content_type_of(name, content)
+    template_files.plan_for(session, actor, key)
+    storage_key = template_files.file_key(key, actor, change.key, content)
+    details = FileDetails(task_id=None, name=name, title=key, key=storage_key)
+
+    def apply() -> Saved:
+        template = template_files.plan_for(session, actor, key, lock=True)
+        return template_files.add(
+            session,
+            actor,
+            template,
+            file_name=name,
+            content_type=content_type,
+            size=len(content),
+            key=storage_key,
+        )
+
+    return ok(
+        keep_file(change, storage, storage_key, content, details, apply, template_files.is_kept)
     )

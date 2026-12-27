@@ -1,13 +1,14 @@
 """Files and links from the manager to the joiner, and the joiner's own files for a step."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Annotated
 from urllib.parse import quote, unquote
 
 import httpx
 from fastapi import APIRouter, Depends, Header, Request, Response
+from sqlalchemy.orm import Session
 
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession
 from app.core.access import Actor
@@ -17,8 +18,8 @@ from app.core.rate_limit import check_rate
 from app.models.enums import UserRole
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.joiner import SharedItemOut
-from app.schemas.manager import FileDetails, LinksIn
-from app.services import documents, shared
+from app.schemas.manager import FileDetails, LinksIn, MaterialLinkIn
+from app.services import documents, shared, template_files
 from app.services.readiness import refresh_readiness
 from app.services.tasks import name_for, valid_link
 from app.services.team import managed_joiner
@@ -59,12 +60,35 @@ async def read_body(request: Request) -> bytes:
     return bytes(content)
 
 
+def keep_file(
+    change: Change,
+    storage: Storage,
+    key: str,
+    content: bytes,
+    details: FileDetails,
+    apply: Callable[[], Saved],
+    is_kept: Callable[[Session, str], bool],
+) -> Saved:
+    """Stores the file, then saves who it belongs to. If that fails, the copy goes too."""
+    # Frees the database connection while the file is on its way.
+    change.session.rollback()
+    storage.save(key, content)
+    try:
+        return change.run(details, apply)
+    except Exception:
+        # Not saved, so nobody could ever open the copy in storage.
+        change.session.rollback()
+        if not is_kept(change.session, key):
+            storage.delete(key)
+        raise
+
+
 async def manager_file(request: Request, _: Manager) -> bytes:
     """Read only after the person is known."""
     return await read_body(request)
 
 
-async def joiner_file(request: Request, _: CurrentActor) -> bytes:
+async def own_file(request: Request, _: CurrentActor) -> bytes:
     return await read_body(request)
 
 
@@ -120,9 +144,6 @@ def add_file(
     joiner = managed_joiner(session, manager, assignment_id)
     shared.step_of(manager, joiner, task_id)
     shared.check_room(session, assignment_id)
-    # Frees the database connection while the file is on its way.
-    session.rollback()
-    storage.save(key, content)
 
     def apply() -> Saved:
         joiner = managed_joiner(session, manager, assignment_id, lock=True)
@@ -141,14 +162,7 @@ def add_file(
         refresh_readiness(session, joiner, settings)
         return Saved(id=item.id, status="shared")
 
-    try:
-        return ok(change.run(details, apply))
-    except Exception:
-        # Not saved, so nobody could ever open the copy in storage.
-        session.rollback()
-        if not shared.is_kept(session, key):
-            storage.delete(key)
-        raise
+    return ok(keep_file(change, storage, key, content, details, apply, shared.is_kept))
 
 
 @router.delete("/manager/joiners/{assignment_id}/shared/{item_id}")
@@ -201,7 +215,7 @@ def _as_download(content: bytes, name: str, kind: str | None) -> Response:
 def upload_document(
     task_id: uuid.UUID,
     change: Change,
-    content: Annotated[bytes, Depends(joiner_file)],
+    content: Annotated[bytes, Depends(own_file)],
     storage: AppStorage,
     settings: AppSettings,
     x_file_name: Annotated[str, Header(min_length=1, max_length=1000)],
@@ -217,9 +231,6 @@ def upload_document(
     key = documents.file_key(task_id, actor, change.key, content)
     details = FileDetails(task_id=task_id, name=file_name, title=wanted or "", key=key)
     documents.step_for(session, actor, task_id, wanted)
-    # Frees the database connection while the file is on its way.
-    session.rollback()
-    storage.save(key, content)
 
     def apply() -> Saved:
         task = documents.step_for(session, actor, task_id, wanted, lock=True)
@@ -236,14 +247,7 @@ def upload_document(
         refresh_readiness(session, task.assignment, settings)
         return saved
 
-    try:
-        return ok(change.run(details, apply))
-    except Exception:
-        # Not saved, so nobody could ever open the copy in storage.
-        session.rollback()
-        if not documents.is_kept(session, key):
-            storage.delete(key)
-        raise
+    return ok(keep_file(change, storage, key, content, details, apply, documents.is_kept))
 
 
 @router.delete("/me/files/{item_id}")
@@ -270,4 +274,89 @@ def open_document(
     key, name, kind = item.storage_key, item.file_name, item.content_type
     # Saves the record of who opened it, before the file is handed over.
     session.commit()
+    return _as_download(storage.read(key), name, kind)
+
+
+@router.post("/tasks/{task_id}/materials/link")
+def give_link(
+    task_id: uuid.UUID, body: MaterialLinkIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    """What the plan asks the manager or HR to give this joiner."""
+
+    def apply() -> Saved:
+        session, actor = change.session, change.actor
+        task = shared.step_to_give(session, actor, task_id, body.title, lock=True)
+        url = valid_link(body.url)
+        item = shared.add_link(
+            session, actor, task.assignment, task, body.title, url, answers=body.title
+        )
+        refresh_readiness(session, task.assignment, settings)
+        return Saved(id=item.id, status="shared")
+
+    return ok(change.run(body, apply))
+
+
+@router.post("/tasks/{task_id}/materials/file")
+def give_file(
+    task_id: uuid.UUID,
+    change: Change,
+    content: Annotated[bytes, Depends(own_file)],
+    storage: AppStorage,
+    settings: AppSettings,
+    x_file_name: Annotated[str, Header(min_length=1, max_length=1000)],
+    x_document_name: Annotated[str, Header(min_length=1, max_length=1000)],
+) -> Envelope[Saved]:
+    """The body is the file itself."""
+    session, actor = change.session, change.actor
+    check_rate("upload", str(actor.id), UPLOADS_PER_HOUR, HOUR)
+    name, title = shared.clean_name(unquote(x_file_name)), unquote(x_document_name).strip()
+    content_type = shared.content_type_of(name, content)
+    assignment_id = shared.step_to_give(session, actor, task_id, title).assignment_id
+    key = shared.file_key(assignment_id, actor, change.key, content)
+    details = FileDetails(task_id=task_id, name=name, title=title, key=key)
+
+    def apply() -> Saved:
+        task = shared.step_to_give(session, actor, task_id, title, lock=True)
+        item = shared.add_file(
+            session,
+            actor,
+            task.assignment,
+            task,
+            title=title,
+            name=name,
+            content_type=content_type,
+            size=len(content),
+            key=key,
+            answers=title,
+        )
+        refresh_readiness(session, task.assignment, settings)
+        return Saved(id=item.id, status="shared")
+
+    return ok(keep_file(change, storage, key, content, details, apply, shared.is_kept))
+
+
+@router.delete("/materials/{item_id}")
+def take_back(item_id: uuid.UUID, change: Change, storage: AppStorage) -> Envelope[Saved]:
+    keys: list[str] = []
+
+    def apply() -> Saved:
+        saved, key = shared.take_back(change.session, change.actor, item_id)
+        if key:
+            keys.append(key)
+        return saved
+
+    saved = change.run(None, apply)
+    for key in keys:
+        storage.delete(key)
+    return ok(saved)
+
+
+@router.get("/template-files/{file_id}")
+def open_template_file(
+    file_id: uuid.UUID, session: DbSession, actor: CurrentActor, storage: AppStorage
+) -> Response:
+    file = template_files.open_one(session, actor, file_id)
+    key, name, kind = file.storage_key, file.file_name, file.content_type
+    check_rate("download", str(actor.id), DOWNLOADS_PER_HOUR, HOUR)
+    session.rollback()
     return _as_download(storage.read(key), name, kind)

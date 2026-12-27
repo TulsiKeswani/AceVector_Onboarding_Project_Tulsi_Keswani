@@ -30,10 +30,12 @@ from app.schemas.hr import (
 from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
 from app.services.performance import compare
 from app.services.progress import (
+    asked_givers,
     is_overdue,
     needs_time,
     session_is_ahead,
     to_confirm,
+    to_give,
     waiting_on,
 )
 from app.services.risk import SignalCode
@@ -208,6 +210,23 @@ def _own_work(
             urgent=is_overdue(first, today),
         )
         found.append((4, (first.due_date - today).days, need))
+    to_attach = sorted(
+        (t for t in assignment.tasks if TaskParty.HR in asked_givers(t)),
+        key=lambda t: (t.due_date, t.definition.position),
+    )
+    if to_attach:
+        first = to_attach[0]
+        things = [m["title"] for m in to_give(first) if m["given_by"] == TaskParty.HR.value]
+        need = NeedOut(
+            kind="attach",
+            assignment_id=assignment.id,
+            task_id=first.id,
+            joiner_name=name,
+            title=f"Attach for them: {', '.join(things)}{_more(to_attach)}",
+            detail=f"For “{first.definition.title}”, {_when_due(first, today)}",
+            urgent=is_overdue(first, today),
+        )
+        found.append((4, (first.due_date - today).days, need))
     for rank, owner in ((4, TaskParty.HR), (5, TaskParty.IT)):
         due = [
             t
@@ -215,6 +234,7 @@ def _own_work(
             if waiting_on(t) == owner
             and (t.due_date <= today or to_confirm(t) or t.status == TaskStatus.SUBMITTED)
             and t not in unset
+            and t not in to_attach
             and not session_is_ahead(t)
         ]
         if not due:

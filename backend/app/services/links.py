@@ -1,4 +1,7 @@
-"""Asks the manager for a link before the step that needs it is due, so nobody has to remember."""
+"""Asks for what the plan says someone gives the joiner, before the step is due.
+
+The plan names each thing and who gives it, so nobody has to remember or decide again.
+"""
 
 import uuid
 from collections.abc import Sequence
@@ -10,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models import OnboardingAssignment, TaskInstance
 from app.models.enums import TaskStatus
 from app.services import audit
+from app.services.progress import to_give
 
 ASK_BEFORE = timedelta(days=3)
 REASON = f"Asked automatically, {ASK_BEFORE.days} days before the step is due"
@@ -18,11 +22,10 @@ _NOT_DONE = (TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS)
 
 def _is_time_to_ask(task: TaskInstance, today: date) -> bool:
     return (
-        task.definition.is_dynamic_slot
-        and task.status in _NOT_DONE
+        task.status in _NOT_DONE
         and task.link_requested_at is None
         and task.due_date <= today + ASK_BEFORE
-        and not task.shared
+        and bool(to_give(task))
     )
 
 

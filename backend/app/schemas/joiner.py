@@ -18,7 +18,7 @@ from app.models.enums import (
     TaskParty,
     TaskStatus,
 )
-from app.schemas.common import LongText, RequestModel
+from app.schemas.common import GivenBy, LongText, RequestModel
 
 
 class Pace(StrEnum):
@@ -47,6 +47,20 @@ class SharedFeedbackOut(BaseModel):
     body: str
     rating: int | None
     created_at: datetime
+
+
+class MaterialOut(BaseModel):
+    """Something the plan gives the joiner. The company's own can be opened from here."""
+
+    title: str
+    given_by: GivenBy
+    url: str | None
+    file_id: uuid.UUID | None
+    file_name: str | None
+    size_bytes: int | None
+    given: bool
+    # Whether the person looking is the one who gives it.
+    can_give: bool
 
 
 class DocumentOut(BaseModel):
@@ -112,7 +126,8 @@ class TaskOut(BaseModel):
     survey_checkpoint: int | None
     responsible: TaskParty
     waiting_on: TaskParty | None
-    needs_link: bool
+    # What the step gives the joiner, as decided in the plan.
+    materials: list[MaterialOut]
     shared: list[SharedItemOut]
     link_requested: bool
     # Held at a set time. `session` stays empty until someone sets it.

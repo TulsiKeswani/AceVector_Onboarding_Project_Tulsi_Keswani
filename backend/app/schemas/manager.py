@@ -76,6 +76,8 @@ class ActionItemOut(BaseModel):
     joiner_name: str
     task_id: uuid.UUID | None
     title: str
+    # What the plan says the manager gives for this step, by name.
+    missing: list[str] = []
     due_date: date | None
     is_overdue: bool
     support_id: uuid.UUID | None = None
@@ -129,6 +131,13 @@ class HistoryOut(BaseModel):
 class LinkIn(RequestModel):
     url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
     title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+
+
+class MaterialLinkIn(RequestModel):
+    """One thing the plan asks for, by its name there."""
+
+    title: Annotated[str, StringConstraints(min_length=2, max_length=100)]
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
 
 
 class LinksIn(RequestModel):
