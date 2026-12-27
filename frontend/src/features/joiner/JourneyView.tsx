@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { useJourney, useSupport } from "../../api/hooks";
+import { useJourney } from "../../api/hooks";
 import type { Journey, Me, PersonCard, Task } from "../../api/types";
 import {
   byMilestone,
@@ -19,6 +19,7 @@ import {
   statusName,
 } from "../../components/format";
 import { Avatar, Badge, Card, Loaded } from "../../components/ui";
+import { Meetings, isToday } from "./Meetings";
 import { Overdue, Today } from "./TaskLists";
 import { Tour, useTour } from "./Tour";
 import { NewForYou } from "./news";
@@ -172,12 +173,6 @@ function Person({ label, person }: { label: string; person: PersonCard }) {
 }
 
 function People({ journey }: { journey: Journey }) {
-  const support = useSupport();
-  const now = new Date().toISOString();
-  const meeting = support.data?.interventions
-    .filter((i) => i.type === "one_on_one" && i.status !== "completed" && i.scheduled_at)
-    .filter((i) => new Date(i.scheduled_at!).toISOString() > now)
-    .toSorted((a, b) => a.scheduled_at!.localeCompare(b.scheduled_at!))[0];
   return (
     <Card title="Your people">
       <ul className="grid gap-4 sm:grid-cols-2">
@@ -188,12 +183,6 @@ function People({ journey }: { journey: Journey }) {
           <li className="text-muted">Your manager will choose a buddy for you soon.</li>
         )}
       </ul>
-      {meeting && (
-        <p className="mt-4 rounded-lg bg-canvas px-4 py-3">
-          One-to-one with {firstName(journey.manager.full_name)}:{" "}
-          <span className="font-semibold">{dateAndTime(meeting.scheduled_at!)}</span>
-        </p>
-      )}
       <Link to="/my-buddy" className="mt-4 inline-block font-medium text-brand underline">
         Ask your buddy or book a call
       </Link>
@@ -210,17 +199,24 @@ export function JourneyView({ me, onOpenTask, busy }: {
   const [tour, setTour] = useTour(me.id);
   return (
     <Loaded query={useJourney()}>
-      {(journey) => (
-        <div className="space-y-5">
-          <Hello journey={journey} onHelp={() => setTour(true)} />
-          <Today journey={journey} onOpen={onOpenTask} />
-          <Overdue journey={journey} onOpen={onOpenTask} />
-          <NewForYou />
-          <Plan tasks={journey.tasks} onOpen={onOpenTask} />
-          <People journey={journey} />
-          {tour && !busy && <Tour onClose={() => setTour(false)} />}
-        </div>
-      )}
+      {(journey) => {
+        const meetings = <Meetings journey={journey} onOpen={onOpenTask} />;
+        // A meeting has a fixed time, so on the day itself it comes before the tasks.
+        const meetingToday = journey.meetings.some(isToday);
+        return (
+          <div className="space-y-5">
+            <Hello journey={journey} onHelp={() => setTour(true)} />
+            {meetingToday && meetings}
+            <Today journey={journey} onOpen={onOpenTask} />
+            {!meetingToday && meetings}
+            <Overdue journey={journey} onOpen={onOpenTask} />
+            <NewForYou />
+            <Plan tasks={journey.tasks} onOpen={onOpenTask} />
+            <People journey={journey} />
+            {tour && !busy && <Tour onClose={() => setTour(false)} />}
+          </div>
+        );
+      }}
     </Loaded>
   );
 }

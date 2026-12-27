@@ -1,10 +1,8 @@
-import { CalendarClock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { Journey, Task } from "../../api/types";
-import { nowHere, shortDate, timeOf } from "../../components/format";
-import { Place } from "../../components/Session";
+import { nowHere, shortDate } from "../../components/format";
 import { Badge, Button, ButtonLink, Card } from "../../components/ui";
 import { type Help, daysLate, helpFor, isReady } from "./help";
 
@@ -82,7 +80,7 @@ function Row({ task, journey, when, main = false, onOpen }: {
   );
 }
 
-function List<T>({ items, children }: { items: T[]; children: (item: T, index: number) => ReactNode }) {
+export function List<T>({ items, children }: { items: T[]; children: (item: T, index: number) => ReactNode }) {
   const [all, setAll] = useState(false);
   return (
     <>
@@ -101,40 +99,20 @@ const inDays = (task: Task) => {
   return days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `Due ${shortDate(task.due_date)}`;
 };
 
-/** What to do today: sessions, what is due, and what was started. */
+/** What to do today: what is due, and what was started. */
 export function Today({ journey, onOpen }: { journey: Journey; onOpen: (id: string) => void }) {
-  const { tasks, sessions, current_day: day } = journey;
+  const { tasks, current_day: day } = journey;
   const today = nowHere().slice(0, 10);
-  const held = new Set(sessions.map((s) => s.task_id));
   const ready = tasks
-    .filter((t) => isReady(t, day) && !t.is_overdue && !held.has(t.id))
+    .filter((t) => isReady(t, day) && !t.is_overdue)
     .toSorted((a, b) => a.due_date.localeCompare(b.due_date) || a.due_day - b.due_day);
   const now = ready.filter((t) => t.due_date <= today || t.status === "in_progress");
   const next = ready.find((t) => !now.includes(t));
   const lateIsFirst = tasks.some((t) => t.is_overdue && isReady(t, day));
-  const free = now.length === 0 && !sessions.some((s) => s.is_today);
+  const free = now.length === 0;
   return (
     <div data-tour="today" className="scroll-mt-44 lg:scroll-mt-28">
       <Card title="Today's tasks">
-        {sessions.length > 0 && (
-          <ul aria-label="Your sessions" className="mb-4 space-y-3">
-            {sessions.map((item) => (
-              <li key={item.task_id} className="flex items-start gap-3 rounded-lg bg-brand-soft p-3">
-                <CalendarClock size={20} aria-hidden className="mt-0.5 shrink-0 text-brand" />
-                <span className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(item.task_id)}
-                    className="block text-left font-semibold hover:underline"
-                  >
-                    {item.is_today ? "Today" : "Tomorrow"}, {timeOf(item.starts_at)}: {item.title}
-                  </button>
-                  <Place place={item.place} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
         {now.length > 0 && (
           <List items={now}>
             {(task, index) => (

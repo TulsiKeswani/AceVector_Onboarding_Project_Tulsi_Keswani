@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
-import type { Guide, Journey, Me, NewItem, SharedItem, Survey, Task } from "../api/types";
+import type { Meeting, Guide, Journey, Me, NewItem, SharedItem, Survey, Task } from "../api/types";
 import { open, reply } from "./open";
 
 const me: Me = {
@@ -62,7 +62,7 @@ const journey: Journey = {
   pace: "catch_up",
   phases: [{ phase: "onboarding", completed: 0, total: 2 }],
   focus: { title: "Business Orientation", message: "This is your oldest overdue task.", task_id: "t1" },
-  sessions: [],
+  meetings: [],
   tasks: [
     task,
     { ...task, id: "t2", title: "Workspace Setup", responsible: "it", waiting_on: "it", actions: [] },
@@ -557,37 +557,75 @@ test("a joiner writes to HR in private and sees who answered", async () => {
   expect(JSON.parse(calls("POST")[0]![1].body as string)).toEqual({ message: "Please call me" });
 });
 
-test("today's session is shown first, and a missing time is not held against the joiner", async () => {
+const meeting: Meeting = {
+  id: "m1",
+  kind: "session",
+  task_id: null,
+  title: "Training",
+  about: null,
+  starts_at: "2026-01-20T05:30:00Z",
+  ends_at: null,
+  place: "Room 2",
+  planned_by: "Meera Nair",
+  planned_by_role: "hr",
+  waiting_for: null,
+};
+
+test("meetings say when, where, what about and who planned them, and a missing time is not held against the joiner", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-20T03:00:00Z") });
+  onTestFinished(() => void vi.useRealTimers());
   const late: Task = { ...task, materials: [], needs_session: true, waiting_on: "hr" };
   open("/journey?task=t1", {
     ...signedIn,
     "GET /me/journey": {
       ...journey,
       tasks: [late],
-      sessions: [
+      meetings: [
         {
+          ...meeting,
           task_id: "t2",
           title: "POSH Training",
           starts_at: "2026-01-20T05:30:00Z",
           place: "https://example.com/meet",
-          is_today: true,
         },
         {
-          task_id: "t3",
-          title: "Team Lunch",
+          ...meeting,
+          id: "m2",
+          kind: "buddy_call",
+          title: "Call with Divya Rao",
           starts_at: "2026-01-21T07:30:00Z",
+          ends_at: "2026-01-21T08:00:00Z",
+          place: null,
+          planned_by_role: "joiner",
+          waiting_for: "Divya Rao",
+        },
+        {
+          ...meeting,
+          id: "m3",
+          title: "Team Lunch",
+          about: "Meet everyone",
+          starts_at: "2026-01-23T07:30:00Z",
           place: "javascript:alert(1)",
-          is_today: false,
+          planned_by: "Ananya Sharma",
+          planned_by_role: "manager",
         },
       ],
     },
   });
-  const sessions = within(await screen.findByRole("list", { name: "Your sessions", hidden: true }));
-  expect(sessions.getByText(/^Today, .*: POSH Training$/)).toBeInTheDocument();
-  expect(sessions.getByText(/^Tomorrow, .*: Team Lunch$/)).toBeInTheDocument();
-  // Only a web address becomes a link.
-  const links = sessions.getAllByRole("link", { hidden: true });
-  expect(links.map((l) => l.getAttribute("href"))).toEqual(["https://example.com/meet"]);
+  const heading = await screen.findByRole("heading", { name: "Upcoming meetings (3)", hidden: true });
+  const today = screen.getByRole("heading", { name: "Today's tasks", hidden: true });
+  // On the day of a meeting, it comes before the tasks.
+  expect(heading.compareDocumentPosition(today)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const card = within(heading.closest("section")!);
+  expect(card.getByText(/^Today, /)).toBeInTheDocument();
+  expect(card.getByText(/^Tomorrow, .* to /)).toBeInTheDocument();
+  expect(card.getByText("Planned by Meera Nair, HR")).toBeInTheDocument();
+  expect(card.getByText("Booked by you. Divya Rao still has to confirm")).toBeInTheDocument();
+  expect(card.getByText("Planned by Ananya Sharma, your manager")).toBeInTheDocument();
+  expect(card.getByText("Meet everyone")).toBeInTheDocument();
+  // Only a web address becomes a link to join.
+  const joins = card.getAllByRole("link", { name: /Join online/, hidden: true });
+  expect(joins.map((l) => l.getAttribute("href"))).toEqual(["https://example.com/meet"]);
 
   const drawer = within(screen.getByRole("dialog"));
   expect(drawer.getByText(/does not count against you/)).toBeInTheDocument();

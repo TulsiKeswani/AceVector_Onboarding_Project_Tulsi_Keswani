@@ -21,6 +21,11 @@ const stops: Stop[] = [
     text: "These are your tasks for today. Open one, and it tells you what to do in simple steps.",
   },
   {
+    at: "meetings",
+    title: "Your meetings",
+    text: "Each one says when it is, where to go, what it is about and who planned it.",
+  },
+  {
     at: "overdue",
     title: "Then look at what is late",
     text: "Each late task says how to finish it. If someone else is holding it up, one button writes to them for you.",

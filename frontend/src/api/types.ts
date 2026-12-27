@@ -141,6 +141,23 @@ export interface Task {
   actions: TaskAction[];
 }
 
+/** Something the joiner has to be at, whoever planned it. */
+export interface Meeting {
+  id: string;
+  kind: "session" | "one_on_one" | "buddy_call";
+  /** The step it belongs to, if any. */
+  task_id: string | null;
+  title: string;
+  about: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  place: string | null;
+  planned_by: string;
+  planned_by_role: Party;
+  /** Whose yes is still missing. */
+  waiting_for: string | null;
+}
+
 export interface Journey {
   full_name: string;
   designation: string;
@@ -155,14 +172,8 @@ export interface Journey {
   pace: "on_pace" | "catch_up" | "waiting";
   phases: { phase: Phase; completed: number; total: number }[];
   focus: { title: string; message: string; task_id: string | null };
-  /** Today's and tomorrow's, soonest first. */
-  sessions: {
-    task_id: string;
-    title: string;
-    starts_at: string;
-    place: string;
-    is_today: boolean;
-  }[];
+  /** Soonest first. */
+  meetings: Meeting[];
   tasks: Task[];
 }
 
