@@ -10,6 +10,8 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 
 ## 2. Core Features
 
+**Home, built for a first visit:** progress, today's sessions, one step to do next, three short tips (once), then the plan by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. Manager, buddy and the newest files sit beside it.
+
 1. **Top Pace & Phase Header (No Leaderboard):** Displays joining date, current day/phase (`Pre-joining`, `Onboarding D1–30`, `Post-onboarding D31–90`), completion %, personal pace vs. expected baseline, and an AI Backlog Guard brief.
 2. **Onboarding Timeline & Tasks Tab:**
    * Shows scheduled tasks alongside a **Red Overdue / Backlog Banner** (missed tasks stay flagged; future days are never silently rewritten).

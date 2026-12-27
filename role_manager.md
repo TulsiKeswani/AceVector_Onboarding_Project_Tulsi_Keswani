@@ -12,7 +12,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 
 1. **Overview (`/manager`), own joiners only:** three figures (average progress, overdue tasks, upcoming 1:1s), a **Needs you** list, **Who needs help** with the reason, and all joiners. There is no ranking.
 2. **Needs you:** only work that a manager must do. Joiners waiting for a link or a review come first, then late work: add a link, review submitted work, finish an own task, choose a Buddy, plan a Day-15 or Day-30 1:1, mark a 1:1 as done. Links are pasted right in the list.
-3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent.
+3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent. **Share files or links** gives the joiner several files and named links at once, for one step or the whole plan.
 4. **Review & Status Controls:**
    * **Verify / Rework:** the joiner's note on what they did, and a link to the work if they added one, show above the buttons. `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
    * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
