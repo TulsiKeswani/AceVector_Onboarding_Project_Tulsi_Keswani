@@ -1,6 +1,7 @@
 """Everything planned at a set time for one joiner, with who planned it, in one list."""
 
-from collections.abc import Sequence
+import uuid
+from collections.abc import Collection, Sequence
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -12,6 +13,7 @@ from app.models import (
     AuditLog,
     BuddyCall,
     BuddySlot,
+    HrCall,
     OnboardingAssignment,
     SupportIntervention,
     TaskInstance,
@@ -19,12 +21,14 @@ from app.models import (
 )
 from app.models.enums import (
     CallStatus,
+    HrCallStatus,
     InterventionStatus,
     InterventionType,
     TaskParty,
     TaskStatus,
     UserRole,
 )
+from app.schemas.hr import HrCallOut
 from app.schemas.joiner import MeetingOut
 from app.services.progress import session_day
 
@@ -146,6 +150,46 @@ def _buddy_calls(session: Session, assignment: OnboardingAssignment) -> list[Mee
     ]
 
 
+def planned_hr_calls(
+    session: Session, assignment_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, HrCallOut]:
+    """For HR's own pages. A joiner has at most one."""
+    rows = session.execute(
+        select(HrCall, User.full_name)
+        .join(User, User.id == HrCall.created_by)
+        .where(HrCall.assignment_id.in_(assignment_ids), HrCall.status == HrCallStatus.PLANNED)
+    )
+    return {
+        call.assignment_id: HrCallOut(
+            id=call.id,
+            topic=call.topic,
+            starts_at=call.starts_at,
+            place=call.place,
+            planned_by=name,
+        )
+        for call, name in rows
+    }
+
+
+def _with_hr(
+    session: Session, assignment: OnboardingAssignment, midnight: datetime
+) -> list[MeetingOut]:
+    return [
+        MeetingOut(
+            id=call.id,
+            kind="hr_call",
+            title=f"Call with {call.planned_by}",
+            about=call.topic,
+            starts_at=call.starts_at,
+            place=call.place,
+            planned_by=call.planned_by,
+            planned_by_role=TaskParty.HR,
+        )
+        for call in planned_hr_calls(session, [assignment.id]).values()
+        if call.starts_at >= midnight
+    ]
+
+
 def upcoming(
     session: Session, assignment: OnboardingAssignment, tasks: Sequence[TaskInstance], today: date
 ) -> list[MeetingOut]:
@@ -156,5 +200,6 @@ def upcoming(
         *_sessions(session, assignment, tasks, today),
         *_with_manager(session, assignment, midnight),
         *_buddy_calls(session, assignment),
+        *_with_hr(session, assignment, midnight),
     ]
     return sorted(found, key=lambda m: (m.starts_at, m.title))

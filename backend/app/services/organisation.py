@@ -16,6 +16,7 @@ from app.core.settings import Settings
 from app.models import (
     Department,
     Feedback,
+    HrCall,
     HrManagerNote,
     OnboardingAssignment,
     PulseSurvey,
@@ -65,6 +66,7 @@ from app.schemas.hr import (
 from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
 from app.services.journey import assignment_details, phase_for, survey_is_open, task_out
+from app.services.meetings import planned_hr_calls
 from app.services.progress import (
     completion_percent,
     current_day,
@@ -471,12 +473,14 @@ def joiner_detail(
     notes = _notes(session, notes_query().where(HrManagerNote.assignment_id == assignment.id))
     alerts = session.scalars(select(RiskAlert).where(RiskAlert.assignment_id == assignment.id))
     alert_ids = [a.id for a in alerts if _known(a, assignment)]
+    calls = session.scalars(select(HrCall.id).where(HrCall.assignment_id == assignment.id)).all()
     titles = (
         {t.id: t.definition.title for t in assignment.tasks}
         | {assignment.id: "Onboarding plan"}
         | dict.fromkeys(alert_ids, "Alert")
         | {s.id: "Support" for s in support}
         | {n.id: "Note to manager" for n in notes}
+        | dict.fromkeys(calls, "Call with HR")
         | {
             e.id: "Message to HR" if e.kind == EscalationKind.JOINER_MESSAGE else "Escalation"
             for e in escalations
@@ -495,6 +499,7 @@ def joiner_detail(
         can_sign_in=employee.password_hash is not None,
         shared=items_of(session, actor, assignment),
         can_share_files=settings.can_store_files,
+        call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],

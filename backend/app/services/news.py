@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor
 from app.core.errors import NotFoundError
-from app.models import BuddyCall, BuddyQuestion, OnboardingAssignment, SharedItem
-from app.models.enums import CallStatus, InterventionStatus, InterventionType
+from app.models import BuddyCall, BuddyQuestion, HrCall, OnboardingAssignment, SharedItem
+from app.models.enums import CallStatus, HrCallStatus, InterventionStatus, InterventionType
 from app.schemas.joiner import NewItemOut, SeenSection
 from app.services.journey import own_assignment
 from app.services.shared import items_of
@@ -118,7 +118,30 @@ def _manager_and_hr(session: Session, assignment: OnboardingAssignment) -> list[
         if message.reply and message.replied_at
         if _since(assignment.hr_seen_at, message.replied_at)
     ]
-    return news
+    return news + _hr_call(session, assignment)
+
+
+def _hr_call(session: Session, assignment: OnboardingAssignment) -> list[NewItemOut]:
+    """The latest call, if it is still ahead: planned, moved or cancelled."""
+    call = session.scalar(
+        select(HrCall)
+        .where(HrCall.assignment_id == assignment.id, HrCall.starts_at > datetime.now(UTC))
+        .order_by(HrCall.created_at.desc())
+        .limit(1)
+    )
+    if call is None:
+        return []
+    when = call.changed_at or call.created_at
+    if not _since(assignment.hr_seen_at, when):
+        return []
+    unseen = _since(assignment.hr_seen_at, call.created_at)
+    if call.status == HrCallStatus.CANCELLED:
+        if unseen:
+            return []  # They never knew of it.
+        title = "Your call with HR was cancelled"
+    else:
+        title = "HR planned a call with you" if unseen else "Your call with HR was changed"
+    return [NewItemOut(id=call.id, section="hr", title=title, detail=call.topic, created_at=when)]
 
 
 def _buddy(session: Session, assignment: OnboardingAssignment) -> list[NewItemOut]:

@@ -21,6 +21,7 @@ from app.models.enums import (
 from app.schemas.hr import (
     ComingUpOut,
     EscalationOut,
+    HrCallOut,
     HrJoinerOut,
     NeedOut,
     StuckOut,
@@ -294,6 +295,26 @@ def _help_asked(item: SupportIntervention, assignment: OnboardingAssignment) -> 
     return 3, 0, need
 
 
+def _call(
+    call: HrCallOut, assignment: OnboardingAssignment, now: datetime, zone: ZoneInfo
+) -> Ranked:
+    """On the day, and afterwards until HR says that it took place. The topic stays out."""
+    local = call.starts_at.astimezone(zone)
+    clock = f"{local:%I:%M %p}".lstrip("0").lower()
+    over = call.starts_at <= now
+    need = NeedOut(
+        kind="call",
+        assignment_id=assignment.id,
+        joiner_name=assignment.employee.full_name,
+        title="Did your call take place?" if over else f"Call today at {clock}",
+        detail=f"It was planned for {local.day} {local:%b}, {clock}."
+        if over
+        else f"Planned by {call.planned_by}.",
+        urgent=not over,
+    )
+    return 4 if over else 1, 0, need
+
+
 def _stuck(assignment: OnboardingAssignment, row: HrJoinerOut, today: date) -> StuckOut | None:
     late = _late(assignment, today)
     notes = [s.detail for s in row.signals if s.code in _BESIDE_LATE_STEPS]
@@ -369,6 +390,7 @@ def build(
     queue: Sequence[EscalationOut],
     unanswered: Mapping[uuid.UUID, int],
     asked: Sequence[SupportIntervention],
+    calls: Mapping[uuid.UUID, HrCallOut],
     settings: Settings,
 ) -> TodayOut:
     """`rows` come ordered by who most needs attention."""
@@ -379,6 +401,11 @@ def build(
     for assignment in joiners:
         needs += _own_work(assignment, unanswered.get(assignment.id), today, now)
     needs += [_help_asked(item, by_id[item.assignment_id]) for item in asked]
+    needs += [
+        _call(call, by_id[assignment_id], now, zone)
+        for assignment_id, call in calls.items()
+        if call.starts_at.astimezone(zone).date() <= today
+    ]
     found = (_stuck(by_id[row.assignment_id], row, today) for row in rows)
     stuck = [s for s in found if s is not None]
     coming = [item for a in joiners for item in _coming_up(a, today, now)]

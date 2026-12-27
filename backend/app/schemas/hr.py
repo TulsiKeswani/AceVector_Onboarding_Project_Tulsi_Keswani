@@ -9,7 +9,14 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.models.enums import (
     AlertStatus,
@@ -187,6 +194,23 @@ class PrivateMessageOut(BaseModel):
     body: str
 
 
+class HrCallIn(RequestModel):
+    topic: ShortText
+    starts_at: AwareDatetime
+    # A room, or a link to join.
+    place: ShortText
+
+
+class HrCallOut(BaseModel):
+    """The call that is planned now. Only HR and the joiner see it."""
+
+    id: uuid.UUID
+    topic: str
+    starts_at: datetime
+    place: str
+    planned_by: str
+
+
 class EscalationOut(BaseModel):
     id: uuid.UUID
     assignment_id: uuid.UUID
@@ -211,6 +235,8 @@ class EscalationOut(BaseModel):
     decided_by: str | None
     decided_at: datetime | None
     resolution: str | None
+    # A call planned with this joiner, whatever it is about.
+    call: HrCallOut | None = None
     requires_human_approval: Literal[True] = True
 
 
@@ -250,6 +276,7 @@ class HrJoinerDetailOut(HrJoinerOut):
     # What the manager and HR gave them, newest first.
     can_share_files: bool
     shared: list[SharedItemOut]
+    call: HrCallOut | None
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
     tasks: list[TaskOut]
@@ -642,6 +669,7 @@ class NeedOut(BaseModel):
         "follow_up",
         "reminder",
         "buddy",
+        "call",
     ]
     assignment_id: uuid.UUID
     task_id: uuid.UUID | None = None

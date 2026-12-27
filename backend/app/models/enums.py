@@ -64,6 +64,12 @@ class CallStatus(StrEnum):
     DECLINED = "declined"
 
 
+class HrCallStatus(StrEnum):
+    PLANNED = "planned"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
 class BlockerTag(StrEnum):
     NONE = "none"
     ACCESS_DELAY = "access_delay"

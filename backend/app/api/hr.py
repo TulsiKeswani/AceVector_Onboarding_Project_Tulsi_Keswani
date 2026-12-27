@@ -21,6 +21,7 @@ from app.models import OnboardingAssignment
 from app.models.enums import (
     EscalationKind,
     EscalationStatus,
+    HrCallStatus,
     InviteStatus,
     Phase,
     ReadinessBand,
@@ -38,6 +39,7 @@ from app.schemas.hr import (
     HandOverIn,
     HomeOut,
     HrAnswerOut,
+    HrCallIn,
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
@@ -63,7 +65,9 @@ from app.schemas.hr import (
 )
 from app.services import (
     escalations,
+    hr_calls,
     invites,
+    meetings,
     organisation,
     people_ops,
     photos,
@@ -292,6 +296,41 @@ def raise_escalation(
     )
 
 
+@router.post("/joiners/{assignment_id}/calls")
+def plan_call(
+    assignment_id: uuid.UUID, body: HrCallIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: hr_calls.plan(change.session, change.actor, assignment_id, body, settings),
+        )
+    )
+
+
+@router.post("/calls/{call_id}")
+def change_call(
+    call_id: uuid.UUID, body: HrCallIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: hr_calls.change(change.session, change.actor, call_id, body, settings)
+        )
+    )
+
+
+@router.post("/calls/{call_id}/complete")
+def complete_call(call_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    done = HrCallStatus.DONE
+    return ok(change.run(None, lambda: hr_calls.close(change.session, change.actor, call_id, done)))
+
+
+@router.post("/calls/{call_id}/cancel")
+def cancel_call(call_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    off = HrCallStatus.CANCELLED
+    return ok(change.run(None, lambda: hr_calls.close(change.session, change.actor, call_id, off)))
+
+
 @router.get("/escalations")
 def escalation_queue(
     session: DbSession,
@@ -505,7 +544,8 @@ def _today(
     unanswered = organisation.unanswered_alerts(session, joiners)
     queue = escalations.everything(session, actor)
     asked = support.help_requests(session, joiners)
-    found = today.build(joiners, rows, queue, unanswered, asked, settings)
+    calls = meetings.planned_hr_calls(session, [a.id for a in joiners])
+    found = today.build(joiners, rows, queue, unanswered, asked, calls, settings)
     overview = organisation.overview(session, joiners, settings)
     return found, gather_brief(overview, joiners, found, queue)
 

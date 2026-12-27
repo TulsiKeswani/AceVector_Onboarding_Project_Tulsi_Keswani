@@ -36,6 +36,7 @@ from app.schemas.common import Pagination, Saved
 from app.schemas.hr import ConfidentialAnswerOut, EscalationIn, EscalationOut, PrivateMessageOut
 from app.services import audit
 from app.services.journey import assignment_details
+from app.services.meetings import planned_hr_calls
 from app.services.organisation import Joiners, hr_readiness, one_joiner
 from app.services.progress import is_overdue, waiting_on
 from app.services.team import manager_steps
@@ -265,6 +266,7 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             .options(joinedload(TaskInstance.definition))
         )
     }
+    calls = planned_hr_calls(session, ids)
     staff = {x for i in items for x in (i.decided_by, i.sent_by) if x}
     people = {u.id: u.full_name for u in session.scalars(select(User).where(User.id.in_(staff)))}
     high = {
@@ -296,6 +298,7 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             decided_by=people.get(i.decided_by) if i.decided_by else None,
             decided_at=i.decided_at,
             resolution=i.resolution,
+            call=calls.get(i.assignment_id),
         )
         for i in items
     ]

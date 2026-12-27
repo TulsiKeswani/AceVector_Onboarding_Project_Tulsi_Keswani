@@ -184,7 +184,7 @@ class MeetingOut(BaseModel):
     """Something the joiner has to be at, whoever planned it."""
 
     id: uuid.UUID
-    kind: Literal["session", "one_on_one", "buddy_call"]
+    kind: Literal["session", "one_on_one", "buddy_call", "hr_call"]
     # The step it belongs to, if any.
     task_id: uuid.UUID | None = None
     title: str

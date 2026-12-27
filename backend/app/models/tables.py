@@ -23,6 +23,7 @@ from app.models.enums import (
     CallStatus,
     EscalationKind,
     EscalationStatus,
+    HrCallStatus,
     InterventionStatus,
     InterventionType,
     InviteStatus,
@@ -386,6 +387,34 @@ class SupportIntervention(RecordMixin, Base):
     scheduled_at: Mapped[datetime | None]
     # For the manager who wrote it. Never shown to the joiner, HR or a later manager.
     private_note: Mapped[str | None] = mapped_column(String(2000))
+
+
+class HrCall(RecordMixin, Base):
+    """A call HR plans with a joiner. It must never reach their manager, who has no way to tell
+    a routine call from one about something the joiner said in confidence."""
+
+    __tablename__ = "hr_calls"
+    __table_args__ = (
+        Index(
+            "uq_hr_calls_planned",
+            "assignment_id",
+            unique=True,
+            postgresql_where=text("status = 'planned'"),
+        ),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    topic: Mapped[str] = mapped_column(String(500))
+    starts_at: Mapped[datetime]
+    place: Mapped[str] = mapped_column(String(500))
+    status: Mapped[HrCallStatus] = mapped_column(
+        enum_type(HrCallStatus, "status"), default=HrCallStatus.PLANNED
+    )
+    # When it was last moved or closed, so the joiner is told.
+    changed_at: Mapped[datetime | None]
 
 
 class BuddySlot(RecordMixin, Base):

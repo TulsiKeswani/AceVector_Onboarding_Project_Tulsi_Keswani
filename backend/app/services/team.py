@@ -85,6 +85,7 @@ HISTORY_TYPES = (
     "intervention",
     "hr_note",
     "escalation",
+    "hr_call",
     "survey",
 )
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
