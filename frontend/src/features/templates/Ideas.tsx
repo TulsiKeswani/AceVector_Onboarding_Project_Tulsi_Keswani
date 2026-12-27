@@ -7,6 +7,7 @@ import { type TemplateHome, useChange } from "../../api/hooks";
 import type { Idea, Ideas, Template } from "../../api/types";
 import { partName, planDay } from "../../components/format";
 import { Button, Drawer, Empty } from "../../components/ui";
+import { inShort } from "./automatic";
 
 const count = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
 
@@ -116,11 +117,11 @@ export function IdeasDrawer({ home, template, onClose }: {
                             {idea.from_role && ` · From the ${idea.from_role} plan`}
                           </span>
                           <span className="mt-2 block">{idea.summary}</span>
-                          {idea.needs_link && (
-                            <span className="mt-1 block text-sm">
-                              The manager is asked to add a link for this step.
+                          {inShort(idea).map((line) => (
+                            <span key={line} className="mt-1 block text-sm">
+                              {line}
                             </span>
-                          )}
+                          ))}
                           {idea.steps.length > 0 && (
                             <span className="mt-2 block space-y-1 text-sm">
                               {idea.steps.map((step, i) => (

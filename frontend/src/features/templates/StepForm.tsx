@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type TemplateHome, useChange } from "../../api/hooks";
 import type { Party, Template, TemplateTask } from "../../api/types";
 import { partName } from "../../components/format";
 import { Button, Drawer, Field, inputStyle } from "../../components/ui";
+import { MaterialsField, fromRow, materialProblem, toRow } from "./MaterialsField";
+import { whatHappens } from "./automatic";
 
 const parties = Object.keys(partName) as Party[];
 
@@ -11,6 +13,15 @@ const MOST_SMALL_STEPS = 8;
 const MOST_DOCUMENTS = 10;
 
 type Part = "none" | "consulted" | "informed";
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 border-t border-line pt-4">
+      <h3 className="font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
 
 /** Adds a step to a plan, or changes one. */
 export function StepForm({ home, template, step, onClose }: {
@@ -30,9 +41,9 @@ export function StepForm({ home, template, step, onClose }: {
     accountable: step?.accountable ?? ("manager" as Party),
     is_compliance: step?.is_compliance ?? false,
     requires_review: step?.requires_review ?? false,
-    needs_link: step?.needs_link ?? false,
     needs_session: step?.needs_session ?? false,
   });
+  const [materials, setMaterials] = useState(() => (step?.materials ?? []).map(toRow));
   const [told, setTold] = useState<Partial<Record<Party, Part>>>(() =>
     Object.fromEntries([
       ...(step?.consulted ?? []).map((p) => [p, "consulted"]),
@@ -52,7 +63,10 @@ export function StepForm({ home, template, step, onClose }: {
         ? "Each smaller step needs 2 to 200 letters."
         : asks && (documents.length > MOST_DOCUMENTS || documents.some((d) => d.length < 2 || d.length > 100))
           ? `Name up to ${MOST_DOCUMENTS} documents, with 2 to 100 letters each.`
-          : null;
+          : materialProblem(materials);
+  // Someone has to look at what was uploaded.
+  const checked = values.requires_review || (asks && documents.length > 0);
+  const dueDay = Number(values.due_day);
   const text = (name: "title" | "summary" | "due_day" | "responsible" | "accountable") => ({
     required: true,
     value: values[name],
@@ -60,7 +74,7 @@ export function StepForm({ home, template, step, onClose }: {
     onChange: (event: { target: { value: string } }) =>
       setValues({ ...values, [name]: event.target.value }),
   });
-  const tick = (name: "is_compliance" | "requires_review" | "needs_link" | "needs_session", label: string, help: string) => (
+  const tick = (name: "is_compliance" | "requires_review" | "needs_session", label: string, help: string) => (
     <label className="flex items-start gap-2">
       <input
         type="checkbox"
@@ -94,9 +108,9 @@ export function StepForm({ home, template, step, onClose }: {
                 ...values,
                 steps: smallSteps,
                 documents: asks ? documents : [],
-                // Someone has to look at what was uploaded.
-                requires_review: values.requires_review || (asks && documents.length > 0),
-                due_day: Number(values.due_day),
+                materials: materials.map(fromRow),
+                requires_review: checked,
+                due_day: dueDay,
                 consulted: others.filter((p) => told[p] === "consulted"),
                 informed: others.filter((p) => told[p] === "informed"),
               },
@@ -120,75 +134,102 @@ export function StepForm({ home, template, step, onClose }: {
             onChange={(event) => setValues({ ...values, steps: event.target.value })}
           />
         </Field>
-        {asks && (
-          <Field
-            label="Documents they must upload (optional)"
-            hint="One on each line, such as Address proof. Whoever makes sure of the step checks them."
-          >
-            <textarea
-              rows={3}
-              value={values.documents}
-              className={inputStyle}
-              onChange={(event) => setValues({ ...values, documents: event.target.value })}
-            />
+        <Group title="When and who">
+          <Field label="Due day" hint="Day 1 is the start date. Use -5 for five days before it.">
+            <input type="number" min={-60} max={90} step={1} {...text("due_day")} />
           </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Who does it?">
+              <select disabled={checkIn} {...text("responsible")}>
+                {parties.map((p) => (
+                  <option key={p} value={p}>
+                    {partName[p]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Who makes sure?">
+              <select {...text("accountable")}>
+                <option value="manager">{partName.manager}</option>
+                <option value="hr">{partName.hr}</option>
+              </select>
+            </Field>
+          </div>
+          {tick("needs_session", "Happens at a set time", "Such as a training or a meeting.")}
+          {tick("requires_review", "Needs a check", "Someone approves it before it is complete.")}
+        </Group>
+        {!checkIn && (
+          <Group title="What does the joiner get?">
+            <MaterialsField
+              rows={materials}
+              onChange={setMaterials}
+              uploadPath={template.can_add_files ? `${home}/${template.key}/files` : null}
+            />
+          </Group>
+        )}
+        {asks && (
+          <Group title="What does the joiner send?">
+            <Field
+              label="Documents they must upload (optional)"
+              hint="One on each line, such as Address proof."
+            >
+              <textarea
+                rows={3}
+                value={values.documents}
+                className={inputStyle}
+                onChange={(event) => setValues({ ...values, documents: event.target.value })}
+              />
+            </Field>
+          </Group>
+        )}
+        <details className="border-t border-line pt-4">
+          <summary className="cursor-pointer font-semibold">More options</summary>
+          <div className="mt-3 space-y-4">
+            {home === "/hr/templates" &&
+              tick("is_compliance", "Mandatory training", "HR is told when it is late.")}
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Who else is involved?</legend>
+              <div className="space-y-2">
+                {others.map((p) => (
+                  <label key={p} className="flex items-center justify-between gap-3">
+                    {partName[p]}
+                    <select
+                      value={told[p] ?? "none"}
+                      onChange={(event) => setTold({ ...told, [p]: event.target.value as Part })}
+                      className={`${inputStyle} max-w-52`}
+                    >
+                      <option value="none">Not involved</option>
+                      <option value="consulted">Consulted</option>
+                      <option value="informed">Informed</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+        </details>
+        {values.due_day !== "" && !checkIn && (
+          <section className="rounded-lg bg-brand-soft px-4 py-3">
+            <h3 className="font-semibold">What happens by itself</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+              {whatHappens({
+                ...values,
+                due_day: dueDay,
+                requires_review: checked,
+                documents: asks ? documents : [],
+                materials: materials
+                  .filter((m) => m.title.trim())
+                  .map((m) => ({ ...m, title: m.title.trim() })),
+              }).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
         )}
         {problem && (
           <p role="alert" className="text-sm text-bad">
             {problem}
           </p>
-        )}
-        <Field label="Due day" hint="Day 1 is the start date. Use -5 for five days before it.">
-          <input type="number" min={-60} max={90} step={1} {...text("due_day")} />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Who does it?" hint="Responsible">
-            <select disabled={checkIn} {...text("responsible")}>
-              {parties.map((p) => (
-                <option key={p} value={p}>
-                  {partName[p]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Who makes sure?" hint="Accountable">
-            <select {...text("accountable")}>
-              <option value="manager">{partName.manager}</option>
-              <option value="hr">{partName.hr}</option>
-            </select>
-          </Field>
-        </div>
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium">Who else is involved?</legend>
-          <div className="space-y-2">
-            {others.map((p) => (
-              <label key={p} className="flex items-center justify-between gap-3">
-                {partName[p]}
-                <select
-                  value={told[p] ?? "none"}
-                  onChange={(event) => setTold({ ...told, [p]: event.target.value as Part })}
-                  className={`${inputStyle} max-w-52`}
-                >
-                  <option value="none">Not involved</option>
-                  <option value="consulted">Consulted</option>
-                  <option value="informed">Informed</option>
-                </select>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {home === "/hr/templates" &&
-          tick("is_compliance", "Mandatory training", "HR is told when it is late.")}
-        {tick("requires_review", "Needs a check", "Someone approves it before it is complete.")}
-        {tick(
-          "needs_session",
-          "Happens at a set time",
-          "Such as a training. Whoever makes sure of it is asked for the time 3 days before.",
-        )}
-        {tick(
-          "needs_link",
-          "Needs a link",
-          "Such as a repository or a document. The manager is asked for it 3 days before.",
         )}
         <Button type="submit" busy={change.isPending} disabled={problem !== null}>
           {step ? "Save step" : "Add step"}

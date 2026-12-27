@@ -6,6 +6,7 @@ import type { Party, Template, TemplateTask } from "../../api/types";
 import { byMilestone, partName, planDay } from "../../components/format";
 import { Badge, Button, Card, Empty } from "../../components/ui";
 import { IdeasDrawer } from "./Ideas";
+import { inShort } from "./automatic";
 import { StepForm } from "./StepForm";
 
 const names = (list: Party[]) => list.map((p) => partName[p]).join(", ") || "Nobody";
@@ -40,10 +41,11 @@ function Step({ step, onEdit, onRemove, busy }: {
               ))}
             </ol>
           )}
-          {step.needs_session && (
-            <p className="text-sm">{partName[step.accountable]} sets a time for this session.</p>
-          )}
-          {step.needs_link && <p className="text-sm">The manager adds a link for this step.</p>}
+          {inShort(step).map((line) => (
+            <p key={line} className="text-sm">
+              {line}
+            </p>
+          ))}
           {step.guide && <p className="text-sm">Guide: {step.guide}</p>}
         </div>
         <div className="flex shrink-0">

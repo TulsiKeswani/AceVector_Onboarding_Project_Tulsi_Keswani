@@ -71,7 +71,7 @@ export interface SentFile {
   created_at: string;
 }
 
-/** A file or link from the manager. */
+/** A file or link given to one joiner. */
 export interface SharedItem {
   id: string;
   kind: "link" | "file";
@@ -83,6 +83,24 @@ export interface SharedItem {
   /** Empty when it is for the whole plan. */
   task_id: string | null;
   task_title: string | null;
+}
+
+export type GivenBy = "company" | "manager" | "hr";
+
+/** Something the joiner gets for a step. Only the company's own has a link or a file here. */
+export interface Material {
+  title: string;
+  given_by: GivenBy;
+  url: string | null;
+  file_id: string | null;
+  file_name: string | null;
+  size_bytes: number | null;
+}
+
+export interface TaskMaterial extends Material {
+  given: boolean;
+  /** Whether the person looking is the one who gives it. */
+  can_give: boolean;
 }
 
 export interface Task {
@@ -101,7 +119,7 @@ export interface Task {
   survey_checkpoint: number | null;
   responsible: Party;
   waiting_on: Party | null;
-  needs_link: boolean;
+  materials: TaskMaterial[];
   shared: SharedItem[];
   link_requested: boolean;
   /** Held at a set time. `session` is empty until someone sets it. */
@@ -321,6 +339,8 @@ export interface ActionItem {
   joiner_name: string;
   task_id: string | null;
   title: string;
+  /** What the plan says the manager gives for this step, by name. */
+  missing: string[];
   due_date: string | null;
   is_overdue: boolean;
   support_id: string | null;
@@ -360,7 +380,7 @@ export interface HistoryEvent {
 }
 
 export interface JoinerDetail extends JoinerCard {
-  /** What the manager gave them, newest first. */
+  /** What the manager and HR gave them, newest first. */
   shared: SharedItem[];
   can_share_files: boolean;
   email: string;
@@ -512,7 +532,7 @@ export interface TemplateTask {
   informed: Party[];
   requires_review: boolean;
   is_compliance: boolean;
-  needs_link: boolean;
+  materials: Material[];
   needs_session: boolean;
   documents: string[];
   survey_checkpoint: number | null;
@@ -533,8 +553,10 @@ export interface Idea {
   accountable: Party;
   consulted: Party[];
   informed: Party[];
-  needs_link: boolean;
+  materials: Material[];
   needs_session: boolean;
+  requires_review: boolean;
+  documents: string[];
   /** The role whose plan it is from, or null when AI wrote it. */
   from_role: string | null;
 }
@@ -566,6 +588,8 @@ export interface Template extends TemplateSummary {
   declines: { manager_name: string; note: string; created_at: string }[];
   role_steps: number;
   can_edit: boolean;
+  /** Whether a file can be added for everyone. */
+  can_add_files: boolean;
   tasks: TemplateTask[];
 }
 
@@ -643,6 +667,7 @@ export interface SentNote {
 
 export interface HrJoinerDetail extends HrJoiner {
   /** What the manager gave them, newest first. */
+  can_share_files: boolean;
   shared: SharedItem[];
   phone: string | null;
   buddy_id: string | null;
@@ -743,6 +768,7 @@ export interface Need {
     | "help"
     | "session"
     | "step"
+    | "attach"
     | "follow_up"
     | "reminder"
     | "buddy";

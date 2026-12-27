@@ -28,7 +28,7 @@ const step = (title: string, more: Partial<TemplateTask> = {}): TemplateTask => 
   informed: ["hr"],
   requires_review: false,
   is_compliance: false,
-  needs_link: false,
+  materials: [],
   needs_session: false,
   documents: [],
   survey_checkpoint: null,
@@ -65,6 +65,7 @@ const draft = (more: Partial<Template> = {}): Template => {
     joiners: 0,
     role_steps: tasks.filter((t) => t.for_role).length,
     can_edit: true,
+    can_add_files: true,
     tasks,
     ...more,
   };
@@ -79,8 +80,10 @@ const idea: Idea = {
   accountable: "manager",
   consulted: ["buddy"],
   informed: ["hr"],
-  needs_link: false,
+  materials: [],
   needs_session: false,
+  requires_review: false,
+  documents: [],
   from_role: null,
 };
 
@@ -267,11 +270,28 @@ test("a manager writes the plan HR asked for and sends it back", async () => {
   await user.type(within(form).getByLabelText(/^Smaller steps/), "Join a call{enter}{enter}Write notes");
   await user.type(within(form).getByLabelText(/^Documents they must upload/), "Signed form{enter}");
   await user.type(within(form).getByLabelText(/^Due day/), "20");
+  const save = within(form).getByRole("button", { name: "Add step" });
+  const add = within(form).getByRole("button", { name: /Add a file, link or document/ });
+  await user.click(add);
+  expect(save).toBeDisabled();
+  await user.type(within(form).getByLabelText("Name of thing 1"), "Wiki");
+  expect(within(form).getByRole("alert")).toHaveTextContent("Add the link or file for “Wiki”");
+  await user.type(within(form).getByLabelText("Link for Wiki"), "https://example.com/wiki");
+  await user.click(add);
+  await user.type(within(form).getByLabelText("Name of thing 2"), "Appointment letter");
+  await user.selectOptions(within(form).getByLabelText("Who gives Appointment letter"), "hr");
+  // The form says what will happen before it is saved.
+  expect(within(form).getByText("HR is asked to attach Appointment letter, day 17.")).toBeVisible();
+  expect(within(form).getByText("Every new joiner gets Wiki with the step.")).toBeVisible();
   await user.click(within(form).getByRole("button", { name: "Add step" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(1));
   expect(body(calls("POST")[0] as [string, RequestInit])).toMatchObject({
     steps: ["Join a call", "Write notes"],
     documents: ["Signed form"],
+    materials: [
+      { title: "Wiki", given_by: "company", url: "https://example.com/wiki" },
+      { title: "Appointment letter", given_by: "hr" },
+    ],
     // Asking for a document means someone checks it.
     requires_review: true,
   });
