@@ -66,6 +66,7 @@ from app.services.progress import (
     waiting_on,
 )
 from app.services.risk import Readiness, SignalCode, assess
+from app.services.shared import items_of
 from app.services.support import intervention_out
 
 COMING_UP = timedelta(days=7)
@@ -271,7 +272,7 @@ def needs_manager_now(task: TaskInstance, today: date) -> bool:
         return True
     if waiting_on(task) != TaskParty.MANAGER or session_is_ahead(task):
         return False
-    if task.link_requested_at is not None and task.external_link is None:
+    if task.link_requested_at is not None and not task.shared:
         return True
     return task.status != TaskStatus.NOT_STARTED or task.due_date <= today + COMING_UP
 
@@ -282,7 +283,7 @@ def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
     kind: str = "task"
     if task.status == TaskStatus.SUBMITTED:
         kind = "review"
-    elif task.link_requested_at is not None and task.external_link is None:
+    elif task.link_requested_at is not None and not task.shared:
         kind = "link"
     elif _must_set_time(task, today):
         kind = "session"
@@ -528,6 +529,8 @@ def joiner_detail(
         tasks=[
             t.model_copy(update={"is_overdue": False}) if t.survey_checkpoint else t for t in tasks
         ],
+        shared=items_of(session, assignment),
+        can_share_files=settings.storage_secret_key is not None,
         alert=_alert_out(alert, assignment) if alert else None,
         surveys=[_survey_out(s) for s in reversed(_known_surveys(assignment))],
         feedback=feedback,

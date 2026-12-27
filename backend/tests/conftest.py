@@ -21,8 +21,8 @@ if "DATABASE_URL" not in os.environ and _test_url:
     if _test_url == _saved.get("DATABASE_URL"):
         pytest.exit("TEST_DATABASE_URL must not be your real database.", returncode=2)
     os.environ.update(APP_ENV="test", DATABASE_URL=_test_url)
-# Tests never call a real AI service.
-os.environ.update(GROQ_API_KEY="", GEMINI_API_KEY="", BREVO_API_KEY="")
+# Tests never call a real AI, email or storage service.
+os.environ.update(GROQ_API_KEY="", GEMINI_API_KEY="", BREVO_API_KEY="", STORAGE_SECRET_KEY="")
 os.environ.setdefault("JWT_SECRET", secrets.token_hex(32))
 os.environ.setdefault("DEMO_PASSWORD", secrets.token_urlsafe(16))
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"

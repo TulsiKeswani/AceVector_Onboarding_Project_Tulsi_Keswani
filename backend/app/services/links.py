@@ -20,9 +20,9 @@ def _is_time_to_ask(task: TaskInstance, today: date) -> bool:
     return (
         task.definition.is_dynamic_slot
         and task.status in _NOT_DONE
-        and task.external_link is None
         and task.link_requested_at is None
         and task.due_date <= today + ASK_BEFORE
+        and not task.shared
     )
 
 

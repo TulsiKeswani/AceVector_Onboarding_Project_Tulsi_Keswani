@@ -172,8 +172,8 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
             actions.add(TaskAction.ATTACH_LINK)
         elif (
             relationship is Relationship.JOINER
-            and task.external_link is None
             and task.link_requested_at is None
+            and not task.shared
         ):
             actions.add(TaskAction.REQUEST_LINK)
 

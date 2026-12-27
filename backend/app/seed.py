@@ -24,10 +24,18 @@ from app.models import (
     Feedback,
     OnboardingAssignment,
     PulseSurvey,
+    SharedItem,
     TaskInstance,
     User,
 )
-from app.models.enums import BlockerTag, SurveyVisibility, TaskParty, TaskStatus, UserRole
+from app.models.enums import (
+    BlockerTag,
+    SharedKind,
+    SurveyVisibility,
+    TaskParty,
+    TaskStatus,
+    UserRole,
+)
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
 from app.services.progress import SET_TIME_BEFORE, due_date_for
@@ -64,6 +72,11 @@ class FeedbackSpec(_Strict):
     shared: bool = False
 
 
+class LinkSpec(_Strict):
+    title: str
+    url: str
+
+
 class JoinerSpec(_Strict):
     full_name: str
     email: str
@@ -78,7 +91,7 @@ class JoinerSpec(_Strict):
     in_progress: list[str] = []
     # Steps waiting for approval, each with what the joiner says they did.
     submitted: dict[str, str] = {}
-    links: dict[str, str] = {}
+    links: dict[str, LinkSpec] = {}
     link_requested_days_ago: dict[str, int] = {}
     surveys: list[SurveySpec] = []
     feedback: list[FeedbackSpec] = []
@@ -157,7 +170,15 @@ def _apply_history(
         tasks[key].submission_note = note
         tasks[key].submitted_at = noon(tasks[key].due_date)
     for key, link in spec.links.items():
-        tasks[key].external_link = link
+        tasks[key].shared.append(
+            SharedItem(
+                assignment_id=assignment.id,
+                shared_by=assignment.manager_id,
+                kind=SharedKind.LINK,
+                title=link.title,
+                url=link.url,
+            )
+        )
     for key, days in spec.link_requested_days_ago.items():
         tasks[key].link_requested_at = now - timedelta(days=days)
 

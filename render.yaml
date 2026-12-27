@@ -50,6 +50,15 @@ services:
       # The website below. The links inside emails open it.
       - key: WEBSITE_URL
         value: https://acevector-onboarding-web-bbte.onrender.com
+      # Private storage for files managers share. Leave the secret empty to allow links only.
+      - key: STORAGE_ENDPOINT
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: STORAGE_KEY_ID
+        sync: false
+      - key: STORAGE_SECRET_KEY
+        sync: false
       # Visitors may open the sample accounts without a password. This is a public demo with
       # sample data only. Set to false before adding real people.
       - key: DEMO_SIGN_IN

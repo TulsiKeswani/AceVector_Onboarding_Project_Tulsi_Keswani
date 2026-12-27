@@ -73,6 +73,7 @@ from app.services.progress import (
     waiting_on,
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
+from app.services.shared import items_of
 from app.services.survey_insights import Answer, summarise
 from app.services.surveys import CHECKPOINTS
 from app.services.team import COMING_UP, active_alerts, buddy_candidates, history
@@ -492,6 +493,7 @@ def joiner_detail(
         invite_status="activated" if employee.password_hash else employee.invite_status,
         invite_sent_at=employee.invite_sent_at,
         can_sign_in=employee.password_hash is not None,
+        shared=items_of(session, assignment),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],

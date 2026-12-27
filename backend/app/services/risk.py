@@ -101,8 +101,8 @@ def assess(
         t
         for t in tasks
         if t.status != TaskStatus.COMPLETED
-        and t.external_link is None
         and t.link_requested_at is not None
+        and not t.shared
         and now - t.link_requested_at > LINK_WAIT_LIMIT
     ]
 

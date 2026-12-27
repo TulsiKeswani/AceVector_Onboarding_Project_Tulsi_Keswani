@@ -13,6 +13,11 @@ class Phase(StrEnum):
     POST_ONBOARDING = "post_onboarding"
 
 
+class SharedKind(StrEnum):
+    LINK = "link"
+    FILE = "file"
+
+
 class TaskParty(StrEnum):
     JOINER = "joiner"
     MANAGER = "manager"

@@ -28,19 +28,14 @@ from app.schemas.joiner import (
     HrMessageOut,
     HrNoteOut,
     InterventionOut,
-    PersonCardOut,
     ResourceOut,
     SupportOut,
 )
 from app.services import audit
-from app.services.journey import own_assignment, resource_out, shared_feedback
+from app.services.journey import own_assignment, person_card, resource_out, shared_feedback
 
 # Enough for anyone who needs help, and a stop for a stuck button.
 MAX_WAITING = 5
-
-
-def _card(user: User) -> PersonCardOut:
-    return PersonCardOut(full_name=user.full_name, designation=user.designation, email=user.email)
 
 
 def intervention_out(item: SupportIntervention) -> InterventionOut:
@@ -159,8 +154,8 @@ def build_support(session: Session, actor: Actor) -> SupportOut:
         if m.sent_at and m.kind != EscalationKind.JOINER_MESSAGE
     ]
     return SupportOut(
-        manager=_card(assignment.manager),
-        buddy=_card(assignment.buddy) if assignment.buddy else None,
+        manager=person_card(assignment.manager),
+        buddy=person_card(assignment.buddy) if assignment.buddy else None,
         interventions=[intervention_out(i) for i in interventions],
         feedback=shared_feedback(session, assignment),
         hr_notes=sorted(notes, key=lambda n: n.created_at, reverse=True),

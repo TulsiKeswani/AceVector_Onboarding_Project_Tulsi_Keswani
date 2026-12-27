@@ -353,7 +353,7 @@ def test_someone_at_risk_without_late_steps_is_not_missed(hr, session, settings)
     """An unanswered link request is a problem even before anything is late."""
     joiner = _assignment(session, "Kabir Malhotra")
     task = next(t for t in joiner.tasks if t.completed_at is None and t.definition.is_dynamic_slot)
-    task.external_link = None
+    task.shared = []
     task.link_requested_at = datetime.now(UTC) - timedelta(days=3)
     for each in joiner.tasks:
         if each.completed_at is None:

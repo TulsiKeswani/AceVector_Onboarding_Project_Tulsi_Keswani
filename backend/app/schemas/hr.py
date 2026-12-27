@@ -27,7 +27,7 @@ from app.models.enums import (
 )
 from app.schemas.assistant import Source
 from app.schemas.common import Email, LongText, RequestModel, ShortText
-from app.schemas.joiner import PhaseProgressOut, TaskOut
+from app.schemas.joiner import PhaseProgressOut, SharedItemOut, TaskOut
 from app.schemas.manager import HistoryOut, SignalOut
 
 
@@ -247,6 +247,8 @@ class HrJoinerDetailOut(HrJoinerOut):
     invite_status: InviteStatus | Literal["activated"]
     invite_sent_at: datetime | None
     can_sign_in: bool
+    # What the manager gave them, newest first.
+    shared: list[SharedItemOut]
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
     tasks: list[TaskOut]

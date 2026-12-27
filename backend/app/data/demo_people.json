@@ -111,7 +111,10 @@
         "role_shadowing": "I followed a full code review with the team, wrote down the points raised and why, and suggested one naming fix that was accepted."
       },
       "links": {
-        "role_shadowing": "https://example.com/sample-code-review"
+        "role_shadowing": {
+          "title": "Sample code review",
+          "url": "https://example.com/sample-code-review"
+        }
       },
       "surveys": [
         {
@@ -187,7 +190,10 @@
         "skip_level"
       ],
       "links": {
-        "role_shadowing": "https://example.com/sample-interview-panel"
+        "role_shadowing": {
+          "title": "Interview panel guide",
+          "url": "https://example.com/sample-interview-panel"
+        }
       },
       "surveys": [
         {

@@ -29,6 +29,7 @@ from app.models.enums import (
     Phase,
     ReadinessBand,
     ResourceKind,
+    SharedKind,
     SurveyVisibility,
     TaskParty,
     TaskStatus,
@@ -239,9 +240,6 @@ class TaskInstance(RecordMixin, Base):
             "(status = 'completed') = (completed_at IS NOT NULL)", name="completed_at_matches"
         ),
         CheckConstraint(
-            "external_link IS NULL OR external_link ~* '^https?://'", name="link_is_http"
-        ),
-        CheckConstraint(
             "submission_link IS NULL OR submission_link ~* '^https?://'",
             name="submission_link_is_http",
         ),
@@ -255,7 +253,6 @@ class TaskInstance(RecordMixin, Base):
         enum_type(TaskStatus, "status"), default=TaskStatus.NOT_STARTED
     )
     due_date: Mapped[date]
-    external_link: Mapped[str | None] = mapped_column(String(2048))
     link_requested_at: Mapped[datetime | None]
     session_at: Mapped[datetime | None]
     # A room, or the link to join.
@@ -275,6 +272,38 @@ class TaskInstance(RecordMixin, Base):
 
     assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
     definition: Mapped[TemplateTask] = relationship()
+    shared: Mapped[list["SharedItem"]] = relationship(order_by="SharedItem.created_at")
+
+
+class SharedItem(RecordMixin, Base):
+    """A file or link the manager gave a joiner, for one step or for the whole plan."""
+
+    __tablename__ = "shared_items"
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'link') = (url IS NOT NULL) AND (url IS NULL OR url ~* '^https?://')",
+            name="link_has_address",
+        ),
+        CheckConstraint(
+            "(kind = 'file') = (storage_key IS NOT NULL AND file_name IS NOT NULL"
+            " AND content_type IS NOT NULL AND size_bytes IS NOT NULL)",
+            name="file_is_complete",
+        ),
+    )
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), index=True
+    )
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("task_instances.id"), index=True)
+    shared_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[SharedKind] = mapped_column(enum_type(SharedKind, "kind"))
+    title: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str | None] = mapped_column(String(2048))
+    # Where the private file storage keeps it. Never sent to a browser.
+    storage_key: Mapped[str | None] = mapped_column(String(200), unique=True)
+    file_name: Mapped[str | None] = mapped_column(String(200))
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    size_bytes: Mapped[int | None]
 
 
 class Feedback(RecordMixin, Base):

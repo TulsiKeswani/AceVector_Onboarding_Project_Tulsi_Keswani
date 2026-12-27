@@ -17,18 +17,28 @@ from app.core.access import (
     relationship_to,
 )
 from app.core.errors import NotFoundError
-from app.models import Feedback, OnboardingAssignment, Resource, TaskInstance, TemplateTask, User
+from app.models import (
+    Feedback,
+    OnboardingAssignment,
+    Resource,
+    SharedItem,
+    TaskInstance,
+    TemplateTask,
+    User,
+)
 from app.models.enums import Phase, TaskParty, TaskStatus
 from app.schemas.joiner import (
     ContactOut,
     FocusOut,
     JourneyOut,
     Pace,
+    PersonCardOut,
     PhaseProgressOut,
     ResourceOut,
     SessionOut,
     SessionTodayOut,
     SharedFeedbackOut,
+    SharedItemOut,
     SubmissionOut,
     TaskOut,
 )
@@ -52,6 +62,7 @@ def assignment_details() -> tuple[ExecutableOption, ...]:
     """Loads a joiner with everything the screens need in a fixed number of queries."""
     task = selectinload(OnboardingAssignment.tasks).joinedload(TaskInstance.definition)
     return (
+        selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.shared),
         task.joinedload(TemplateTask.resource),
         joinedload(OnboardingAssignment.employee).joinedload(User.department),
         joinedload(OnboardingAssignment.manager),
@@ -132,6 +143,31 @@ def _submission(task: TaskInstance, actor: Actor) -> SubmissionOut | None:
     )
 
 
+def person_card(user: User) -> PersonCardOut:
+    return PersonCardOut(full_name=user.full_name, designation=user.designation, email=user.email)
+
+
+def shared_out(item: SharedItem, task_title: str | None) -> SharedItemOut:
+    return SharedItemOut(
+        id=item.id,
+        kind=item.kind,
+        title=item.title,
+        url=item.url,
+        file_name=item.file_name,
+        size_bytes=item.size_bytes,
+        created_at=item.created_at,
+        task_id=item.task_id,
+        task_title=task_title,
+    )
+
+
+def _shared(task: TaskInstance, actor: Actor) -> list[SharedItemOut]:
+    """Between the joiner, their manager and HR. A buddy does not see it."""
+    if relationship_to(actor, task.assignment) is Relationship.BUDDY:
+        return []
+    return [shared_out(item, task.definition.title) for item in task.shared]
+
+
 def task_out(
     task: TaskInstance,
     actor: Actor,
@@ -158,7 +194,7 @@ def task_out(
         responsible=definition.responsible,
         waiting_on=waiting_on(task),
         needs_link=definition.is_dynamic_slot,
-        external_link=task.external_link,
+        shared=_shared(task, actor),
         link_requested=task.link_requested_at is not None,
         needs_session=definition.needs_session,
         session=SessionOut(starts_at=task.session_at, place=task.session_place)
@@ -278,6 +314,8 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         designation=assignment.employee.designation,
         department=assignment.employee.department.name,
         joining_date=assignment.joining_date,
+        manager=person_card(assignment.manager),
+        buddy=person_card(assignment.buddy) if assignment.buddy else None,
         current_day=day,
         phase=phase_for(day),
         completion_percent=completion_percent(tasks),

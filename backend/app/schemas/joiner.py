@@ -13,6 +13,7 @@ from app.models.enums import (
     InterventionType,
     Phase,
     ResourceKind,
+    SharedKind,
     SurveyVisibility,
     TaskParty,
     TaskStatus,
@@ -63,6 +64,27 @@ class SessionOut(BaseModel):
     place: str
 
 
+class PersonCardOut(BaseModel):
+    full_name: str
+    designation: str
+    email: str
+
+
+class SharedItemOut(BaseModel):
+    """A file or link from the manager. A file is opened through the API, by id."""
+
+    id: uuid.UUID
+    kind: SharedKind
+    title: str
+    url: str | None
+    file_name: str | None
+    size_bytes: int | None
+    created_at: datetime
+    # Empty when it is for the whole plan.
+    task_id: uuid.UUID | None
+    task_title: str | None
+
+
 class TaskOut(BaseModel):
     id: uuid.UUID
     title: str
@@ -81,7 +103,7 @@ class TaskOut(BaseModel):
     responsible: TaskParty
     waiting_on: TaskParty | None
     needs_link: bool
-    external_link: str | None
+    shared: list[SharedItemOut]
     link_requested: bool
     # Held at a set time. `session` stays empty until someone sets it.
     needs_session: bool
@@ -125,6 +147,8 @@ class JourneyOut(BaseModel):
     designation: str
     department: str
     joining_date: date
+    manager: PersonCardOut
+    buddy: PersonCardOut | None
     current_day: int
     phase: Phase
     completion_percent: int
@@ -134,12 +158,6 @@ class JourneyOut(BaseModel):
     focus: FocusOut
     sessions: list[SessionTodayOut]
     tasks: list[TaskOut]
-
-
-class PersonCardOut(BaseModel):
-    full_name: str
-    designation: str
-    email: str
 
 
 class InterventionOut(BaseModel):

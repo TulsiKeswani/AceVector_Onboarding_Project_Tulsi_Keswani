@@ -66,7 +66,7 @@ def waiting_on(task: TaskInstance) -> TaskParty | None:
         return None
     if task.status == TaskStatus.SUBMITTED:
         return task.definition.accountable
-    if task.link_requested_at is not None and task.external_link is None:
+    if task.link_requested_at is not None and not task.shared:
         return TaskParty.MANAGER
     if task.definition.responsible == TaskParty.BUDDY and task.assignment.buddy_id is None:
         return TaskParty.MANAGER

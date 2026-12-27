@@ -131,7 +131,7 @@ def switch_template(
             task.definition = definition
             moved += 1
     for key, task in current.items():
-        untouched = task.status == TaskStatus.NOT_STARTED and task.external_link is None
+        untouched = task.status == TaskStatus.NOT_STARTED and not task.shared
         if key not in wanted and untouched and task.id not in discussed:
             session.delete(task)
             removed += 1

@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from app.models.enums import (
     AlertStatus,
@@ -15,7 +15,7 @@ from app.models.enums import (
 )
 from app.schemas.assistant import Source
 from app.schemas.common import LongText, RequestModel
-from app.schemas.joiner import InterventionOut, SharedFeedbackOut, TaskOut
+from app.schemas.joiner import InterventionOut, SharedFeedbackOut, SharedItemOut, TaskOut
 from app.services.risk import SignalCode
 
 
@@ -125,10 +125,33 @@ class HistoryOut(BaseModel):
     reason: str | None
 
 
+class LinkIn(RequestModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+
+
+class LinksIn(RequestModel):
+    links: list[LinkIn] = Field(min_length=1, max_length=10)
+    # Empty when they are for the whole plan.
+    task_id: uuid.UUID | None = None
+
+
+class FileDetails(BaseModel):
+    """What makes two uploads the same request. The key covers the content."""
+
+    task_id: uuid.UUID | None
+    name: str
+    title: str
+    key: str
+
+
 class JoinerDetailOut(JoinerCardOut):
     email: str
     department: str
     tasks: list[TaskOut]
+    # Everything they were given, newest first.
+    shared: list[SharedItemOut]
+    can_share_files: bool
     alert: AlertOut | None
     surveys: list[SurveyAnswerOut]
     feedback: list[ManagerFeedbackOut]

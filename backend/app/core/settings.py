@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -7,6 +8,8 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# The region is part of the address, as in https://s3.us-west-004.backblazeb2.com
+STORAGE_ADDRESS = re.compile(r"https://s3\.([a-z0-9-]+)\.[a-z0-9.-]+$")
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
@@ -39,6 +42,11 @@ class Settings(BaseSettings):
     email_timeout_seconds: float = Field(default=8, gt=0, le=30)
     email_allowed_recipients: str = ""
     website_url: str = ""
+    storage_endpoint: str = ""
+    storage_bucket: str = ""
+    storage_key_id: str = ""
+    storage_secret_key: SecretStr | None = None
+    storage_timeout_seconds: float = Field(default=20, gt=0, le=60)
 
     @field_validator("database_url")
     @classmethod
@@ -49,7 +57,7 @@ class Settings(BaseSettings):
         # Hosting services leave out the driver name that SQLAlchemy needs.
         return f"postgresql+psycopg://{rest}"
 
-    @field_validator("groq_base_url", "gemini_base_url", "brevo_base_url")
+    @field_validator("groq_base_url", "gemini_base_url", "brevo_base_url", "storage_endpoint")
     @classmethod
     def _https_only(cls, value: str) -> str:
         if value and not value.startswith("https://"):
@@ -66,7 +74,12 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "demo_password", "groq_api_key", "gemini_api_key", "brevo_api_key", mode="before"
+        "demo_password",
+        "groq_api_key",
+        "gemini_api_key",
+        "brevo_api_key",
+        "storage_secret_key",
+        mode="before",
     )
     @classmethod
     def _blank_is_unset(cls, value: str | None) -> str | None:
@@ -97,6 +110,16 @@ class Settings(BaseSettings):
             for name in ("brevo_base_url", "email_from", "email_from_name", "website_url"):
                 if not getattr(self, name):
                     raise ValueError(f"Set {name.upper()}, because BREVO_API_KEY is set")
+        return self
+
+    @model_validator(mode="after")
+    def _storage_needs_an_address_and_key(self) -> Self:
+        if self.storage_secret_key is not None:
+            for name in ("storage_endpoint", "storage_bucket", "storage_key_id"):
+                if not getattr(self, name):
+                    raise ValueError(f"Set {name.upper()}, because STORAGE_SECRET_KEY is set")
+            if not STORAGE_ADDRESS.match(self.storage_endpoint):
+                raise ValueError("STORAGE_ENDPOINT must look like https://s3.<region>.<service>")
         return self
 
     def may_email(self, address: str, *, with_password: bool) -> bool:

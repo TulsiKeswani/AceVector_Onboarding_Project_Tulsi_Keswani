@@ -240,7 +240,7 @@ def test_adding_the_link_a_joiner_asked_for(browser):
     assert manager.change(path, {"link": "https://example.com/pull/1"}).status_code == 200
     assert all(a["kind"] != "link" for a in manager.data("/manager/actions"))
     task = _task(browser("Priya Nair").data("/me/journey"), item["title"])
-    assert task["external_link"] == "https://example.com/pull/1"
+    assert [i["url"] for i in task["shared"]] == ["https://example.com/pull/1"]
 
 
 def test_exceptions_need_a_reason_and_never_touch_compliance(browser):

@@ -64,7 +64,7 @@ def test_link_request_is_answered(session, actor, task):
         perform(session, actor("Priya Nair"), shadowing.id, TaskAction.REQUEST_LINK)
     link = "https://example.com/release"
     perform(session, actor("Neha Kapoor"), shadowing.id, TaskAction.ATTACH_LINK, link=link)
-    assert shadowing.external_link == link
+    assert [item.url for item in shadowing.shared] == [link]
 
 
 def test_extension_needs_a_later_date_and_reason(session, actor, task):

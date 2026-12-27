@@ -14,7 +14,7 @@ from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
 from app.core.settings import get_settings
 from app.models import Feedback, TaskInstance
 from app.models.enums import TaskStatus
-from app.services import audit
+from app.services import audit, shared
 from app.services.progress import is_overdue
 
 FURTHEST_SESSION = timedelta(days=180)
@@ -24,7 +24,6 @@ def _snapshot(task: TaskInstance) -> dict[str, Any]:
     return {
         "status": task.status.value,
         "due_date": task.due_date.isoformat(),
-        "external_link": task.external_link,
         "link_requested": task.link_requested_at is not None,
         "session_at": task.session_at.isoformat() if task.session_at else None,
     }
@@ -56,6 +55,11 @@ def valid_link(value: str | None) -> str:
     if not valid or any(c.isspace() for c in cleaned):
         raise InvalidRequestError("The link must be a valid http or https address.")
     return cleaned
+
+
+def name_for(address: str) -> str:
+    """Shown when a link was given without a name."""
+    return f"Link on {urlsplit(address).hostname}"[:200]
 
 
 def _place(value: str | None) -> str:
@@ -132,7 +136,8 @@ def perform(
         case TaskAction.REQUEST_LINK:
             task.link_requested_at = now
         case TaskAction.ATTACH_LINK:
-            task.external_link = valid_link(link)
+            address = valid_link(link)
+            shared.add_link(session, actor, task.assignment, task, name_for(address), address)
         case TaskAction.SET_SESSION:
             if session_at is None or not now < session_at <= now + FURTHEST_SESSION:
                 raise InvalidRequestError("Choose a time in the future, within 6 months.")
