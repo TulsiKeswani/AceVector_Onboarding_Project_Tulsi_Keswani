@@ -1,17 +1,15 @@
-import { useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
-import { api } from "../../api/client";
-import { useChange, useJourney } from "../../api/hooks";
-import type { Explanation, Task, TaskAction } from "../../api/types";
+import { useChange, useGuide, useJourney } from "../../api/hooks";
+import type { Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
-import { SourceNote } from "../../components/SourceNote";
 import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
-import { Badge, Button, Drawer, Loaded } from "../../components/ui";
-import { SharedList } from "../sharing/SharedList";
+import { Badge, Button, Drawer, Loaded, Section } from "../../components/ui";
+import { TaskGuide } from "./TaskGuide";
+import { MyFiles } from "./news";
 
 const relationName = { manager: "Your manager", buddy: "Your buddy", hr: "HR", it: "IT" };
 
@@ -21,47 +19,9 @@ const mainActions: Partial<Record<TaskAction, { label: string; success: string }
   submit: { label: "Send for review", success: "Sent for review" },
 };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 font-semibold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function ExplainSteps({ task }: { task: Task }) {
-  const explain = useMutation({
-    mutationFn: () => api.post<Explanation>(`/assistant/tasks/${task.id}/explain`),
-  });
-  if (explain.data) {
-    return (
-      <div className="mt-3 rounded-lg bg-brand-soft p-4">
-        <ol className="list-decimal space-y-2 pl-5">
-          {explain.data.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-        <SourceNote degraded={explain.data.degraded} />
-      </div>
-    );
-  }
-  return (
-    <div className="mt-3">
-      <Button look="secondary" busy={explain.isPending} onClick={() => explain.mutate()}>
-        <Sparkles size={16} aria-hidden /> Explain the steps
-      </Button>
-      {explain.isError && (
-        <p role="alert" className="mt-2 text-sm text-bad">
-          {explain.error.message}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function TaskDetails({ task }: { task: Task }) {
+function TaskDetails({ task, onAsk }: { task: Task; onAsk: () => void }) {
   const change = useChange();
+  const guide = useGuide(task.id);
   const askForLink = (label: string) =>
     task.actions.includes("request_link") && (
       <Button
@@ -77,6 +37,47 @@ function TaskDetails({ task }: { task: Task }) {
         {label}
       </Button>
     );
+  // Shown even when the guide cannot be loaded.
+  const beforeStarting = (
+    <>
+      {task.needs_session && task.status !== "completed" && task.status !== "submitted" && (
+        <Section title="When and where">
+          {task.session ? (
+            <SessionTime session={task.session} />
+          ) : (
+            <p className="text-muted">The time will appear here once it is set.</p>
+          )}
+        </Section>
+      )}
+      {(task.needs_link || task.shared.length > 0 || task.link_requested) && (
+        <Section title="From your manager">
+          {task.shared.length > 0 ? (
+            <MyFiles items={task.shared} />
+          ) : task.link_requested ? (
+            <p className="text-muted">
+              Your manager has been asked for the link. It will appear here.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-muted">
+                You need a link for this step. Your manager is asked for it 3 days before it is
+                due. You can also ask now.
+              </p>
+              {askForLink("Ask manager for the link")}
+            </>
+          )}
+        </Section>
+      )}
+      {task.resource && (
+        <Section title="Read this">
+          <details className="rounded-lg border border-line px-4 py-3">
+            <summary className="cursor-pointer font-medium">{task.resource.title}</summary>
+            <p className="mt-2 text-muted">{task.resource.content}</p>
+          </details>
+        </Section>
+      )}
+    </>
+  );
   const waitingOnOthers = task.waiting_on !== null && task.waiting_on !== "joiner";
   return (
     <>
@@ -115,62 +116,24 @@ function TaskDetails({ task }: { task: Task }) {
         </Section>
       )}
 
-      <Section title="What to do">
-        <p>{task.summary}</p>
-        {task.steps.length > 0 && (
-          <ol className="mt-3 list-decimal space-y-1 pl-5">
-            {task.steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        )}
-        <ExplainSteps task={task} />
-        {!task.needs_link && askForLink("I need a link for this step")}
-      </Section>
-
-      {task.needs_session && task.status !== "completed" && task.status !== "submitted" && (
-        <Section title="When and where">
-          {task.session ? (
-            <SessionTime session={task.session} />
-          ) : (
-            <p className="text-muted">The time will appear here once it is set.</p>
-          )}
-        </Section>
-      )}
-
       {task.submission && (
         <Section title="What you sent">
           <Submission sent={task.submission} />
         </Section>
       )}
 
-      {(task.needs_link || task.shared.length > 0 || task.link_requested) && (
-        <Section title="From your manager">
-          {task.shared.length > 0 ? (
-            <SharedList items={task.shared} />
-          ) : task.link_requested ? (
-            <p className="text-muted">
-              Your manager has been asked for the link. It will appear here.
-            </p>
-          ) : (
-            <>
-              <p className="mb-3 text-muted">
-                You need a link for this step. Your manager is asked for it 3 days before it is due.
-                You can also ask now.
-              </p>
-              {askForLink("Ask manager for the link")}
-            </>
-          )}
-        </Section>
-      )}
-
-      {task.resource && (
-        <Section title="Read this">
-          <details className="rounded-lg border border-line px-4 py-3">
-            <summary className="cursor-pointer font-medium">{task.resource.title}</summary>
-            <p className="mt-2 text-muted">{task.resource.content}</p>
-          </details>
-        </Section>
+      {guide.data ? (
+        <TaskGuide task={task} guide={guide.data}>
+          {beforeStarting}
+        </TaskGuide>
+      ) : (
+        <>
+          <Section title="What this is">
+            <p>{task.summary}</p>
+          </Section>
+          {beforeStarting}
+          <Loaded query={guide}>{() => null}</Loaded>
+        </>
       )}
 
       <Section title="Who can help">
@@ -184,6 +147,12 @@ function TaskDetails({ task }: { task: Task }) {
             </li>
           ))}
         </ul>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button look="secondary" onClick={onAsk}>
+            <Sparkles size={16} aria-hidden /> Ask a question
+          </Button>
+          {!task.needs_link && askForLink("I need a link for this step")}
+        </div>
       </Section>
     </>
   );
@@ -220,17 +189,22 @@ function TaskFooter({ task }: { task: Task }) {
   );
 }
 
-export function TaskDrawer({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+export function TaskDrawer({ taskId, onClose, onAsk }: {
+  taskId: string;
+  onClose: () => void;
+  onAsk: () => void;
+}) {
   const journey = useJourney();
   const task = journey.data?.tasks.find((t) => t.id === taskId);
   return (
     <Drawer
+      wide
       title={task?.title ?? "Task"}
       onClose={onClose}
       footer={task && <TaskFooter task={task} />}
     >
       <Loaded query={journey}>
-        {() => (task ? <TaskDetails task={task} /> : <p>This task is not on your plan.</p>)}
+        {() => (task ? <TaskDetails task={task} onAsk={onAsk} /> : <p>This task is not on your plan.</p>)}
       </Loaded>
     </Drawer>
   );

@@ -10,6 +10,7 @@ import type {
   BuddyThread,
   DemoOptions,
   Escalation,
+  Guide,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
@@ -19,6 +20,7 @@ import type {
   ManagerNote,
   Me,
   Mentoring,
+  NewItem,
   Overview,
   PlanWriter,
   Resource,
@@ -60,6 +62,15 @@ export const useSampleAccounts = () => useData<SampleAccount[]>("/auth/samples")
 export const useJourney = () => useData<Journey>("/me/journey");
 export const useSupport = (on = true) => useData<Support>("/me/support", on);
 export const useShared = () => useData<SharedItem[]>("/me/shared");
+export const useNews = (on = true) => useData<NewItem[]>("/me/new", on);
+/** How to do a task. It rarely changes, so it is asked for once. */
+export const useGuide = (taskId: string) =>
+  useQuery({
+    queryKey: ["guide", taskId],
+    queryFn: () => api.post<Guide>(`/assistant/tasks/${taskId}/explain`),
+    staleTime: Infinity,
+    refetchInterval: false,
+  });
 export const useSurveys = (on = true) => useData<Survey[]>("/me/surveys", on);
 export const useBuddyThread = () => useData<BuddyThread>("/me/buddy");
 export const useMentoring = () => useData<Mentoring>("/mentoring");
@@ -148,7 +159,8 @@ export function useChange() {
       toast(typeof success === "string" ? success : success(saved)),
     onError: (error) => toast(error.message, "error"),
     // Reload after errors too, because the screen may be out of date.
-    onSettled: () => queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" }),
+    onSettled: () =>
+      queries.invalidateQueries({ predicate: ({ queryKey: [name] }) => name !== "me" && name !== "guide" }),
   });
   return {
     isPending: mutation.isPending,

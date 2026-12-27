@@ -4,7 +4,7 @@ import { useState } from "react";
 import { PAGE_SIZE, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
 import { Card, Empty, Loaded, Pager } from "../../components/ui";
-import { SharedList } from "../sharing/SharedList";
+import { MyFiles } from "./news";
 
 const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "learning", title: "Learning for your role" },
@@ -24,7 +24,7 @@ function FromManager() {
             <p className="text-muted">Files and links your manager shares with you appear here.</p>
           ) : (
             <div className="space-y-2">
-              <SharedList items={items} showStep />
+              <MyFiles items={items} showStep />
               {offered.map((item) => (
                 <a
                   key={item.id}
@@ -49,7 +49,7 @@ export function Documents() {
   const [offset, setOffset] = useState(0);
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Files and guides</h1>
+      <h1 className="text-2xl font-bold">Files</h1>
       <FromManager />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>

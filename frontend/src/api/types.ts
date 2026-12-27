@@ -230,10 +230,29 @@ export interface Answer {
   degraded: boolean;
 }
 
-export interface Explanation {
-  steps: string[];
-  source: Source;
+/** Everything a beginner needs to do one task. */
+export interface Guide {
+  about: string;
+  steps: { do: string; how: string }[];
+  words: { word: string; meaning: string }[];
+  /** Ready to copy. Both are empty when the task needs none. */
+  example_title: string;
+  example_text: string;
+  done: string;
+  /** "company" was written by a person, not by AI. */
+  source: Source | "company";
   degraded: boolean;
+}
+
+/** Something that arrived and was not looked at yet. */
+export interface NewItem {
+  id: string;
+  section: "files" | "manager" | "buddy" | "hr";
+  title: string;
+  detail: string;
+  created_at: string;
+  task_id: string | null;
+  shared: SharedItem | null;
 }
 
 export interface Saved {

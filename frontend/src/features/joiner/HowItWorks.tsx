@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Button } from "../../components/ui";
 
 const tips = [
-  ["Do one step at a time", "The step to do now is always at the top of this page."],
-  ["Open a step to see what to do", "It tells you what to do, by when, and who can help."],
-  ["Stuck? Just ask", "Press “Ask a question” any time, or write to your buddy under Get help."],
+  ["Do one step at a time", "Open “Do this next”. It explains the step in simple words, with an example to copy."],
+  ["Look for the red numbers", "They show that your manager, buddy or HR sent you something new."],
+  ["Stuck? Just ask", "Press “Ask a question” any time, or write to your buddy on the Buddy tab."],
 ] as const;
 
 /** Remembers on this computer that the tips were read. Without storage they simply show again. */

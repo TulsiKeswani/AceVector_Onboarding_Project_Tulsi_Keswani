@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import type { Journey, Me, SharedItem, Survey, Task } from "../api/types";
+import type { Guide, Journey, Me, NewItem, SharedItem, Survey, Task } from "../api/types";
 import { open, reply } from "./open";
 
 const me: Me = {
@@ -64,6 +64,20 @@ const journey: Journey = {
   ],
 };
 
+const guide: Guide = {
+  about: "HR tells you what the company does.",
+  steps: [
+    { do: "Read the overview", how: "It takes a few minutes." },
+    { do: "Ask one question", how: "Any question is fine." },
+  ],
+  words: [{ word: "Orientation", meaning: "An introduction for new people." }],
+  example_title: "Questions you can ask",
+  example_text: "Who are our main customers?",
+  done: "You can say what the company does.",
+  source: "company",
+  degraded: false,
+};
+
 const signedIn = { "GET /auth/me": me, "GET /me/journey": journey };
 
 test("signed-out people see sign-in, and a wrong password is explained", async () => {
@@ -101,7 +115,7 @@ test("the tips show once, and can be opened again", async () => {
   expect(screen.getByRole("region", { name: "How this works" })).toBeInTheDocument();
 });
 
-test("files and links from the manager are easy to find", async () => {
+test("what is new is numbered on Home and its tab, and goes once it is opened", async () => {
   const item: SharedItem = {
     id: "s1",
     kind: "file",
@@ -122,16 +136,76 @@ test("files and links from the manager are easy to find", async () => {
     task_id: null,
     task_title: null,
   };
-  const { user } = open("/", {
+  const asNews = (shared: SharedItem): NewItem => ({
+    id: shared.id,
+    section: "files",
+    title: shared.title,
+    detail: "From your manager",
+    created_at: shared.created_at,
+    task_id: shared.task_id,
+    shared,
+  });
+  let news: NewItem[] = [
+    asNews(link),
+    asNews(item),
+    { ...asNews(link), id: "h1", section: "hr", title: "HR answered you", shared: null },
+  ];
+  const { user, calls } = open("/", {
     ...signedIn,
+    "GET /me/new": () => reply(news),
     "GET /me/shared": [item, link],
     "GET /me/resources?limit=20&offset=0": [],
+    "POST /me/shared/s2/opened": () => {
+      news = news.filter((n) => n.id !== "s2");
+      return new Response(null, { status: 204 });
+    },
   });
-  expect(await screen.findByRole("link", { name: "Wiki" })).toHaveAttribute("href", link.url);
-  expect(screen.getByText("File, 2.0 MB · For Business Orientation")).toBeInTheDocument();
-  // A file that cannot be opened says why.
+  expect(await screen.findByRole("heading", { name: "New for you (3)" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "HR answered you" })).toHaveAttribute("href", "/my-hr");
+  expect(screen.getByRole("link", { name: /^HR\s*1\s*new$/ })).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: /^Files\s*2\s*new$/ }));
+  expect(await screen.findByText("File, 2.0 MB · For Business Orientation")).toBeInTheDocument();
+  expect(screen.getAllByText("New")).toHaveLength(2);
+  const wiki = screen.getByRole("link", { name: "Wiki" });
+  expect(wiki).toHaveAttribute("href", link.url);
+  await user.click(wiki);
+  expect(await screen.findByRole("link", { name: /^Files\s*1\s*new$/ })).toBeInTheDocument();
+  // A file that cannot be opened says why, and stays new.
   await user.click(screen.getByRole("button", { name: "Team handbook" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
+  expect(calls("POST").map(([url]) => url)).toEqual(["/api/me/shared/s2/opened"]);
+});
+
+test("a task explains itself, and its steps can be ticked off", async () => {
+  const { user } = open("/journey?task=t1", {
+    ...signedIn,
+    "POST /assistant/tasks/t1/explain": guide,
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText(guide.about)).toBeInTheDocument();
+  expect(drawer.getByText("It takes a few minutes.")).toBeInTheDocument();
+  expect(drawer.getByText("An introduction for new people.")).toBeInTheDocument();
+  expect(drawer.getByText(guide.done)).toBeInTheDocument();
+  // A person wrote this one, so nothing says that AI did.
+  expect(drawer.queryByText(/Written by AI/)).not.toBeInTheDocument();
+  const step = drawer.getByRole("checkbox", { name: "Read the overview" });
+  await user.click(step);
+  expect(step).toBeChecked();
+  await user.click(drawer.getByRole("button", { name: "Copy" }));
+  expect(await screen.findByText(/^Copied/)).toBeInTheDocument();
+  expect(await navigator.clipboard.readText()).toBe(guide.example_text);
+});
+
+test("a task can still be done when its guide does not load", async () => {
+  open("/journey?task=t1", {
+    ...signedIn,
+    "POST /assistant/tasks/t1/explain": () => reply("Too many requests", 429),
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText("Too many requests")).toBeInTheDocument();
+  expect(drawer.getByText(task.summary)).toBeInTheDocument();
+  expect(drawer.getByRole("button", { name: "Ask manager for the link" })).toBeEnabled();
+  expect(drawer.getByRole("button", { name: "Start task" })).toBeEnabled();
 });
 
 test("starting a task sends one keyed request, and a retry reuses the key", async () => {
@@ -148,7 +222,8 @@ test("starting a task sends one keyed request, and a retry reuses the key", asyn
   const drawer = within(screen.getByRole("dialog"));
   await user.click(drawer.getByRole("button", { name: "Start task" }));
   expect(await screen.findByText("Task started", {}, { timeout: 4000 })).toBeInTheDocument();
-  const keys = calls("POST").map(([, o]) => (o.headers as Record<string, string>)["Idempotency-Key"]);
+  const starts = calls("POST").filter(([url]) => url === "/api/tasks/t1/start");
+  const keys = starts.map(([, o]) => (o.headers as Record<string, string>)["Idempotency-Key"]);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[0]).toBe(keys[1]);
@@ -188,7 +263,8 @@ test("work sent for review says what was done, and an earlier answer can be impr
   await user.type(drawer.getByLabelText(/Link to your work/), "https://example.com/notes");
   await user.click(drawer.getByRole("button", { name: "Send for review" }));
   expect(await screen.findByText("Sent for review")).toBeInTheDocument();
-  expect(JSON.parse(String(calls("POST")[0]![1]!.body))).toEqual({
+  const sent = calls("POST").find(([url]) => url === "/api/tasks/t1/submit")!;
+  expect(JSON.parse(String(sent[1].body))).toEqual({
     text: "Notes added.",
     link: "https://example.com/notes",
   });
@@ -200,7 +276,7 @@ test("a refused change shows the reason", async () => {
     "POST /tasks/t1/request_link": () => reply("You cannot do this right now.", 403),
   });
   await user.click(await screen.findByRole("button", { name: "Ask manager for the link" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("You cannot do this right now.");
+  expect(await screen.findByText("You cannot do this right now.")).toBeInTheDocument();
 });
 
 test("a failed page can be tried again", async () => {
@@ -292,20 +368,18 @@ test("signing out clears the screen", async () => {
 test("when a session ends, the next person never sees the previous person's data", async () => {
   const neverLoads = () => new Promise<Response>(() => undefined);
   let expired = false;
-  let asked = 0;
   const { user } = open("/", {
     "GET /auth/me": me,
     "GET /me/journey": () => (expired ? neverLoads() : reply(journey)),
     "GET /me/shared": () => {
       if (expired) return neverLoads();
-      if (++asked === 1) return reply([]);
       expired = true;
       return reply("Please sign in again.", 401);
     },
     "POST /auth/login": { ...me, id: "u2", full_name: "Priya Nair" },
   });
   await screen.findByText("Hi Sneha");
-  await user.click(screen.getByRole("link", { name: "Files and guides" }));
+  await user.click(screen.getByRole("link", { name: "Files" }));
   await user.type(await screen.findByLabelText("Work email"), "priya@example.com");
   await user.type(screen.getByLabelText("Password"), "secret");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -342,7 +416,7 @@ test("a joiner writes to HR in private and sees who answered", async () => {
       },
     ],
   };
-  const { user, calls } = open("/support", {
+  const { user, calls } = open("/my-hr", {
     "GET /auth/me": me,
     "GET /me/journey": journey,
     "GET /me/support": support,

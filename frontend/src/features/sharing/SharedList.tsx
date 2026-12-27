@@ -6,14 +6,25 @@ import { useChange } from "../../api/hooks";
 import type { SharedItem } from "../../api/types";
 import { fileSize } from "../../components/format";
 import { useToast } from "../../components/Toast";
+import { Badge } from "../../components/ui";
 
-function OpenItem({ item }: { item: SharedItem }) {
+/** Opens a link in a new tab, or saves a file. `onOpened` hears about it once it worked. */
+export function OpenItem({ item, onOpened }: {
+  item: SharedItem;
+  onOpened?: (id: string) => void;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const look = "flex min-w-0 items-start gap-2 text-left font-medium text-brand underline";
   if (item.kind === "link") {
     return (
-      <a href={item.url!} target="_blank" rel="noopener noreferrer" className={look}>
+      <a
+        href={item.url!}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => onOpened?.(item.id)}
+        className={look}
+      >
         <ExternalLink size={16} aria-hidden className="mt-1 shrink-0" />
         <span className="min-w-0 break-words">{item.title}</span>
       </a>
@@ -23,6 +34,7 @@ function OpenItem({ item }: { item: SharedItem }) {
     setBusy(true);
     try {
       await api.download(`/shared/${item.id}/file`, item.file_name!);
+      onOpened?.(item.id);
     } catch (error) {
       toast((error as Error).message, "error");
     } finally {
@@ -42,10 +54,13 @@ function OpenItem({ item }: { item: SharedItem }) {
 }
 
 /** Files and links from the manager. Only the manager gets `removeFrom`, to take one back. */
-export function SharedList({ items, removeFrom, showStep }: {
+export function SharedList({ items, removeFrom, showStep, unopened, onOpened }: {
   items: SharedItem[];
   removeFrom?: string;
   showStep?: boolean;
+  /** Only for the joiner: what they have not opened yet, and what to do when they open one. */
+  unopened?: ReadonlySet<string>;
+  onOpened?: (id: string) => void;
 }) {
   const change = useChange();
   return (
@@ -53,12 +68,13 @@ export function SharedList({ items, removeFrom, showStep }: {
       {items.map((item) => (
         <li key={item.id} className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <OpenItem item={item} />
+            <OpenItem item={item} onOpened={onOpened} />
             <p className="pl-6 text-sm text-muted">
               {item.kind === "file" ? `File, ${fileSize(item.size_bytes!)}` : "Link"}
               {showStep && item.task_title && ` · For ${item.task_title}`}
             </p>
           </div>
+          {unopened?.has(item.id) && <Badge tone="brand">New</Badge>}
           {removeFrom && (
             <button
               type="button"

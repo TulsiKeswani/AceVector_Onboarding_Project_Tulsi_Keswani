@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { useJourney, useShared, useSupport } from "../../api/hooks";
+import { useJourney, useSupport } from "../../api/hooks";
 import type { Journey, Me, PersonCard, Task } from "../../api/types";
 import {
   byMilestone,
@@ -23,10 +23,8 @@ import {
 } from "../../components/format";
 import { Place } from "../../components/Session";
 import { Avatar, Badge, Button, Card, Loaded } from "../../components/ui";
-import { SharedList } from "../sharing/SharedList";
 import { HowItWorks, useTips } from "./HowItWorks";
-
-const SHOWN_FILES = 3;
+import { NewForYou } from "./news";
 
 const statusIcon = {
   not_started: <Circle size={20} className="text-muted" aria-hidden />,
@@ -249,24 +247,9 @@ function People({ journey }: { journey: Journey }) {
           <span className="font-semibold">{dateAndTime(meeting.scheduled_at!)}</span>
         </p>
       )}
-      <Link to="/support" className="mt-4 inline-block font-medium text-brand underline">
+      <Link to="/my-buddy" className="mt-4 inline-block font-medium text-brand underline">
         Ask your buddy or book a call
       </Link>
-    </Card>
-  );
-}
-
-function LatestFiles() {
-  const items = useShared().data ?? [];
-  if (items.length === 0) return null;
-  return (
-    <Card title="From your manager">
-      <SharedList items={items.slice(0, SHOWN_FILES)} showStep />
-      {items.length > SHOWN_FILES && (
-        <Link to="/documents" className="mt-3 inline-block font-medium text-brand underline">
-          See all {items.length}
-        </Link>
-      )}
     </Card>
   );
 }
@@ -282,13 +265,11 @@ export function JourneyView({ me, onOpenTask }: { me: Me; onOpenTask: (id: strin
             <Sessions sessions={journey.sessions} onOpen={onOpenTask} />
           )}
           <DoNext journey={journey} onOpen={onOpenTask} />
+          <NewForYou />
           {tips && <HowItWorks onClose={() => setTips(false)} />}
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <Plan tasks={journey.tasks} onOpen={onOpenTask} />
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
-              <People journey={journey} />
-              <LatestFiles />
-            </div>
+            <People journey={journey} />
           </div>
         </div>
       )}
