@@ -62,6 +62,21 @@ def name_for(address: str) -> str:
     return f"Link on {urlsplit(address).hostname}"[:200]
 
 
+def _papers_are_in(task: TaskInstance) -> bool:
+    """Whether documents were asked for and sent. Refuses when some are missing.
+
+    Without file storage nobody can upload, so a note on how they were sent is asked for instead.
+    """
+    needed = task.definition.documents
+    if not needed or not get_settings().can_store_files:
+        return False
+    sent = {d.name for d in task.documents}
+    missing = [name for name in needed if name not in sent]
+    if missing:
+        raise InvalidRequestError(f"Please upload these first: {', '.join(missing)}.")
+    return True
+
+
 def _place(value: str | None) -> str:
     """A room in words, or a safe link to join."""
     place = _require_text(value, "The place or link", 500)
@@ -114,8 +129,11 @@ def perform(
         case TaskAction.START:
             _set_status(task, TaskStatus.IN_PROGRESS, actor, now)
         case TaskAction.SUBMIT:
-            # Whoever approves it needs something to go by.
-            task.submission_note = _require_text(text, "What you did", 2000)
+            # Whoever approves it needs something to go by: the papers asked for, or a note.
+            if _papers_are_in(task) and not (text or "").strip():
+                task.submission_note = None
+            else:
+                task.submission_note = _require_text(text, "What you did", 2000)
             task.submission_link = valid_link(link) if (link or "").strip() else None
             _set_status(task, TaskStatus.SUBMITTED, actor, now)
         case TaskAction.COMPLETE | TaskAction.APPROVE:

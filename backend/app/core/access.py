@@ -137,6 +137,28 @@ def acts_for(relationship: Relationship, assignment: OnboardingAssignment) -> se
     return parties
 
 
+def can_add_files(actor: Actor, task: TaskInstance) -> bool:
+    """The joiner's own files, on a step that someone checks, until it is sent."""
+    return (
+        relationship_to(actor, task.assignment) is Relationship.JOINER
+        and task.definition.responsible == TaskParty.JOINER
+        and task.definition.requires_review
+        and task.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
+        and not awaits_session(task)
+    )
+
+
+def can_open_files(actor: Actor, task: TaskInstance) -> bool:
+    """The joiner always. Whoever checks the step, once it was sent to them. Nobody else."""
+    relationship = relationship_to(actor, task.assignment)
+    if relationship is None:
+        return False
+    if relationship is Relationship.JOINER:
+        return True
+    checks = task.definition.accountable in acts_for(relationship, task.assignment)
+    return checks and task.submitted_at is not None
+
+
 def _can_have_link(definition: TemplateTask) -> bool:
     """Planned to need one, or the joiner's own work, where the need often shows up later."""
     return definition.is_dynamic_slot or (

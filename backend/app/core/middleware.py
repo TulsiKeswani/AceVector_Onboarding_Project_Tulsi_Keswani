@@ -14,7 +14,7 @@ request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 MAX_BODY_BYTES = 64 * 1024
 # Only for uploading a file. The route checks the exact size as it reads.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-UPLOAD_PATH = re.compile(r"/api/manager/joiners/[0-9a-f-]{36}/files")
+UPLOAD_PATH = re.compile(r"/api/(manager/joiners/[0-9a-f-]{36}/files|me/tasks/[0-9a-f-]{36}/files)")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",

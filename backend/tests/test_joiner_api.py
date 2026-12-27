@@ -73,7 +73,7 @@ def test_journey_uses_a_fixed_number_of_queries(browser, engine):
     event.listen(engine, "before_cursor_execute", count)
     client.data("/me/journey")
     event.remove(engine, "before_cursor_execute", count)
-    assert len(queries) <= 6
+    assert len(queries) <= 7
 
 
 def test_completing_a_task_updates_progress(browser):

@@ -32,7 +32,7 @@ class Storage:
 
     @property
     def ready(self) -> bool:
-        return self.settings.storage_secret_key is not None
+        return self.settings.can_store_files
 
     def save(self, key: str, content: bytes) -> None:
         # Saving the same file under the same key twice is harmless, so one retry is safe.

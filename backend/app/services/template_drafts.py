@@ -19,7 +19,7 @@ from app.services.templates import ROLE_STEP, current_tasks, editable_template, 
 
 _COPIED = (
     "key title summary steps phase responsible accountable due_day requires_review is_compliance "
-    "is_dynamic_slot needs_session survey_checkpoint consulted informed resource_id"
+    "is_dynamic_slot needs_session documents survey_checkpoint consulted informed resource_id"
 ).split()
 
 

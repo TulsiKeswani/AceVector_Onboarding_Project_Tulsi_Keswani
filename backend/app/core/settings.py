@@ -122,6 +122,10 @@ class Settings(BaseSettings):
                 raise ValueError("STORAGE_ENDPOINT must look like https://s3.<region>.<service>")
         return self
 
+    @property
+    def can_store_files(self) -> bool:
+        return self.storage_secret_key is not None
+
     def may_email(self, address: str, *, with_password: bool) -> bool:
         """HR signed in with a password may email anyone. With DEMO_SIGN_IN on, anyone can open the
         sample HR account without one, and then only listed addresses get email.

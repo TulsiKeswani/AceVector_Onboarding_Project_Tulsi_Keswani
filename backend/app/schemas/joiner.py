@@ -49,10 +49,20 @@ class SharedFeedbackOut(BaseModel):
     created_at: datetime
 
 
-class SubmissionOut(BaseModel):
-    """What was sent for review."""
+class DocumentOut(BaseModel):
+    """A file from the joiner. `name` is the paper it was asked for as, if any."""
 
-    note: str
+    id: uuid.UUID
+    name: str | None
+    file_name: str
+    size_bytes: int
+    created_at: datetime
+
+
+class SubmissionOut(BaseModel):
+    """What was sent for review. The note can be empty when documents were asked for."""
+
+    note: str | None
     link: str | None
     submitted_at: datetime | None
 
@@ -114,6 +124,11 @@ class TaskOut(BaseModel):
     reminded_at: datetime | None
     # Only for the person who did the work and whoever approves it.
     submission: SubmissionOut | None
+    # Papers this step asks the joiner for, and the files sent so far. The files are only listed
+    # for the joiner and whoever checks them.
+    documents_needed: list[str]
+    documents: list[DocumentOut]
+    can_add_files: bool
     contacts: list[ContactOut]
     resource: ResourceOut | None
     feedback: list[SharedFeedbackOut]

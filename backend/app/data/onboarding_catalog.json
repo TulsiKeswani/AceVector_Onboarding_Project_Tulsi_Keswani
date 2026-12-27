@@ -4,6 +4,8 @@
       "key": "joining_documentation",
       "title": "Joining Documentation",
       "summary": "Upload the documents HR needs before your first day.",
+      "documents": ["Identity proof", "Address proof", "Education certificates"],
+      "requires_review": true,
       "phase": "pre_joining",
       "responsible": "joiner",
       "accountable": "hr",

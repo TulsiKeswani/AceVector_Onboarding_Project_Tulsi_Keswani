@@ -213,7 +213,7 @@ def _own_work(
             t
             for t in assignment.tasks
             if waiting_on(t) == owner
-            and (t.due_date <= today or to_confirm(t))
+            and (t.due_date <= today or to_confirm(t) or t.status == TaskStatus.SUBMITTED)
             and t not in unset
             and not session_is_ahead(t)
         ]
@@ -221,7 +221,9 @@ def _own_work(
             continue
         first = min(due, key=lambda t: (t.due_date, t.definition.position))
         detail = "Waiting on IT support" if owner == TaskParty.IT else "Waiting on HR"
-        if to_confirm(first):
+        if first.status == TaskStatus.SUBMITTED:
+            detail = "Sent for you to check"
+        elif to_confirm(first):
             detail = "The session time has passed. Mark it as done if it took place"
         else:
             detail += f", {_when_due(first, today)}"

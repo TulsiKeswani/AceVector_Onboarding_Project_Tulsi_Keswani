@@ -533,7 +533,7 @@ def joiner_detail(
             t.model_copy(update={"is_overdue": False}) if t.survey_checkpoint else t for t in tasks
         ],
         shared=items_of(session, assignment),
-        can_share_files=settings.storage_secret_key is not None,
+        can_share_files=settings.can_store_files,
         alert=_alert_out(alert, assignment) if alert else None,
         surveys=[_survey_out(s) for s in reversed(_known_surveys(assignment))],
         feedback=feedback,

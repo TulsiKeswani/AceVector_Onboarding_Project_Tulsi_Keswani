@@ -37,6 +37,7 @@ class TaskSpec(_Strict):
     needs_session: bool = False
     survey_checkpoint: int | None = None
     resource: str | None = None
+    documents: list[str] = []
 
 
 class TaskOverride(_Strict):

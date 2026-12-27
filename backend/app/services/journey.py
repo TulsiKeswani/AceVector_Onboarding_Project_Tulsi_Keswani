@@ -13,10 +13,13 @@ from app.core.access import (
     TaskAction,
     acts_for,
     allowed_task_actions,
+    can_add_files,
+    can_open_files,
     can_view_task,
     relationship_to,
 )
 from app.core.errors import NotFoundError
+from app.core.settings import get_settings
 from app.models import (
     Feedback,
     OnboardingAssignment,
@@ -29,6 +32,7 @@ from app.models import (
 from app.models.enums import Phase, TaskParty, TaskStatus
 from app.schemas.joiner import (
     ContactOut,
+    DocumentOut,
     FocusOut,
     JourneyOut,
     Pace,
@@ -64,6 +68,7 @@ def assignment_details() -> tuple[ExecutableOption, ...]:
     task = selectinload(OnboardingAssignment.tasks).joinedload(TaskInstance.definition)
     return (
         selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.shared),
+        selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.documents),
         task.joinedload(TemplateTask.resource),
         joinedload(OnboardingAssignment.employee).joinedload(User.department),
         joinedload(OnboardingAssignment.manager),
@@ -134,7 +139,8 @@ def _contacts(task: TaskInstance) -> list[ContactOut]:
 def _submission(task: TaskInstance, actor: Actor) -> SubmissionOut | None:
     """Only for the person who did the work and whoever approves it."""
     relationship = relationship_to(actor, task.assignment)
-    if task.submission_note is None or relationship is None:
+    only_files = task.submitted_at is not None and task.documents
+    if relationship is None or (task.submission_note is None and not only_files):
         return None
     parties = acts_for(relationship, task.assignment)
     if not parties & {task.definition.responsible, task.definition.accountable}:
@@ -142,6 +148,21 @@ def _submission(task: TaskInstance, actor: Actor) -> SubmissionOut | None:
     return SubmissionOut(
         note=task.submission_note, link=task.submission_link, submitted_at=task.submitted_at
     )
+
+
+def _documents(task: TaskInstance, actor: Actor) -> list[DocumentOut]:
+    if not can_open_files(actor, task):
+        return []
+    return [
+        DocumentOut(
+            id=d.id,
+            name=d.name,
+            file_name=d.file_name,
+            size_bytes=d.size_bytes,
+            created_at=d.created_at,
+        )
+        for d in task.documents
+    ]
 
 
 def person_card(user: User) -> PersonCardOut:
@@ -206,6 +227,9 @@ def task_out(
         if relationship_to(actor, task.assignment) is Relationship.JOINER
         else task.reminded_at,
         submission=_submission(task, actor),
+        documents_needed=definition.documents,
+        documents=_documents(task, actor),
+        can_add_files=get_settings().can_store_files and can_add_files(actor, task),
         contacts=_contacts(task),
         resource=resource_out(definition.resource) if definition.resource else None,
         feedback=[f for f in feedback if f.task_id == task.id],

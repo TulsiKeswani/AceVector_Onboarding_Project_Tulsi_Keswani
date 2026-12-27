@@ -1,4 +1,4 @@
-"""Files and links from the manager to the joiner."""
+"""Files and links from the manager to the joiner, and the joiner's own files for a step."""
 
 import uuid
 from collections.abc import Iterator
@@ -18,7 +18,7 @@ from app.models.enums import UserRole
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.joiner import SharedItemOut
 from app.schemas.manager import FileDetails, LinksIn
-from app.services import shared
+from app.services import documents, shared
 from app.services.readiness import refresh_readiness
 from app.services.tasks import name_for, valid_link
 from app.services.team import managed_joiner
@@ -47,8 +47,8 @@ def manager_only(actor: CurrentActor) -> Actor:
 Manager = Annotated[Actor, Depends(manager_only)]
 
 
-async def read_file(request: Request, _: Manager) -> bytes:
-    """Read only after the person is known, and never more than the limit."""
+async def read_body(request: Request) -> bytes:
+    """Never more than the limit."""
     content = bytearray()
     async for part in request.stream():
         content += part
@@ -57,6 +57,15 @@ async def read_file(request: Request, _: Manager) -> bytes:
     if not content:
         raise InvalidRequestError("This file is empty.")
     return bytes(content)
+
+
+async def manager_file(request: Request, _: Manager) -> bytes:
+    """Read only after the person is known."""
+    return await read_body(request)
+
+
+async def joiner_file(request: Request, _: CurrentActor) -> bytes:
+    return await read_body(request)
 
 
 @router.get("/me/shared")
@@ -88,7 +97,7 @@ def add_file(
     assignment_id: uuid.UUID,
     change: Change,
     manager: Manager,
-    content: Annotated[bytes, Depends(read_file)],
+    content: Annotated[bytes, Depends(manager_file)],
     storage: AppStorage,
     settings: AppSettings,
     # In headers, not in the address, because addresses end up in logs.
@@ -176,6 +185,89 @@ def open_file(
     key, name, kind = item.storage_key or "", item.file_name or "file", item.content_type
     check_rate("download", str(actor.id), DOWNLOADS_PER_HOUR, HOUR)
     session.rollback()
-    # Always saved to disk, never shown as a page of this website.
-    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}"}
-    return Response(storage.read(key), media_type=kind, headers=headers)
+    return _as_download(storage.read(key), name, kind)
+
+
+def _as_download(content: bytes, name: str, kind: str | None) -> Response:
+    """Always saved to disk, never shown as a page of this website."""
+    headers = {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+        "Cache-Control": "no-store",
+    }
+    return Response(content, media_type=kind, headers=headers)
+
+
+@router.post("/me/tasks/{task_id}/files")
+def upload_document(
+    task_id: uuid.UUID,
+    change: Change,
+    content: Annotated[bytes, Depends(joiner_file)],
+    storage: AppStorage,
+    settings: AppSettings,
+    x_file_name: Annotated[str, Header(min_length=1, max_length=1000)],
+    # Which of the papers asked for this is.
+    x_document_name: Annotated[str, Header(max_length=1000)] = "",
+) -> Envelope[Saved]:
+    """The body is the file itself."""
+    session, actor = change.session, change.actor
+    check_rate("upload", str(actor.id), UPLOADS_PER_HOUR, HOUR)
+    file_name = shared.clean_name(unquote(x_file_name))
+    wanted = unquote(x_document_name).strip() or None
+    content_type = shared.content_type_of(file_name, content)
+    key = documents.file_key(task_id, actor, change.key, content)
+    details = FileDetails(task_id=task_id, name=file_name, title=wanted or "", key=key)
+    documents.step_for(session, actor, task_id, wanted)
+    # Frees the database connection while the file is on its way.
+    session.rollback()
+    storage.save(key, content)
+
+    def apply() -> Saved:
+        task = documents.step_for(session, actor, task_id, wanted, lock=True)
+        saved = documents.add(
+            session,
+            actor,
+            task,
+            name=wanted,
+            file_name=file_name,
+            content_type=content_type,
+            size=len(content),
+            key=key,
+        )
+        refresh_readiness(session, task.assignment, settings)
+        return saved
+
+    try:
+        return ok(change.run(details, apply))
+    except Exception:
+        # Not saved, so nobody could ever open the copy in storage.
+        session.rollback()
+        if not documents.is_kept(session, key):
+            storage.delete(key)
+        raise
+
+
+@router.delete("/me/files/{item_id}")
+def remove_document(item_id: uuid.UUID, change: Change, storage: AppStorage) -> Envelope[Saved]:
+    keys: list[str] = []
+
+    def apply() -> Saved:
+        saved, key = documents.remove(change.session, change.actor, item_id)
+        keys.append(key)
+        return saved
+
+    saved = change.run(None, apply)
+    for key in keys:
+        storage.delete(key)
+    return ok(saved)
+
+
+@router.get("/files/{item_id}")
+def open_document(
+    item_id: uuid.UUID, session: DbSession, actor: CurrentActor, storage: AppStorage
+) -> Response:
+    check_rate("download", str(actor.id), DOWNLOADS_PER_HOUR, HOUR)
+    item = documents.open_one(session, actor, item_id)
+    key, name, kind = item.storage_key, item.file_name, item.content_type
+    # Saves the record of who opened it, before the file is handed over.
+    session.commit()
+    return _as_download(storage.read(key), name, kind)

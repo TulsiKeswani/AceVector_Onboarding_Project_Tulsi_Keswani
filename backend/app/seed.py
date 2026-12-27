@@ -125,6 +125,8 @@ def _set_sessions(
 ) -> None:
     """Everything due by now, or in the next few days, was given a time on its due date."""
     zone, soon = ZoneInfo(settings.app_timezone), settings.today() + SET_TIME_BEFORE
+    # Someone who has started has been to the session, whatever the time is now.
+    been = {*spec.completed, *spec.in_progress, *spec.submitted}
     for task in assignment.tasks:
         definition = task.definition
         if (
@@ -132,7 +134,9 @@ def _set_sessions(
             and definition.key not in spec.no_time
             and task.due_date <= soon
         ):
-            task.session_at = datetime.combine(task.due_date, sessions.time, zone)
+            yesterday = settings.today() - timedelta(days=1)
+            day = min(task.due_date, yesterday) if definition.key in been else task.due_date
+            task.session_at = datetime.combine(day, sessions.time, zone)
             task.session_place = sessions.place
 
 

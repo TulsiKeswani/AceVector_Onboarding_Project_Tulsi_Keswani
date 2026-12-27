@@ -190,6 +190,10 @@ class TemplateTask(RecordMixin, Base):
     steps: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    # Papers the joiner has to upload, by name. Whoever is accountable checks them.
+    documents: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
     # Set when a newer version took its place.
     retired_at: Mapped[datetime | None]
 
@@ -277,6 +281,22 @@ class TaskInstance(RecordMixin, Base):
     assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
     definition: Mapped[TemplateTask] = relationship()
     shared: Mapped[list["SharedItem"]] = relationship(order_by="SharedItem.created_at")
+    documents: Mapped[list["JoinerDocument"]] = relationship(order_by="JoinerDocument.created_at")
+
+
+class JoinerDocument(RecordMixin, Base):
+    """A file the joiner uploaded for a step. Only they and whoever checks the step can open it."""
+
+    __tablename__ = "joiner_documents"
+
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("task_instances.id"), index=True)
+    # Which of the papers asked for this is. Empty for other work on the step.
+    name: Mapped[str | None] = mapped_column(String(100))
+    # Where the private file storage keeps it. Never sent to a browser.
+    storage_key: Mapped[str] = mapped_column(String(200), unique=True)
+    file_name: Mapped[str] = mapped_column(String(200))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int]
 
 
 class SharedItem(RecordMixin, Base):

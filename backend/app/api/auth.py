@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import SESSION_COOKIE, AppSettings, CurrentUser, DbSession
+from app.api.deps import SESSION_COOKIE, AppSettings, CurrentSignIn, CurrentUser, DbSession
 from app.core.errors import NotFoundError, UnauthenticatedError
 from app.core.rate_limit import check_rate
 from app.core.security import create_token, verify_password
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 LOGIN_WINDOW = timedelta(minutes=15)
 
 
-def _describe(session: Session, user: User, settings: Settings) -> MeOut:
+def _describe(session: Session, user: User, settings: Settings, *, with_password: bool) -> MeOut:
     own = exists().where(OnboardingAssignment.employee_id == user.id)
     buddy = exists().where(
         OnboardingAssignment.buddy_id == user.id,
@@ -34,6 +34,7 @@ def _describe(session: Session, user: User, settings: Settings) -> MeOut:
         has_onboarding=has_onboarding,
         is_buddy=is_buddy,
         demo_controls=settings.demo_controls and user.role == UserRole.HR,
+        is_sample=not with_password,
     )
 
 
@@ -68,7 +69,7 @@ def login(
         raise UnauthenticatedError("That email and password do not match.")
 
     _start_session(response, user, settings, with_password=True)
-    return ok(_describe(session, user, settings))
+    return ok(_describe(session, user, settings, with_password=True))
 
 
 @router.post("/accept-invite")
@@ -83,7 +84,7 @@ def accept_invite(
     check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
     user = invites.accept(session, body.token, body.password)
     _start_session(response, user, settings, with_password=True)
-    return ok(_describe(session, user, settings))
+    return ok(_describe(session, user, settings, with_password=True))
 
 
 @router.get("/samples")
@@ -102,7 +103,7 @@ def sample_sign_in(
     check_rate("sample-address", _address(request), 50, LOGIN_WINDOW)
     user = samples.sample_user(session, body.key)
     _start_session(response, user, settings, with_password=False)
-    return ok(_describe(session, user, settings))
+    return ok(_describe(session, user, settings, with_password=False))
 
 
 @router.post("/logout", status_code=204)
@@ -111,5 +112,7 @@ def logout(response: Response) -> None:
 
 
 @router.get("/me")
-def me(user: CurrentUser, session: DbSession, settings: AppSettings) -> Envelope[MeOut]:
-    return ok(_describe(session, user, settings))
+def me(
+    user: CurrentUser, sign_in: CurrentSignIn, session: DbSession, settings: AppSettings
+) -> Envelope[MeOut]:
+    return ok(_describe(session, user, settings, with_password=sign_in.with_password))

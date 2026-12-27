@@ -319,6 +319,7 @@ class TemplateTaskOut(BaseModel):
     is_compliance: bool
     needs_link: bool
     needs_session: bool
+    documents: list[str]
     survey_checkpoint: int | None
     guide: str | None
     # Written for this role, not one of the steps every new joiner gets.
@@ -408,6 +409,10 @@ class ReturnTemplateIn(RequestModel):
 MAX_SMALL_STEPS = 8
 SmallStep = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 
+DocumentName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)
+]
+
 
 class TemplateTaskIn(RequestModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -424,6 +429,8 @@ class TemplateTaskIn(RequestModel):
     needs_link: bool = False
     # Held at a set time. Whoever is accountable is asked to set it a few days before.
     needs_session: bool = False
+    # Papers the joiner uploads. Whoever is accountable checks them.
+    documents: list[DocumentName] = Field(default=[], max_length=10)
 
     @model_validator(mode="after")
     def _makes_sense(self) -> Self:
@@ -431,6 +438,11 @@ class TemplateTaskIn(RequestModel):
             raise ValueError("Day 1 is the first day, so there is no day 0")
         if self.requires_review and self.responsible == self.accountable:
             raise ValueError("Someone else must check the work, so choose a different owner")
+        if self.documents:
+            if self.responsible != TaskParty.JOINER or not self.requires_review:
+                raise ValueError("Documents come from the new joiner, and someone must check them")
+            if len({d.casefold() for d in self.documents}) < len(self.documents):
+                raise ValueError("Name each document once")
         told = [*self.consulted, *self.informed]
         if len(set(told)) < len(told) or self.responsible in told:
             raise ValueError("Give each person one part only: responsible, consulted or informed")

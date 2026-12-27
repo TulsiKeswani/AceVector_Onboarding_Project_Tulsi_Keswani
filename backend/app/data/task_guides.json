@@ -20,12 +20,12 @@
           "how": "Use your name and what it is, for example “Asha Rao - address proof”."
         },
         {
-          "do": "Send them to HR the way HR asked",
-          "how": "If you are not sure where to send them, ask on the HR tab. Do not post personal papers in a group chat."
+          "do": "Upload each file under its name",
+          "how": "Look under “Documents you need to send” above. Only you and HR can open them, so do not send personal papers in a chat or email."
         },
         {
-          "do": "Mark this step as complete",
-          "how": "Press the button at the bottom once everything is sent."
+          "do": "Send them to HR",
+          "how": "Press “Send to HR” at the bottom. HR checks them and tells you if something is not clear."
         }
       ],
       "words": [
@@ -38,9 +38,9 @@
           "meaning": "An official paper that shows where you live, such as an electricity bill."
         }
       ],
-      "example_title": "If a paper is missing, you can send this",
+      "example_title": "If you do not have a paper, write this on the HR tab",
       "example_text": "Hello, I have sent my joining documents. I do not have [name of the paper] because [reason]. Is there something else I can give instead?",
-      "done": "HR has a readable copy of every paper on the list, or knows which one you do not have."
+      "done": "HR has checked your papers and approved this step."
     },
     "welcome_email": {
       "about": "HR sends you an email that tells you what will happen on your first day. You do not have to prepare anything for this step.",
