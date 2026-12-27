@@ -56,7 +56,7 @@ class TaskFacts:
     document: str | None
     owner: TaskParty
     requires_review: bool
-    needs_link: bool
+    gets_material: bool
     needs_session: bool
     # Who marks it as done, when the joiner only attends.
     confirmed_by: TaskParty | None = None
@@ -72,7 +72,7 @@ class TaskFacts:
             document=resource.content if resource else None,
             owner=definition.responsible,
             requires_review=definition.requires_review,
-            needs_link=definition.is_dynamic_slot,
+            gets_material=bool(definition.materials),
             needs_session=definition.needs_session,
             confirmed_by=definition.accountable
             if definition.needs_session
@@ -129,11 +129,11 @@ def guide_by_rules(task: TaskFacts) -> TaskGuide:
         steps.append(GuideStep(do="Check the time and place", how="Look under “When and where”."))
     if task.document_title:
         steps.append(GuideStep(do=f"Read “{task.document_title}”", how="It is under “Read this”."))
-    if task.needs_link:
+    if task.gets_material:
         steps.append(
             GuideStep(
-                do="Open what your manager shared",
-                how="It is under “From your manager”. If nothing is there, ask for it.",
+                do="Open what you were given",
+                how="It is under “What you get”. If something is missing, ask for it.",
             )
         )
     parts = task.parts or [task.summary]
@@ -178,8 +178,8 @@ def explain(task: TaskFacts, providers: list[Provider]) -> tuple[TaskGuide, Sour
         prompt += "\nParts: " + "; ".join(task.parts)
     if task.needs_session:
         prompt += "\nIt happens at a set time, shown on the page under “When and where”."
-    if task.needs_link:
-        prompt += "\nTheir manager shares a link or file for it, shown under “From your manager”."
+    if task.gets_material:
+        prompt += "\nThey are given a link or file for it, shown under “What you get”."
     if task.confirmed_by is not None:
         prompt += (
             f"\nIt ends when {_OWNER[task.confirmed_by]} marks it as done after the session. "
