@@ -211,8 +211,8 @@
           "how": "You can ask in the session, or later on the HR tab."
         },
         {
-          "do": "Mark this step as complete",
-          "how": "Press the button at the bottom after the session."
+          "do": "HR marks this step as done",
+          "how": "They do it after the session. You do not need to press anything."
         }
       ],
       "words": [

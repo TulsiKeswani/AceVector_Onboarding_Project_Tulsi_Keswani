@@ -134,9 +134,76 @@ def test_a_joiner_is_not_blamed_when_no_time_was_set(browser, session, step):
     assert waiting_on(found) == TaskParty.JOINER
 
 
-def test_someone_who_already_started_is_not_held_up(step):
-    found = step(days=-1, status=TaskStatus.IN_PROGRESS)
+def _did(browser, who, step, action, body=None):
+    return browser(who).change(f"/tasks/{step.id}/{action}", body).status_code
+
+
+def _held(session, step):
+    step.session_at, step.session_place = datetime.now(UTC) - timedelta(hours=1), ROOM
+    session.commit()
+
+
+@pytest.mark.parametrize("status", [TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS])
+def test_a_joiner_cannot_finish_a_meeting_alone(browser, session, step, status):
+    step(days=20)
+    step("workspace_setup", 20)
+    found = step("business_orientation", status=status)
+    for held in (False, True):
+        if held:
+            _held(session, found)
+        for who in (JOINER, MANAGER, "Divya Rao", "Rahul Verma"):
+            assert _did(browser, who, found, "start") == 403
+            assert _did(browser, who, found, "complete") == 403
+        seen = _journey_task(browser, found)
+        assert seen["confirmed_by"] == "hr"
+        assert not {"start", "complete", "submit"} & set(seen["actions"])
+        # Pressing Start earlier does not stop HR from being asked.
+        assert len(_hr_needs(browser, "step" if held else "session")) == 1
+    assert waiting_on(found) == TaskParty.HR
+    assert "Mark it as done" in _hr_needs(browser, "step")[0]["detail"]
+
+    assert _did(browser, HR, found, "complete") == 200
+    session.refresh(found)
+    assert found.status == TaskStatus.COMPLETED
+    assert found.completed_by != found.assignment.employee_id
+    assert _hr_needs(browser, "step") == []
+
+
+def test_nobody_marks_a_meeting_as_done_before_its_time(browser, session, step):
+    found = step("business_orientation")
+    assert _set(browser, HR, found) == 200
+    assert _did(browser, HR, found, "complete") == 403
+    # The joiner did not come, so HR sets a new time.
+    _held(session, found)
+    assert _set(browser, HR, found) == 200
+    lunch = step("meet_buddy_team", status=TaskStatus.IN_PROGRESS)
+    assert _set(browser, MANAGER, lunch) == 200
+    assert _did(browser, "Divya Rao", lunch, "complete") == 403
+    _held(session, lunch)
+    assert _did(browser, "Divya Rao", lunch, "complete") == 200
+
+
+def test_training_is_sent_for_review_only_after_it_was_held(browser, session, step):
+    found = step("job_training", status=TaskStatus.IN_PROGRESS)
+    note = {"text": "I came to the training."}
+    assert waiting_on(found) == TaskParty.MANAGER
+    assert _did(browser, JOINER, found, "submit", note) == 403
+    assert _set(browser, MANAGER, found) == 200
+    assert _did(browser, JOINER, found, "submit", note) == 403
+    _held(session, found)
     assert waiting_on(found) == TaskParty.JOINER
+    assert _did(browser, JOINER, found, "submit", note) == 200
+    assert _did(browser, MANAGER, found, "approve") == 200
+
+
+def test_the_manager_is_asked_to_confirm_their_own_meeting(browser, session, step):
+    found = step("job_training")
+    found.definition.requires_review = False
+    _held(session, found)
+    assert _team_needs(browser, found) == ["held"]
+    assert _did(browser, HR, found, "complete") == 403
+    assert _did(browser, MANAGER, found, "complete") == 200
+    assert _team_needs(browser, found) == []
 
 
 def test_the_joiner_is_reminded_the_day_before_and_on_the_day(browser, session, step, settings):

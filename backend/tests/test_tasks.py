@@ -22,12 +22,12 @@ def test_approval_updates_the_shared_progress(session, actor, assignment, task):
 
 
 def test_joiner_completes_a_simple_task(session, actor, task):
-    me, orientation = actor("Sneha Iyer"), task("Sneha Iyer", "business_orientation")
+    me, overview = actor("Sneha Iyer"), task("Sneha Iyer", "business_overview")
     with pytest.raises(ForbiddenError):
-        perform(session, me, orientation.id, TaskAction.COMPLETE)
-    perform(session, me, orientation.id, TaskAction.START)
-    perform(session, me, orientation.id, TaskAction.COMPLETE)
-    assert orientation.status == TaskStatus.COMPLETED
+        perform(session, me, overview.id, TaskAction.COMPLETE)
+    perform(session, me, overview.id, TaskAction.START)
+    perform(session, me, overview.id, TaskAction.COMPLETE)
+    assert overview.status == TaskStatus.COMPLETED
 
 
 def test_requesting_changes_needs_feedback_and_counts_rework(session, actor, task):

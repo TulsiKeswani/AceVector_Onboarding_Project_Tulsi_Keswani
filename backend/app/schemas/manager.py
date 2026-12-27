@@ -66,6 +66,7 @@ class ActionItemOut(BaseModel):
         "review",
         "link",
         "session",
+        "held",
         "task",
         "assign_buddy",
         "plan_one_on_one",

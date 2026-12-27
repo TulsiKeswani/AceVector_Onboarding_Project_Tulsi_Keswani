@@ -56,7 +56,7 @@ def test_sneha_signals_are_explained(assignment, settings):
         SignalCode.OTHERS_OVERDUE,
         SignalCode.PULSE_LOW,
     }
-    assert result.score == 100 - 25 - 16 - 10 - 25
+    assert result.score == 100 - 25 - 8 - 15 - 25
     assert all(s.evidence_ids for s in result.signals)
 
 

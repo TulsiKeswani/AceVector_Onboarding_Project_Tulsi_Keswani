@@ -29,7 +29,13 @@ from app.schemas.hr import (
 )
 from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
 from app.services.performance import compare
-from app.services.progress import is_overdue, needs_time, session_is_ahead, waiting_on
+from app.services.progress import (
+    is_overdue,
+    needs_time,
+    session_is_ahead,
+    to_confirm,
+    waiting_on,
+)
 from app.services.risk import SignalCode
 
 WEEK = timedelta(days=6)
@@ -207,21 +213,25 @@ def _own_work(
             t
             for t in assignment.tasks
             if waiting_on(t) == owner
-            and t.due_date <= today
+            and (t.due_date <= today or to_confirm(t))
             and t not in unset
             and not session_is_ahead(t)
         ]
         if not due:
             continue
         first = min(due, key=lambda t: (t.due_date, t.definition.position))
-        who = "Waiting on IT support" if owner == TaskParty.IT else "Waiting on HR"
+        detail = "Waiting on IT support" if owner == TaskParty.IT else "Waiting on HR"
+        if to_confirm(first):
+            detail = "The session time has passed. Mark it as done if it took place"
+        else:
+            detail += f", {_when_due(first, today)}"
         need = NeedOut(
             kind="step",
             assignment_id=assignment.id,
             task_id=first.id,
             joiner_name=name,
             title=f"{first.definition.title}{_more(due)}",
-            detail=f"{who}, {_when_due(first, today)}.{_reminder(first, assignment)}",
+            detail=f"{detail}.{_reminder(first, assignment)}",
             urgent=is_overdue(first, today),
         )
         found.append((rank, (first.due_date - today).days, need))

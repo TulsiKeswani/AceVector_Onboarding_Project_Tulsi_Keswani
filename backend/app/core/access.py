@@ -9,7 +9,7 @@ from sqlalchemy import Select, false, or_, select
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment, TaskInstance, TemplateTask, User
 from app.models.enums import TaskParty, TaskStatus, UserRole
-from app.services.progress import session_is_ahead, waiting_on
+from app.services.progress import awaits_session, confirmed_by, session_is_ahead, waiting_on
 
 
 @dataclass(frozen=True)
@@ -157,10 +157,19 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
     is_open = task.status != TaskStatus.COMPLETED
     actions: set[TaskAction] = set()
 
-    if definition.responsible in parties:
+    host = confirmed_by(task)
+    if host is not None:
+        # Whoever holds the session says it took place, never the joiner alone.
+        if host in parties and is_open and not session_is_ahead(task):
+            actions.add(TaskAction.COMPLETE)
+    elif definition.responsible in parties and not awaits_session(task):
         if task.status == TaskStatus.NOT_STARTED:
             actions.add(TaskAction.START)
-        elif task.status == TaskStatus.IN_PROGRESS and definition.survey_checkpoint is None:
+        elif (
+            task.status == TaskStatus.IN_PROGRESS
+            and definition.survey_checkpoint is None
+            and not session_is_ahead(task)
+        ):
             # Survey tasks complete when the survey itself is submitted.
             actions.add(TaskAction.SUBMIT if definition.requires_review else TaskAction.COMPLETE)
 

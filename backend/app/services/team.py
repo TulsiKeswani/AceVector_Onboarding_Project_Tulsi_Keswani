@@ -63,6 +63,7 @@ from app.services.progress import (
     is_overdue,
     needs_time,
     session_is_ahead,
+    to_confirm,
     waiting_on,
 )
 from app.services.risk import Readiness, SignalCode, assess
@@ -272,7 +273,7 @@ def needs_manager_now(task: TaskInstance, today: date) -> bool:
         return True
     if waiting_on(task) != TaskParty.MANAGER or session_is_ahead(task):
         return False
-    if task.link_requested_at is not None and not task.shared:
+    if to_confirm(task) or (task.link_requested_at is not None and not task.shared):
         return True
     return task.status != TaskStatus.NOT_STARTED or task.due_date <= today + COMING_UP
 
@@ -287,6 +288,8 @@ def _action(task: TaskInstance, today: date) -> ActionItemOut | None:
         kind = "link"
     elif _must_set_time(task, today):
         kind = "session"
+    elif to_confirm(task):
+        kind = "held"
     return ActionItemOut.model_validate(
         {
             "kind": kind,

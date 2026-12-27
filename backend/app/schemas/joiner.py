@@ -108,6 +108,8 @@ class TaskOut(BaseModel):
     # Held at a set time. `session` stays empty until someone sets it.
     needs_session: bool
     session: SessionOut | None
+    # Who marks a session as done once it was held. Empty when the joiner finishes the step.
+    confirmed_by: TaskParty | None
     # When the manager last reminded whoever this waits on. Never shown to the joiner.
     reminded_at: datetime | None
     # Only for the person who did the work and whoever approves it.

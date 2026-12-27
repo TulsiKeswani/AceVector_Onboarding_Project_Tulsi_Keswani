@@ -121,7 +121,8 @@ def test_hr_decisions_come_before_routine_work(hr):
     needs = hr.data("/hr/today")["needs"]
     assert (needs[0]["kind"], needs[0]["joiner_name"]) == ("approval", "Sneha Iyer")
     assert needs[0]["title"] == "Approve 2 messages to Ananya Sharma"
-    it = next(n for n in needs if n["kind"] == "step")
+    held, it = [n for n in needs if n["kind"] == "step" and n["joiner_name"] == "Sneha Iyer"]
+    assert held["task_id"] and "Mark it as done if it took place" in held["detail"]
     assert it["task_id"] and "Waiting on IT support" in it["detail"]
 
 

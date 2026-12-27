@@ -53,9 +53,9 @@ def test_one_finished_task_changes_all_three_dashboards(browser, views):
     hr = browser("Meera Nair")
     late = hr.data("/hr/overview")["overdue"]
 
-    sneha = browser("Sneha Iyer")
-    assert sneha.change(f"/tasks/{task['id']}/start").status_code == 200
-    assert sneha.change(f"/tasks/{task['id']}/complete").status_code == 200
+    # It is a meeting with HR, so HR says that it took place.
+    assert browser("Sneha Iyer").change(f"/tasks/{task['id']}/complete").status_code == 403
+    assert hr.change(f"/tasks/{task['id']}/complete").status_code == 200
 
     after = views("Sneha Iyer", "Ananya Sharma")
     assert _statuses(after, task["title"]) == {"completed"}

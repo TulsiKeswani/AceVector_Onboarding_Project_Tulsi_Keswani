@@ -45,6 +45,7 @@ from app.schemas.joiner import (
 from app.services.links import ask_for_links
 from app.services.progress import (
     completion_percent,
+    confirmed_by,
     current_day,
     due_date_for,
     expected_percent,
@@ -200,6 +201,7 @@ def task_out(
         session=SessionOut(starts_at=task.session_at, place=task.session_place)
         if task.session_at and task.session_place
         else None,
+        confirmed_by=confirmed_by(task),
         reminded_at=None
         if relationship_to(actor, task.assignment) is Relationship.JOINER
         else task.reminded_at,
