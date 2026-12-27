@@ -13,6 +13,7 @@ const me: Me = {
   has_onboarding: false,
   is_buddy: false,
   demo_controls: false,
+  is_sample: false,
 };
 
 const card: JoinerCard = {
@@ -65,6 +66,9 @@ const task: Task = {
   link_requested: true,
   needs_session: false,
   confirmed_by: null,
+  documents_needed: [],
+  documents: [],
+  can_add_files: false,
   session: null,
   reminded_at: null,
   submission: null,

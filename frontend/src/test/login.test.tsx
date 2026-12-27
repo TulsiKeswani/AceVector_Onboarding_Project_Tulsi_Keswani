@@ -13,6 +13,7 @@ const person: Me = {
   has_onboarding: false,
   is_buddy: true,
   demo_controls: false,
+  is_sample: false,
 };
 
 const samples = [

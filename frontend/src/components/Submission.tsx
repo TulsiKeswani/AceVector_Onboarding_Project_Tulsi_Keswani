@@ -10,7 +10,7 @@ import { Button, Field, inputStyle } from "./ui";
 export function Submission({ sent }: { sent: NonNullable<Task["submission"]> }) {
   return (
     <div className="rounded-lg bg-canvas px-4 py-3">
-      <p className="break-words whitespace-pre-line">{sent.note}</p>
+      {sent.note && <p className="break-words whitespace-pre-line">{sent.note}</p>}
       {sent.link && (
         <a
           href={sent.link}
@@ -22,7 +22,7 @@ export function Submission({ sent }: { sent: NonNullable<Task["submission"]> }) 
         </a>
       )}
       {sent.submitted_at && (
-        <p className="mt-1 text-sm text-muted">Sent {dateAndTime(sent.submitted_at)}</p>
+        <p className="mt-1 text-sm text-muted first:mt-0">Sent {dateAndTime(sent.submitted_at)}</p>
       )}
     </div>
   );

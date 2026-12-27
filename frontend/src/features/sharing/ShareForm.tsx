@@ -6,9 +6,8 @@ import { api } from "../../api/client";
 import { fileSize } from "../../components/format";
 import { useToast } from "../../components/Toast";
 import { Button, inputStyle } from "../../components/ui";
+import { ENDINGS, problemWith } from "./files";
 
-const ENDINGS = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg"];
-const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_LINKS = 10;
 
 interface Picked {
@@ -26,14 +25,6 @@ interface LinkRow {
   url: string;
 }
 const newLink = (): LinkRow => ({ id: crypto.randomUUID(), title: "", url: "" });
-
-function problemWith(file: File): string | undefined {
-  if (!ENDINGS.some((ending) => file.name.toLowerCase().endsWith(ending))) {
-    return "Only PDF, Word, PowerPoint, Excel, PNG and JPG files.";
-  }
-  if (file.size > MAX_BYTES) return "Over 10 MB. Share a link to it instead.";
-  return file.size === 0 ? "This file is empty." : undefined;
-}
 
 /** Several files and links at once, for one step or for the whole plan. */
 export function ShareForm({ assignmentId, taskId, name, canShareFiles, onDone }: {
@@ -122,7 +113,7 @@ export function ShareForm({ assignmentId, taskId, name, canShareFiles, onDone }:
                 const added = [...(event.target.files ?? [])].map((file) => ({
                   file,
                   key: crypto.randomUUID(),
-                  refused: problemWith(file),
+                  refused: problemWith(file, "Share a link to it instead."),
                 }));
                 setFiles([...files, ...added]);
                 event.target.value = "";

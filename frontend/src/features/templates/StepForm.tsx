@@ -8,6 +8,7 @@ import { Button, Drawer, Field, inputStyle } from "../../components/ui";
 const parties = Object.keys(partName) as Party[];
 
 const MOST_SMALL_STEPS = 8;
+const MOST_DOCUMENTS = 10;
 
 type Part = "none" | "consulted" | "informed";
 
@@ -23,6 +24,7 @@ export function StepForm({ home, template, step, onClose }: {
     title: step?.title ?? "",
     summary: step?.summary ?? "",
     steps: step?.steps.join("\n") ?? "",
+    documents: step?.documents.join("\n") ?? "",
     due_day: String(step?.due_day ?? ""),
     responsible: step?.responsible ?? ("joiner" as Party),
     accountable: step?.accountable ?? ("manager" as Party),
@@ -40,13 +42,17 @@ export function StepForm({ home, template, step, onClose }: {
   const others = parties.filter((p) => p !== values.responsible);
   const live = template.status === "published";
   const checkIn = step?.survey_checkpoint != null;
+  const documents = values.documents.split("\n").map((d) => d.trim()).filter(Boolean);
+  const asks = values.responsible === "joiner" && !checkIn;
   const smallSteps = values.steps.split("\n").map((s) => s.trim()).filter(Boolean);
   const problem =
     smallSteps.length > MOST_SMALL_STEPS
       ? `Please keep to ${MOST_SMALL_STEPS} smaller steps.`
       : smallSteps.some((s) => s.length < 2 || s.length > 200)
         ? "Each smaller step needs 2 to 200 letters."
-        : null;
+        : asks && (documents.length > MOST_DOCUMENTS || documents.some((d) => d.length < 2 || d.length > 100))
+          ? `Name up to ${MOST_DOCUMENTS} documents, with 2 to 100 letters each.`
+          : null;
   const text = (name: "title" | "summary" | "due_day" | "responsible" | "accountable") => ({
     required: true,
     value: values[name],
@@ -87,6 +93,9 @@ export function StepForm({ home, template, step, onClose }: {
               body: {
                 ...values,
                 steps: smallSteps,
+                documents: asks ? documents : [],
+                // Someone has to look at what was uploaded.
+                requires_review: values.requires_review || (asks && documents.length > 0),
                 due_day: Number(values.due_day),
                 consulted: others.filter((p) => told[p] === "consulted"),
                 informed: others.filter((p) => told[p] === "informed"),
@@ -111,6 +120,19 @@ export function StepForm({ home, template, step, onClose }: {
             onChange={(event) => setValues({ ...values, steps: event.target.value })}
           />
         </Field>
+        {asks && (
+          <Field
+            label="Documents they must upload (optional)"
+            hint="One on each line, such as Address proof. Whoever makes sure of the step checks them."
+          >
+            <textarea
+              rows={3}
+              value={values.documents}
+              className={inputStyle}
+              onChange={(event) => setValues({ ...values, documents: event.target.value })}
+            />
+          </Field>
+        )}
         {problem && (
           <p role="alert" className="text-sm text-bad">
             {problem}

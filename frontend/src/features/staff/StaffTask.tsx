@@ -8,6 +8,7 @@ import { SessionForm, SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, inputStyle } from "../../components/ui";
 import { ShareForm } from "../sharing/ShareForm";
+import { SentFiles } from "../sharing/SentFiles";
 import { SharedList } from "../sharing/SharedList";
 
 interface ActionText {
@@ -211,12 +212,23 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
             training.
           </p>
         )}
+        {task.documents_needed.length > 0 && task.documents.length === 0 && (
+          <p className="mt-2 text-sm text-muted">
+            {joinerName} has to upload: {task.documents_needed.join(", ")}.{" "}
+            {viewer === "manager" && "Only HR can open these."}
+          </p>
+        )}
         {task.submission ? (
           <div className="mt-3">
             <p className="mb-1 font-medium">
               What {task.responsible === viewer ? "you" : joinerName} did
             </p>
             <Submission sent={task.submission} />
+            {task.documents.length > 0 && (
+              <div className="mt-3">
+                <SentFiles items={task.documents} showName />
+              </div>
+            )}
           </div>
         ) : (
           task.actions.includes("approve") && (

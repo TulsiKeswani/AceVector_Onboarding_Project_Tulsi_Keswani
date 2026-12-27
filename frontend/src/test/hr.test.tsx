@@ -24,6 +24,7 @@ const me: Me = {
   has_onboarding: false,
   is_buddy: false,
   demo_controls: false,
+  is_sample: false,
 };
 
 const overview: Overview = {
@@ -188,6 +189,9 @@ const detail: HrJoinerDetail = {
       link_requested: false,
       needs_session: false,
       confirmed_by: null,
+      documents_needed: [],
+      documents: [],
+      can_add_files: false,
       session: null,
       reminded_at: null,
       submission: null,
@@ -286,6 +290,7 @@ const template: Template = {
       is_compliance: false,
       needs_link: false,
       needs_session: false,
+      documents: [],
       survey_checkpoint: null,
       guide: null,
     },

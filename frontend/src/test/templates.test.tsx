@@ -12,6 +12,7 @@ const person = (role: "hr" | "manager"): Me => ({
   has_onboarding: false,
   is_buddy: false,
   demo_controls: false,
+  is_sample: false,
 });
 
 const step = (title: string, more: Partial<TemplateTask> = {}): TemplateTask => ({
@@ -29,6 +30,7 @@ const step = (title: string, more: Partial<TemplateTask> = {}): TemplateTask => 
   is_compliance: false,
   needs_link: false,
   needs_session: false,
+  documents: [],
   survey_checkpoint: null,
   guide: null,
   for_role: true,
@@ -263,10 +265,16 @@ test("a manager writes the plan HR asked for and sends it back", async () => {
   await user.type(within(form).getByLabelText("Title"), "Meet a customer");
   await user.type(within(form).getByLabelText(/^Short guide/), "Listen and take notes.");
   await user.type(within(form).getByLabelText(/^Smaller steps/), "Join a call{enter}{enter}Write notes");
+  await user.type(within(form).getByLabelText(/^Documents they must upload/), "Signed form{enter}");
   await user.type(within(form).getByLabelText(/^Due day/), "20");
   await user.click(within(form).getByRole("button", { name: "Add step" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(1));
-  expect(body(calls("POST")[0] as [string, RequestInit]).steps).toEqual(["Join a call", "Write notes"]);
+  expect(body(calls("POST")[0] as [string, RequestInit])).toMatchObject({
+    steps: ["Join a call", "Write notes"],
+    documents: ["Signed form"],
+    // Asking for a document means someone checks it.
+    requires_review: true,
+  });
   await user.click(screen.getByRole("button", { name: "Send to HR" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(2));
 });

@@ -34,6 +34,8 @@ export interface Me {
   has_onboarding: boolean;
   is_buddy: boolean;
   demo_controls: boolean;
+  /** A shared account that anyone can open. */
+  is_sample: boolean;
 }
 
 export interface SampleAccount {
@@ -57,6 +59,15 @@ export interface Feedback {
   author_name: string;
   body: string;
   rating: number | null;
+  created_at: string;
+}
+
+/** A file the joiner uploaded. `name` is the paper it was asked for as, if any. */
+export interface SentFile {
+  id: string;
+  name: string | null;
+  file_name: string;
+  size_bytes: number;
   created_at: string;
 }
 
@@ -101,7 +112,11 @@ export interface Task {
   /** When the manager last reminded whoever this waits on. Always empty for the joiner. */
   reminded_at: string | null;
   /** What was sent for review. Only for whoever did the work and whoever approves it. */
-  submission: { note: string; link: string | null; submitted_at: string | null } | null;
+  submission: { note: string | null; link: string | null; submitted_at: string | null } | null;
+  /** Papers this step asks the joiner for, and what they uploaded so far. */
+  documents_needed: string[];
+  documents: SentFile[];
+  can_add_files: boolean;
   contacts: { relation: "manager" | "buddy" | "hr" | "it"; name: string }[];
   resource: Resource | null;
   feedback: Feedback[];
@@ -499,6 +514,7 @@ export interface TemplateTask {
   is_compliance: boolean;
   needs_link: boolean;
   needs_session: boolean;
+  documents: string[];
   survey_checkpoint: number | null;
   guide: string | null;
   /** Written for this role, not one of the steps every new joiner gets. */

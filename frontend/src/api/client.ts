@@ -76,7 +76,7 @@ async function page<T>(path: string): Promise<Page<T>> {
 /** Where the browser can load a candidate's photo from. Only HR may open it. */
 export const photoUrl = (id: string) => `${baseUrl}/hr/photos/${id}`;
 
-async function upload<T>(path: string, key: string, file: File): Promise<T> {
+async function upload<T>(path: string, key: string, file: File, paper?: string): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -85,6 +85,7 @@ async function upload<T>(path: string, key: string, file: File): Promise<T> {
         "Content-Type": "application/octet-stream",
         "Idempotency-Key": key,
         "X-File-Name": encodeURIComponent(file.name),
+        ...(paper && { "X-Document-Name": encodeURIComponent(paper) }),
       },
       credentials: "include",
       body: file,
