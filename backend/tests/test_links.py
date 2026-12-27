@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from app.models import AuditLog
 from app.models.enums import TaskStatus
 
+GIVES = {"title": "Code repository", "given_by": "manager"}
 LINK = "https://example.com/team/repository"
 
 
@@ -96,7 +97,7 @@ def test_a_joiner_can_ask_for_a_link_on_any_of_their_own_steps(browser, assignme
         for t in assignment("Kabir Malhotra").tasks
         if t.definition.responsible == "joiner"
         and t.status != TaskStatus.COMPLETED
-        and not (t.definition.is_dynamic_slot or t.definition.is_compliance)
+        and not (t.definition.materials or t.definition.is_compliance)
         and t.definition.survey_checkpoint is None
     )
     joiner, manager = browser("Kabir Malhotra"), browser("Vikram Singh")
@@ -123,18 +124,18 @@ def test_a_plan_can_say_that_a_step_needs_a_link(browser):
         "due_day": 12,
         "responsible": "joiner",
         "accountable": "manager",
-        "needs_link": True,
+        "materials": [GIVES],
     }
     assert hr.change(f"{key}/tasks", body).status_code == 200
 
     def saved():
         return next(t for t in hr.data(key)["tasks"] if t["title"] == body["title"])
 
-    assert saved()["needs_link"] is True
+    assert [m["title"] for m in saved()["materials"]] == ["Code repository"]
     path = f"{key}/tasks/{saved()['id']}"
-    assert hr.change(path, body | {"needs_link": False}).status_code == 200
-    assert saved()["needs_link"] is False
+    assert hr.change(path, body | {"materials": []}).status_code == 200
+    assert saved()["materials"] == []
     survey = next(t for t in hr.data(key)["tasks"] if t["survey_checkpoint"] == 30)
     wrong = {k: survey[k] for k in ("title", "summary", "responsible", "accountable")}
-    wrong |= {"due_day": 31, "needs_link": True}
+    wrong |= {"due_day": 31, "materials": [GIVES]}
     assert hr.change(f"{key}/tasks/{survey['id']}", wrong).status_code == 422

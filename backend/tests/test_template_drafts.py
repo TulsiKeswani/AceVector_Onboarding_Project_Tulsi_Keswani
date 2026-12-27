@@ -245,7 +245,8 @@ def _idea(title, **changes):
         "summary": "Do this with your team.",
         "parts": ["Look at an example.", "Try it yourself."],
         "due_day": 20,
-        "needs_link": False,
+        "manager_gives": "",
+        "hand_in": "",
     }
     return idea | changes
 
@@ -255,7 +256,10 @@ def _groq(*ideas):
     return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
 
-GOOD = [_idea("Learn the sales data", needs_link=True), _idea("Build a small report", due_day=40)]
+GOOD = [
+    _idea("Learn the sales data", manager_gives="Sales data link"),
+    _idea("Build a small report", due_day=40, hand_in="Sales report"),
+]
 
 
 def test_ai_ideas_are_checked_one_by_one(ai, draft):
@@ -280,7 +284,13 @@ def test_ai_ideas_are_checked_one_by_one(ai, draft):
         "Learn the sales data",
         "Build a small report",
     ]
-    assert [i["needs_link"] for i in found["ideas"]] == [False, True, False]
+    assert [[m["title"] for m in i["materials"]] for i in found["ideas"]] == [
+        [],
+        ["Sales data link"],
+        [],
+    ]
+    asked = [(i["documents"], i["requires_review"]) for i in found["ideas"]]
+    assert asked == [([], False), ([], False), (["Sales report"], True)]
     for idea in found["ideas"]:
         owners = (idea["responsible"], idea["accountable"], idea["consulted"], idea["informed"])
         assert owners == ("joiner", "manager", ["buddy"], ["hr"])

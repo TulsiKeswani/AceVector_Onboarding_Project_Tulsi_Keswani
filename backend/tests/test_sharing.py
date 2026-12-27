@@ -166,7 +166,7 @@ def test_a_buddy_never_sees_what_was_shared(browser, session, assignment, files)
     for step in joiner.tasks:
         step.status, step.completed_at = TaskStatus.NOT_STARTED, None
     session.commit()
-    open_step = next(t for t in joiner.tasks if t.definition.is_dynamic_slot)
+    open_step = next(t for t in joiner.tasks if t.definition.materials)
     assert send(browser(MANAGER), joiner, task_id=open_step.id).status_code == 200
     buddy = browser(joiner.buddy.full_name)
     assert "Guide.pdf" not in buddy.get("/api/mentoring").text
