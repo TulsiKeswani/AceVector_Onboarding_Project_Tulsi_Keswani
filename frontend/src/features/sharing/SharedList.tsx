@@ -9,8 +9,9 @@ import { useToast } from "../../components/Toast";
 import { Badge } from "../../components/ui";
 
 /** Opens a link in a new tab, or saves a file. `onOpened` hears about it once it worked. */
-export function OpenItem({ item, onOpened }: {
-  item: SharedItem;
+export function OpenItem({ item, path = `/shared/${item.id}/file`, onOpened }: {
+  item: Pick<SharedItem, "id" | "kind" | "title" | "url" | "file_name">;
+  path?: string;
   onOpened?: (id: string) => void;
 }) {
   const toast = useToast();
@@ -33,7 +34,7 @@ export function OpenItem({ item, onOpened }: {
   const download = async () => {
     setBusy(true);
     try {
-      await api.download(`/shared/${item.id}/file`, item.file_name!);
+      await api.download(path, item.file_name!);
       onOpened?.(item.id);
     } catch (error) {
       toast((error as Error).message, "error");
@@ -53,10 +54,11 @@ export function OpenItem({ item, onOpened }: {
   );
 }
 
-/** Files and links from the manager. Only the manager gets `removeFrom`, to take one back. */
-export function SharedList({ items, removeFrom, showStep, unopened, onOpened }: {
+/** Files and links given to a joiner. */
+export function SharedList({ items, removePath, showStep, unopened, onOpened }: {
   items: SharedItem[];
-  removeFrom?: string;
+  /** Where to take one back, or null for one that this person cannot. */
+  removePath?: (id: string) => string | null;
   showStep?: boolean;
   /** Only for the joiner: what they have not opened yet, and what to do when they open one. */
   unopened?: ReadonlySet<string>;
@@ -65,7 +67,7 @@ export function SharedList({ items, removeFrom, showStep, unopened, onOpened }: 
   const change = useChange();
   return (
     <ul className="space-y-2">
-      {items.map((item) => (
+      {items.map((item) => ({ item, remove: removePath?.(item.id) })).map(({ item, remove }) => (
         <li key={item.id} className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <OpenItem item={item} onOpened={onOpened} />
@@ -75,7 +77,7 @@ export function SharedList({ items, removeFrom, showStep, unopened, onOpened }: 
             </p>
           </div>
           {unopened?.has(item.id) && <Badge tone="brand">New</Badge>}
-          {removeFrom && (
+          {remove && (
             <button
               type="button"
               aria-label={`Remove ${item.title}`}
@@ -84,7 +86,7 @@ export function SharedList({ items, removeFrom, showStep, unopened, onOpened }: 
               onClick={() =>
                 change.save({
                   method: "DELETE",
-                  path: `/manager/joiners/${removeFrom}/shared/${item.id}`,
+                  path: remove,
                   success: "Removed",
                 })
               }

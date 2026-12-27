@@ -82,6 +82,7 @@ function ActionRow({ item }: { item: ActionItem }) {
   const [link, setLink] = useState("");
   const { icon: Icon, does } = kinds[item.kind];
   const name = firstName(item.joiner_name);
+  const wanted = item.missing[0];
   const label = `${does}: ${item.title}, ${item.joiner_name}`;
   return (
     <li className="px-2 py-3">
@@ -91,6 +92,7 @@ function ActionRow({ item }: { item: ActionItem }) {
           <span className="block font-semibold group-hover:underline">{item.title}</span>
           <span className="block text-sm text-muted">
             {item.joiner_name}
+            {item.missing.length > 0 && ` · Needs ${item.missing.join(", ")}`}
             {item.due_date && " · "}
             {item.due_date && (
               <span className={item.is_overdue ? "font-semibold text-bad" : ""}>
@@ -99,7 +101,7 @@ function ActionRow({ item }: { item: ActionItem }) {
             )}
           </span>
         </Link>
-        {item.kind === "link" ? (
+        {item.kind === "link" && item.missing.length < 2 ? (
           !adding && (
             <Button aria-label={label} onClick={() => setAdding(true)}>
               {does}
@@ -132,8 +134,10 @@ function ActionRow({ item }: { item: ActionItem }) {
             event.preventDefault();
             change.save(
               {
-                path: `/tasks/${item.task_id}/attach_link`,
-                body: { link: link.trim() },
+                path: wanted
+                  ? `/tasks/${item.task_id}/materials/link`
+                  : `/tasks/${item.task_id}/attach_link`,
+                body: wanted ? { title: wanted, url: link.trim() } : { link: link.trim() },
                 success: `Link added to ${name}'s step`,
               },
               () => setAdding(false),
@@ -141,7 +145,9 @@ function ActionRow({ item }: { item: ActionItem }) {
           }}
         >
           <label className="min-w-52 flex-1">
-            <span className="mb-1 block text-sm font-medium">Link {name} needs</span>
+            <span className="mb-1 block text-sm font-medium">
+              {wanted ? `${wanted} for ${name}` : `Link ${name} needs`}
+            </span>
             <input
               type="url"
               required

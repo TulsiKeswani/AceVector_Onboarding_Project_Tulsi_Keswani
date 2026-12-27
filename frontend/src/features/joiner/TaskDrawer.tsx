@@ -3,11 +3,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useChange, useGuide, useJourney } from "../../api/hooks";
-import type { Task, TaskAction } from "../../api/types";
+import type { Party, Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
 import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded, Section } from "../../components/ui";
+import { OpenMaterial, stillToCome } from "../sharing/Materials";
 import { TaskGuide } from "./TaskGuide";
 import { Uploads, missingPapers } from "./Uploads";
 import { MyFiles } from "./news";
@@ -27,15 +28,16 @@ function TaskDetails({ task, onAsk, sample }: {
 }) {
   const change = useChange();
   const guide = useGuide(task.id);
+  const toCome = stillToCome(task);
   const askForLink = (label: string) =>
     task.actions.includes("request_link") && (
       <Button
-        look={task.needs_link ? "secondary" : "quiet"}
+        look={toCome.length > 0 ? "secondary" : "quiet"}
         busy={change.isPending}
         onClick={() =>
           change.save({
             path: `/tasks/${task.id}/request_link`,
-            success: "Your manager has been asked for the link",
+            success: toCome.length > 0 ? "They have been asked" : "Your manager has been asked for the link",
           })
         }
       >
@@ -63,23 +65,30 @@ function TaskDetails({ task, onAsk, sample }: {
           )}
         </Section>
       )}
-      {(task.needs_link || task.shared.length > 0 || task.link_requested) && (
-        <Section title="From your manager">
-          {task.shared.length > 0 ? (
-            <MyFiles items={task.shared} />
-          ) : task.link_requested ? (
-            <p className="text-muted">
-              Your manager has been asked for the link. It will appear here.
-            </p>
-          ) : (
-            <>
-              <p className="mb-3 text-muted">
-                You need a link for this step. Your manager is asked for it 3 days before it is
-                due. You can also ask now.
+      {(task.materials.length > 0 || task.shared.length > 0 || task.link_requested) && (
+        <Section title="What you get">
+          <div className="space-y-2">
+            {task.materials
+              .filter((item) => item.given_by === "company")
+              .map((item) => (
+                <OpenMaterial key={item.title} item={item} />
+              ))}
+            {task.shared.length > 0 && <MyFiles items={task.shared} />}
+            {toCome.map((item) => (
+              <p key={item.title} className="text-muted">
+                {item.title}: {partyName[item.given_by as Party]}{" "}
+                {task.link_requested
+                  ? "has been asked for it. It will appear here."
+                  : "is asked for it 3 days before this step is due."}
               </p>
-              {askForLink("Ask manager for the link")}
-            </>
-          )}
+            ))}
+            {task.link_requested && task.materials.length + task.shared.length === 0 && (
+              <p className="text-muted">
+                Your manager has been asked for the link. It will appear here.
+              </p>
+            )}
+            {toCome.length > 0 && !task.link_requested && askForLink("Ask for it now")}
+          </div>
         </Section>
       )}
       {task.resource && (
@@ -168,7 +177,7 @@ function TaskDetails({ task, onAsk, sample }: {
           <Button look="secondary" onClick={onAsk}>
             <Sparkles size={16} aria-hidden /> Ask a question
           </Button>
-          {!task.needs_link && askForLink("I need a link for this step")}
+          {toCome.length === 0 && askForLink("I need a link for this step")}
         </div>
       </Section>
     </>

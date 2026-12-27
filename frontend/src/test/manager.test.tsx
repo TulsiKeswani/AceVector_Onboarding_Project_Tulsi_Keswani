@@ -61,7 +61,7 @@ const task: Task = {
   survey_checkpoint: null,
   responsible: "joiner",
   waiting_on: "manager",
-  needs_link: true,
+  materials: [{ title: "Repository link", given_by: "manager", url: null, file_id: null, file_name: null, size_bytes: null, given: false, can_give: true }],
   shared: [],
   link_requested: true,
   needs_session: false,
@@ -106,6 +106,7 @@ const review: ActionItem = {
   joiner_name: "Sneha Iyer",
   task_id: "t1",
   title: "Shadow an Interview",
+  missing: [],
   due_date: "2026-01-20",
   is_overdue: false,
   support_id: null,
@@ -182,6 +183,23 @@ test("a link a joiner needs is added without leaving the overview", async () => 
   expect(sent(calls)).toEqual([
     ["/api/tasks/t1/attach_link", { link: "https://example.com/pull/1" }],
   ]);
+});
+
+test("what the plan asks for by name is given by name", async () => {
+  const { user, calls } = open("/manager", {
+    ...signedIn,
+    "GET /manager/actions?limit=100": [{ ...review, kind: "link", missing: ["Code repository"] }],
+    "POST /tasks/t1/materials/link": { id: "i1", status: "shared" },
+  });
+  expect(await screen.findByText(/Needs Code repository/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /^Add link/ }));
+  await user.type(screen.getByLabelText("Code repository for Sneha"), "https://example.com/repo");
+  await user.click(screen.getByRole("button", { name: "Save link" }));
+  await waitFor(() =>
+    expect(sent(calls)).toEqual([
+      ["/api/tasks/t1/materials/link", { title: "Code repository", url: "https://example.com/repo" }],
+    ]),
+  );
 });
 
 test("the manager reads what was done before approving", async () => {
@@ -348,7 +366,7 @@ test("a long list of work opens in a searchable window", async () => {
 
 test("a manager sets a session time, and reminds HR once about late work", async () => {
   const [first] = joiner.tasks;
-  const base = { ...first!, needs_link: false, submission: null, status: "not_started" as const };
+  const base = { ...first!, materials: [], submission: null, status: "not_started" as const };
   const training = {
     ...base,
     id: "s1",
@@ -458,7 +476,7 @@ test("whoever held a meeting marks it as done", async () => {
   const meeting = {
     ...first!,
     id: "s1",
-    needs_link: false,
+    materials: [],
     submission: null,
     status: "not_started" as const,
     needs_session: true,

@@ -31,7 +31,7 @@ const task: Task = {
   survey_checkpoint: null,
   responsible: "joiner",
   waiting_on: "joiner",
-  needs_link: true,
+  materials: [{ title: "Repository link", given_by: "manager", url: null, file_id: null, file_name: null, size_bytes: null, given: false, can_give: false }],
   shared: [],
   link_requested: false,
   needs_session: false,
@@ -163,7 +163,7 @@ test("papers are uploaded one by one, then sent to HR", async () => {
   let papers: Task = {
     ...task,
     title: "Joining Documentation",
-    needs_link: false,
+    materials: [],
     requires_review: true,
     documents_needed: ["Identity proof", "Address proof"],
     can_add_files: true,
@@ -327,7 +327,7 @@ test("a task can still be done when its guide does not load", async () => {
   const drawer = within(await screen.findByRole("dialog"));
   expect(await drawer.findByText("Too many requests")).toBeInTheDocument();
   expect(drawer.getByText(task.summary)).toBeInTheDocument();
-  expect(drawer.getByRole("button", { name: "Ask manager for the link" })).toBeEnabled();
+  expect(drawer.getByRole("button", { name: "Ask for it now" })).toBeEnabled();
   expect(drawer.getByRole("button", { name: "Start task" })).toBeEnabled();
 });
 
@@ -398,7 +398,7 @@ test("a refused change shows the reason", async () => {
     ...signedIn,
     "POST /tasks/t1/request_link": () => reply("You cannot do this right now.", 403),
   });
-  await user.click(await screen.findByRole("button", { name: "Ask manager for the link" }));
+  await user.click(await screen.findByRole("button", { name: "Ask for it now" }));
   expect(await screen.findByText("You cannot do this right now.")).toBeInTheDocument();
 });
 
@@ -558,7 +558,7 @@ test("a joiner writes to HR in private and sees who answered", async () => {
 });
 
 test("today's session is shown first, and a missing time is not held against the joiner", async () => {
-  const late: Task = { ...task, needs_link: false, needs_session: true, waiting_on: "hr" };
+  const late: Task = { ...task, materials: [], needs_session: true, waiting_on: "hr" };
   open("/journey?task=t1", {
     ...signedIn,
     "GET /me/journey": {
@@ -597,7 +597,7 @@ test("today's session is shown first, and a missing time is not held against the
 test("a meeting has no finish button, and says who marks it as done", async () => {
   const meeting: Task = {
     ...task,
-    needs_link: false,
+    materials: [],
     needs_session: true,
     confirmed_by: "hr",
     session: { starts_at: "2026-01-20T05:30:00Z", place: "Room 2" },
@@ -610,4 +610,29 @@ test("a meeting has no finish button, and says who marks it as done", async () =
   expect(drawer.getByText(/They will mark it as done if you came/)).toBeVisible();
   for (const name of ["Start task", "Mark as complete", "Send for review"])
     expect(drawer.queryByRole("button", { name })).not.toBeInTheDocument();
+});
+
+test("a step shows what is ready, what was given and who still has to give the rest", async () => {
+  const thing = { url: null, file_id: null, file_name: null, size_bytes: null, can_give: false };
+  open("/?task=t1", {
+    ...signedIn,
+    "GET /me/journey": {
+      ...journey,
+      tasks: [
+        {
+          ...task,
+          waiting_on: "hr",
+          link_requested: true,
+          materials: [
+            { ...thing, title: "Company wiki", given_by: "company", url: "https://example.com/wiki", given: true },
+            { ...thing, title: "Appointment letter", given_by: "hr", given: false },
+          ],
+        },
+      ],
+    },
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByRole("link", { name: "Company wiki" })).toHaveAttribute("href", "https://example.com/wiki");
+  expect(drawer.getByText(/Appointment letter: HR has been asked for it/)).toBeVisible();
+  expect(drawer.queryByRole("button", { name: "Ask for it now" })).toBeNull();
 });

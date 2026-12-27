@@ -7,6 +7,7 @@ import { dateAndTime, dayOf, partName, shortDate, statusName } from "../../compo
 import { SessionForm, SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, inputStyle } from "../../components/ui";
+import { GiveMaterials } from "../sharing/Materials";
 import { ShareForm } from "../sharing/ShareForm";
 import { SentFiles } from "../sharing/SentFiles";
 import { SharedList } from "../sharing/SharedList";
@@ -32,7 +33,7 @@ const actionText: Partial<Record<TaskAction, ActionText>> = {
   submit: { label: "Send for review", success: "Sent for review", fields: ["text"] },
   set_session: { label: "Set a time", success: "Time saved", fields: [] },
   remind: { label: "Send a reminder", success: "Reminder sent" },
-  attach_link: { label: "Share files or links", success: "Shared", fields: [] },
+  attach_link: { label: "Share something else", success: "Shared", fields: [] },
   extend: {
     label: "Move due date",
     success: "Due date moved",
@@ -121,10 +122,11 @@ function waitingName(party: Party, viewer: "manager" | "hr", joinerName: string)
 }
 
 /** One task as the manager or HR sees it, with what they can do about it. */
-export function StaffTask({ task, viewer, joinerName, open, share }: {
+export function StaffTask({ task, viewer, joinerName, open, assignmentId, canShareFiles }: {
   task: Task;
-  /** Only for the manager, who can give files and links. */
-  share?: { assignmentId: string; canShareFiles: boolean };
+  /** Only for the manager, who can also share more than the plan asks for. */
+  assignmentId?: string;
+  canShareFiles: boolean;
   viewer: "manager" | "hr";
   joinerName: string;
   open: boolean;
@@ -146,6 +148,17 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
   // A meeting without a time needs one first.
   if (!task.session && actions.includes("set_session"))
     actions.sort((a, b) => Number(b === "set_session") - Number(a === "set_session"));
+  // The plan did not foresee this, so there is no name for it.
+  const asksForMore =
+    task.link_requested &&
+    task.shared.length === 0 &&
+    !task.materials.some((m) => m.given_by !== "company");
+  const removePath = (id: string) => {
+    if (assignmentId) return `/manager/joiners/${assignmentId}/shared/${id}`;
+    const title = task.shared.find((item) => item.id === id)?.title;
+    // HR takes back only what the plan asked HR for.
+    return task.materials.some((m) => m.can_give && m.title === title) ? `/materials/${id}` : null;
+  };
   const labelOf = (name: TaskAction) => {
     if (name === "set_session" && task.session) return "Change time";
     if (name === "complete" && task.confirmed_by) return "It took place, mark as done";
@@ -195,7 +208,13 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
             {remindedToday ? "today" : `on ${dayOf(task.reminded_at)}`}.
           </p>
         )}
-        {task.link_requested && task.shared.length === 0 && (
+        <GiveMaterials
+          task={task}
+          viewer={viewer}
+          name={joinerName}
+          canShareFiles={canShareFiles}
+        />
+        {asksForMore && (
           <p className="mt-2 font-medium">
             {joinerName} needs a link from {viewer === "manager" ? "you" : "their manager"} for this
             step.
@@ -203,7 +222,7 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
         )}
         {task.shared.length > 0 && (
           <div className="mt-3">
-            <SharedList items={task.shared} removeFrom={share?.assignmentId} />
+            <SharedList items={task.shared} removePath={removePath} />
           </div>
         )}
         {task.is_compliance && task.status !== "completed" && (
@@ -241,8 +260,14 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
           </div>
         ) : form === "set_session" ? (
           <SessionForm task={task} onDone={() => setForm(null)} />
-        ) : form === "attach_link" && share ? (
-          <ShareForm {...share} taskId={task.id} name={joinerName} onDone={() => setForm(null)} />
+        ) : form === "attach_link" && assignmentId ? (
+          <ShareForm
+            assignmentId={assignmentId}
+            canShareFiles={canShareFiles}
+            taskId={task.id}
+            name={joinerName}
+            onDone={() => setForm(null)}
+          />
         ) : form ? (
           <ActionForm task={task} action={form} onDone={() => setForm(null)} />
         ) : (

@@ -1,6 +1,7 @@
 import type { Journey, Party, Task } from "../../api/types";
 import { dateAndTime, firstName, nowHere } from "../../components/format";
 import { newsPage } from "./news";
+import { stillToCome } from "../sharing/Materials";
 import { missingPapers } from "./Uploads";
 
 /** What to do about a step, and the one button that does it. */
@@ -54,7 +55,14 @@ function reason(task: Task, who: string, planner: string): [text: string, draft:
   if (task.status === "submitted") {
     return [`You have sent this. ${who} still has to check it.`, `I have sent my work for “${title}”. Could you please check it when you have time?`];
   }
-  if (task.link_requested && task.shared.length === 0) {
+  const things = stillToCome(task)
+    .filter((item) => item.given_by === task.waiting_on)
+    .map((item) => item.title)
+    .join(", ");
+  if (task.link_requested && things) {
+    return [`${who} still has to give you: ${things}.`, `I need this for “${title}” to go on: ${things}. Could you please share it?`];
+  }
+  if (task.link_requested && task.shared.length === 0 && task.waiting_on === "manager") {
     return [`${who} still has to send you a link for this.`, `I need the link for “${title}” to go on. Could you please share it?`];
   }
   if (task.needs_session && task.session === null) {

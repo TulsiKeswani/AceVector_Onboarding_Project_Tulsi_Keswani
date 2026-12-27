@@ -82,7 +82,8 @@ function Plan({ joiner, taskId }: { joiner: JoinerDetail; taskId: string | null 
               task={task}
               joinerName={firstName(joiner.full_name)}
               open={task.id === taskId}
-              share={{ assignmentId: joiner.assignment_id, canShareFiles: joiner.can_share_files }}
+              assignmentId={joiner.assignment_id}
+              canShareFiles={joiner.can_share_files}
             />
           ))}
         </div>
@@ -160,7 +161,7 @@ function FilesAndLinks({ joiner }: { joiner: JoinerDetail }) {
   return (
     <Card title="Files and links">
       {joiner.shared.length > 0 ? (
-        <SharedList items={joiner.shared} removeFrom={joiner.assignment_id} showStep />
+        <SharedList items={joiner.shared} removePath={(id) => `/manager/joiners/${joiner.assignment_id}/shared/${id}`} showStep />
       ) : (
         !sharing && <p className="text-muted">Give {name} guides, slides or links to read.</p>
       )}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PAGE_SIZE, useJourney, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
 import { Card, Empty, Loaded, Pager } from "../../components/ui";
+import { OpenMaterial } from "../sharing/Materials";
 import { SentFiles } from "../sharing/SentFiles";
 import { MyFiles } from "./news";
 
@@ -13,19 +14,30 @@ const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "document", title: "Joining documents" },
 ];
 
-/** Files and links they shared, and links that came with an offer of help. */
-function FromManager() {
+/** What came with the plan, what a person gave them, and links that came with an offer of help. */
+function GivenToMe() {
+  const planned = (useJourney().data?.tasks ?? []).flatMap((task) =>
+    task.materials
+      .filter((item) => item.given_by === "company")
+      .map((item) => ({ item, task: task.title })),
+  );
   const shared = useShared();
   const offered = useSupport().data?.interventions.filter((item) => item.resource_url) ?? [];
   return (
-    <Card title="From your manager">
+    <Card title="Given to you">
       <Loaded query={shared}>
         {(items) =>
-          items.length + offered.length === 0 ? (
-            <p className="text-muted">Files and links your manager shares with you appear here.</p>
+          items.length + offered.length + planned.length === 0 ? (
+            <p className="text-muted">Files and links from your manager and HR appear here.</p>
           ) : (
             <div className="space-y-2">
               <MyFiles items={items} showStep />
+              {planned.map(({ item, task }) => (
+                <div key={`${task}${item.title}`}>
+                  <OpenMaterial item={item} />
+                  <p className="pl-6 text-sm text-muted">For {task}</p>
+                </div>
+              ))}
               {offered.map((item) => (
                 <a
                   key={item.id}
@@ -69,7 +81,7 @@ export function Documents() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">Resources</h1>
-      <FromManager />
+      <GivenToMe />
       <Uploaded />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>

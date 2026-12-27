@@ -239,6 +239,7 @@ const needLink = (need: Need) =>
     help: `/hr/candidates/${need.assignment_id}?tab=feedback`,
     session: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
     step: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
+    attach: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
   })[need.kind];
 
 const needAction: Record<Need["kind"], string> = {
@@ -252,6 +253,7 @@ const needAction: Record<Need["kind"], string> = {
   help: "Help",
   session: "Set time",
   step: "Update",
+  attach: "Attach",
 };
 
 const needRow = (full?: boolean) => (need: Need) => (

@@ -133,6 +133,7 @@ const noAnswer = { rating: null, blocker_tag: null, comment: null };
 
 const detail: HrJoinerDetail = {
   shared: [],
+  can_share_files: true,
   ...joiner,
   phone: null,
   buddy_id: null,
@@ -184,7 +185,7 @@ const detail: HrJoinerDetail = {
       survey_checkpoint: null,
       responsible: "it",
       waiting_on: "it",
-      needs_link: false,
+      materials: [],
       shared: [],
       link_requested: false,
       needs_session: false,
@@ -267,6 +268,7 @@ const template: Template = {
   brief: null,
   note: null,
   declines: [],
+  can_add_files: true,
   role_steps: 0,
   can_edit: true,
   steps: 1,
@@ -288,7 +290,7 @@ const template: Template = {
       informed: ["hr"],
       requires_review: false,
       is_compliance: false,
-      needs_link: false,
+      materials: [],
       needs_session: false,
       documents: [],
       survey_checkpoint: null,
@@ -824,4 +826,35 @@ test("a private message opens on a second step, and cards name the sender", asyn
   expect(screen.queryByText(/I need to talk/)).toBeNull();
   await user.click(screen.getByRole("button", { name: "Open message" }));
   expect(await screen.findByText("I need to talk about my manager")).toBeVisible();
+});
+
+test("HR gives what the plan asks HR for, from the joiner's own step", async () => {
+  const thing = { url: null, file_id: null, file_name: null, size_bytes: null, given: false };
+  const step = {
+    ...detail.tasks[0]!,
+    id: "t9",
+    status: "not_started" as const,
+    waiting_on: "hr" as const,
+    link_requested: true,
+    materials: [
+      { ...thing, title: "Appointment letter", given_by: "hr" as const, can_give: true },
+      { ...thing, title: "Code repository", given_by: "manager" as const, can_give: false },
+    ],
+  };
+  const { user, calls } = open("/hr/candidates/a1?task=t9", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, tasks: [step] },
+    "POST /tasks/t9/materials/link": { id: "i1", status: "shared" },
+  });
+  expect(await screen.findByText("Their manager still has to give Code repository.")).toBeVisible();
+  expect(screen.getByLabelText("Choose a file: Appointment letter")).toBeEnabled();
+  await user.type(screen.getByLabelText("Link: Appointment letter"), "https://example.com/letter");
+  await user.click(screen.getByRole("button", { name: "Give link" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  const [path, request] = calls("POST")[0] as [string, RequestInit];
+  expect(path).toBe("/api/tasks/t9/materials/link");
+  expect(JSON.parse(request.body as string)).toEqual({
+    title: "Appointment letter",
+    url: "https://example.com/letter",
+  });
 });

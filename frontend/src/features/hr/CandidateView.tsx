@@ -185,6 +185,7 @@ function Timeline({ joiner, taskId }: { joiner: HrJoinerDetail; taskId: string |
             key={task.id}
             task={task}
             viewer="hr"
+            canShareFiles={joiner.can_share_files}
             joinerName={firstName(joiner.full_name)}
             open={task.id === taskId}
           />
@@ -358,7 +359,7 @@ function FeedbackTab({ joiner }: { joiner: HrJoinerDetail }) {
         </Card>
       </div>
       {joiner.shared.length > 0 && (
-        <Card title="Files and links from their manager">
+        <Card title="Files and links given to them">
           <SharedList items={joiner.shared} showStep />
         </Card>
       )}
