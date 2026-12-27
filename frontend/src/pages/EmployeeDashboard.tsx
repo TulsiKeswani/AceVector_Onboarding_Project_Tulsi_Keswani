@@ -24,7 +24,7 @@ function useJoinerTabs(on: boolean) {
   const count = (section: NewItem["section"]) => news.filter((n) => n.section === section).length;
   return [
     { to: "/journey", label: "Home", icon: House },
-    { to: newsPage.files, label: "Files", icon: FolderOpen, count: count("files") },
+    { to: newsPage.files, label: "Resources", icon: FolderOpen, count: count("files") },
     { to: newsPage.manager, label: "Manager", icon: UserRound, count: count("manager") },
     { to: newsPage.buddy, label: "Buddy", icon: Handshake, count: count("buddy") },
     { to: newsPage.hr, label: "HR", icon: ShieldCheck, count: count("hr") },
@@ -60,7 +60,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
           <Routes>
             {me.has_onboarding && (
               <>
-                <Route path="/journey" element={<JourneyView me={me} onOpenTask={openTask} />} />
+                <Route path="/journey" element={<JourneyView me={me} onOpenTask={openTask} busy={taskId !== null || asking} />} />
                 <Route path={newsPage.manager} element={<ManagerView />} />
                 <Route path={newsPage.buddy} element={<BuddyView />} />
                 <Route path={newsPage.hr} element={<HrView />} />
@@ -85,6 +85,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
             setParams({});
             setAsking(true);
           }}
+          sample={me.is_sample}
         />
       )}
       {asking && <Assistant onClose={() => setAsking(false)} onOpenTask={openTask} />}

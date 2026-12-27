@@ -4,11 +4,11 @@ import { useBuddyThread, useChange, useSupport } from "../../api/hooks";
 import { callName, dateAndTime, firstName } from "../../components/format";
 import { Badge, Button, Card, Empty, Loaded, inputStyle } from "../../components/ui";
 import { PersonHeader } from "./PersonHeader";
-import { NewBadge, useSeen } from "./news";
+import { NewBadge, useDraft, useSeen } from "./news";
 
 function BuddySection({ buddyName, fresh }: { buddyName: string; fresh: ReadonlySet<string> }) {
   const change = useChange();
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(useDraft());
   return (
     <Loaded query={useBuddyThread()}>
       {({ questions, calls, open_slots: slots }) => {

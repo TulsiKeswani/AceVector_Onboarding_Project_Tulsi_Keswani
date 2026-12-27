@@ -5,7 +5,7 @@ import { useChange, useSupport } from "../../api/hooks";
 import type { HrMessage, Support } from "../../api/types";
 import { dayOf } from "../../components/format";
 import { Button, Card, Loaded, inputStyle } from "../../components/ui";
-import { NewBadge, useSeen } from "./news";
+import { NewBadge, useDraft, useSeen } from "./news";
 
 function FromHr({ notes, fresh }: { notes: Support["hr_notes"]; fresh: ReadonlySet<string> }) {
   const change = useChange();
@@ -52,7 +52,7 @@ function PrivateToHr({ messages, fresh }: {
   fresh: ReadonlySet<string>;
 }) {
   const change = useChange();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(useDraft());
   return (
     <Card title="Message HR privately">
       <form

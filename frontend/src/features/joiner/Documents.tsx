@@ -1,9 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 
-import { PAGE_SIZE, useResources, useShared, useSupport } from "../../api/hooks";
+import { PAGE_SIZE, useJourney, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
 import { Card, Empty, Loaded, Pager } from "../../components/ui";
+import { SentFiles } from "../sharing/SentFiles";
 import { MyFiles } from "./news";
 
 const groups: { kind: Resource["kind"]; title: string }[] = [
@@ -45,12 +46,31 @@ function FromManager() {
   );
 }
 
+/** Everything they uploaded themselves, so they can find it again. */
+function Uploaded() {
+  const tasks = (useJourney().data?.tasks ?? []).filter((task) => task.documents.length > 0);
+  if (tasks.length === 0) return null;
+  return (
+    <Card title="What you uploaded">
+      <div className="space-y-4">
+        {tasks.map((task) => (
+          <div key={task.id}>
+            <p className="mb-1 text-sm text-muted">For {task.title}</p>
+            <SentFiles items={task.documents} showName />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 export function Documents() {
   const [offset, setOffset] = useState(0);
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Files</h1>
+      <h1 className="text-2xl font-bold">Resources</h1>
       <FromManager />
+      <Uploaded />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>
           total === 0 ? (

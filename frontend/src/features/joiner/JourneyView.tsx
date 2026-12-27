@@ -1,6 +1,4 @@
 import {
-  ArrowRight,
-  CalendarClock,
   Check,
   ChevronDown,
   Circle,
@@ -19,11 +17,10 @@ import {
   partyName,
   shortDate,
   statusName,
-  timeOf,
 } from "../../components/format";
-import { Place } from "../../components/Session";
-import { Avatar, Badge, Button, Card, Loaded } from "../../components/ui";
-import { HowItWorks, useTips } from "./HowItWorks";
+import { Avatar, Badge, Card, Loaded } from "../../components/ui";
+import { Overdue, Today } from "./TaskLists";
+import { Tour, useTour } from "./Tour";
 import { NewForYou } from "./news";
 
 const statusIcon = {
@@ -73,35 +70,7 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void })
   );
 }
 
-/** Today's and tomorrow's sessions, so none is missed. */
-function Sessions({ sessions, onOpen }: {
-  sessions: Journey["sessions"];
-  onOpen: (id: string) => void;
-}) {
-  return (
-    <section
-      aria-label="Your sessions"
-      className="divide-y divide-line rounded-xl border border-line bg-white px-5"
-    >
-      {sessions.map((item) => (
-        <div key={item.task_id} className="flex flex-wrap items-center gap-4 py-4">
-          <CalendarClock size={24} aria-hidden className="shrink-0 text-brand" />
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-semibold">
-              {item.is_today ? "Today" : "Tomorrow"}, {timeOf(item.starts_at)}: {item.title}
-            </p>
-            <Place place={item.place} />
-          </div>
-          <Button look="secondary" onClick={() => onOpen(item.task_id)}>
-            Open
-          </Button>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function Hello({ journey, onHelp }: { journey: Journey; onHelp?: () => void }) {
+function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
   const { current_day: day, completion_percent: percent, tasks } = journey;
   const done = tasks.filter((t) => t.status === "completed").length;
   const when =
@@ -115,15 +84,13 @@ function Hello({ journey, onHelp }: { journey: Journey; onHelp?: () => void }) {
             {when} · {journey.designation}
           </p>
         </div>
-        {onHelp && (
           <button
             type="button"
             onClick={onHelp}
             className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold underline focus-visible:outline-white"
           >
-            <CircleHelp size={16} aria-hidden /> How does this work?
+            <CircleHelp size={16} aria-hidden /> Show me around
           </button>
-        )}
       </div>
       <p className="mt-5 mb-2 font-semibold">
         {done} of {tasks.length} steps done ({percent}%)
@@ -142,50 +109,30 @@ function Hello({ journey, onHelp }: { journey: Journey; onHelp?: () => void }) {
   );
 }
 
-function DoNext({ journey, onOpen }: { journey: Journey; onOpen: (id: string) => void }) {
-  const { focus, tasks } = journey;
-  const task = tasks.find((t) => t.id === focus.task_id);
-  return (
-    <section
-      aria-label="Do this next"
-      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-brand bg-white p-5"
-    >
-      <div className="min-w-0 flex-1 basis-72">
-        {focus.task_id && <p className="text-sm font-semibold text-brand">Do this next</p>}
-        <h2 className="text-xl font-semibold">{focus.title}</h2>
-        {task && <p className="mt-1">{task.summary}</p>}
-        <p className="mt-1 text-sm text-muted">{focus.message}</p>
-      </div>
-      {focus.task_id && (
-        <Button look="accent" onClick={() => onOpen(focus.task_id!)}>
-          Open this step <ArrowRight size={16} aria-hidden />
-        </Button>
-      )}
-    </section>
-  );
-}
-
-/** Every step in day order. The part they are in, and any late one of theirs, starts open. */
+/** Every step in day order. Closed at first, so nobody has to read 90 days to begin. */
 function Plan({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
   const parts = byMilestone(tasks);
   const current = parts.find(({ steps }) => steps.some((s) => s.status !== "completed"));
-  const held = tasks.filter((t) => t.is_overdue && t.waiting_on !== "joiner").length;
+  const finished = tasks.filter((t) => t.status === "completed").length;
   return (
-    <Card title="Your 90-day plan">
-      {held > 0 && (
-        <p className="mb-2 text-muted">
-          {held} late {held === 1 ? "step is" : "steps are"} waiting on other people. This does not
-          count against you.
-        </p>
-      )}
-      <div className="divide-y divide-line">
+    <details data-tour="plan" className="group/plan rounded-xl border border-line bg-white p-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3">
+        <span className="mr-auto">
+          <h2 className="text-lg font-semibold">Your 90-day plan</h2>
+          <span className="text-sm text-muted">
+            {finished} of {tasks.length} steps done. Open it to see what comes later.
+          </span>
+        </span>
+        <ChevronDown size={20} aria-hidden className="text-muted group-open/plan:rotate-180" />
+      </summary>
+      <div className="mt-3 divide-y divide-line">
         {parts.map(({ title, steps }) => {
           const done = steps.filter((s) => s.status === "completed").length;
           const late = steps.filter((s) => s.is_overdue).length;
           return (
             <details
               key={title}
-              open={title === current?.title || steps.some((s) => s.is_overdue && s.waiting_on === "joiner")}
+              open={title === current?.title}
               className="group py-1"
             >
               <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
@@ -205,7 +152,7 @@ function Plan({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }
           );
         })}
       </div>
-    </Card>
+    </details>
   );
 }
 
@@ -233,7 +180,7 @@ function People({ journey }: { journey: Journey }) {
     .toSorted((a, b) => a.scheduled_at!.localeCompare(b.scheduled_at!))[0];
   return (
     <Card title="Your people">
-      <ul className="space-y-4">
+      <ul className="grid gap-4 sm:grid-cols-2">
         <Person label="Your manager" person={journey.manager} />
         {journey.buddy ? (
           <Person label="Your buddy" person={journey.buddy} />
@@ -254,23 +201,24 @@ function People({ journey }: { journey: Journey }) {
   );
 }
 
-export function JourneyView({ me, onOpenTask }: { me: Me; onOpenTask: (id: string) => void }) {
-  const [tips, setTips] = useTips(me.id);
+export function JourneyView({ me, onOpenTask, busy }: {
+  me: Me;
+  onOpenTask: (id: string) => void;
+  /** Something else is open over the page, so the tour waits. */
+  busy: boolean;
+}) {
+  const [tour, setTour] = useTour(me.id);
   return (
     <Loaded query={useJourney()}>
       {(journey) => (
         <div className="space-y-5">
-          <Hello journey={journey} onHelp={tips ? undefined : () => setTips(true)} />
-          {journey.sessions.length > 0 && (
-            <Sessions sessions={journey.sessions} onOpen={onOpenTask} />
-          )}
-          <DoNext journey={journey} onOpen={onOpenTask} />
+          <Hello journey={journey} onHelp={() => setTour(true)} />
+          <Today journey={journey} onOpen={onOpenTask} />
+          <Overdue journey={journey} onOpen={onOpenTask} />
           <NewForYou />
-          {tips && <HowItWorks onClose={() => setTips(false)} />}
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <Plan tasks={journey.tasks} onOpen={onOpenTask} />
-            <People journey={journey} />
-          </div>
+          <Plan tasks={journey.tasks} onOpen={onOpenTask} />
+          <People journey={journey} />
+          {tour && !busy && <Tour onClose={() => setTour(false)} />}
         </div>
       )}
     </Loaded>

@@ -12,6 +12,7 @@ const me: Me = {
   has_onboarding: true,
   is_buddy: false,
   demo_controls: false,
+  is_sample: false,
 };
 
 const task: Task = {
@@ -35,6 +36,9 @@ const task: Task = {
   link_requested: false,
   needs_session: false,
   confirmed_by: null,
+  documents_needed: [],
+  documents: [],
+  can_add_files: false,
   session: null,
   reminded_at: null,
   submission: null,
@@ -93,27 +97,145 @@ test("signed-out people see sign-in, and a wrong password is explained", async (
   expect(await screen.findByRole("alert")).toHaveTextContent("do not match");
 });
 
-test("the journey shows progress, the next step and who is holding things up", async () => {
-  open("/", signedIn);
+const section = (name: string | RegExp) =>
+  within(screen.getByRole("heading", { name }).closest("section")!);
+
+test("Home shows today, then what is late and how to finish it, and keeps the plan closed", async () => {
+  const today: Task = { ...task, id: "t3", title: "Read the handbook", is_overdue: false, status: "in_progress" };
+  const posh: Task = {
+    ...task,
+    id: "t4",
+    title: "POSH Training",
+    is_compliance: true,
+    needs_session: true,
+    confirmed_by: "hr",
+    waiting_on: "hr",
+    actions: [],
+  };
+  const { user } = open("/", {
+    ...signedIn,
+    "GET /me/journey": { ...journey, tasks: [...journey.tasks, today, posh] },
+    "GET /me/support": { manager: journey.manager, buddy: null, interventions: [], feedback: [], hr_notes: [], hr_messages: [] },
+  });
   expect(await screen.findByText("Hi Sneha")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "35");
-  expect(screen.getByText("Do this next")).toBeInTheDocument();
-  expect(screen.getByText(/1 late step is waiting on other people/)).toBeInTheDocument();
-  const row = screen.getByRole("button", { name: /^Business Orientation/ });
-  expect(row).toHaveTextContent("Not started · Due 12 Jan · Your step");
-  expect(row).toHaveTextContent("Overdue");
-  expect(screen.getByRole("button", { name: /^Workspace Setup/ })).toHaveTextContent("Waiting on IT");
-  expect(screen.getByText("Isha Menon")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "My buddies" })).not.toBeInTheDocument();
+  expect(section("Today's tasks").getByRole("button", { name: "Continue: Read the handbook" })).toBeVisible();
+
+  const late = section("Overdue tasks (3)");
+  expect(late.getByRole("button", { name: "Start: Business Orientation" })).toBeVisible();
+  expect(late.getByText("Mandatory")).toBeVisible();
+  expect(late.getByText("HR has not set a time for this yet. Ask them to plan it.")).toBeVisible();
+  expect(late.getByText("The IT team does this for you. Ask HR when it will be ready.")).toBeVisible();
+  // A step held up by someone else, but not late in itself, is not listed as today's work.
+  expect(section("Today's tasks").queryByText("Workspace Setup")).not.toBeInTheDocument();
+
+  const plan = screen.getByRole("heading", { name: "Your 90-day plan" }).closest("details")!;
+  expect(plan.open).toBe(false);
+  expect(plan).toHaveTextContent("0 of 4 steps done");
+
+  await user.click(late.getByRole("link", { name: "Message HR: POSH Training" }));
+  expect(await screen.findByRole("textbox", { name: "Private message to HR" })).toHaveValue(
+    "Hello, My “POSH Training” is still pending, and no time has been set. Could you please plan it and tell me when it is?",
+  );
 });
 
-test("the tips show once, and can be opened again", async () => {
-  const { user } = open("/", signedIn);
-  const tips = await screen.findByRole("region", { name: "How this works" });
-  await user.click(within(tips).getByRole("button", { name: "Got it" }));
-  expect(screen.queryByRole("region", { name: "How this works" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "How does this work?" }));
-  expect(screen.getByRole("region", { name: "How this works" })).toBeInTheDocument();
+test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {
+  localStorage.clear();
+  const { user } = open("/", { ...signedIn, "GET /me/journey": { ...journey, tasks: [] } });
+  const tour = within(await screen.findByRole("dialog"));
+  expect(tour.getByRole("heading")).toHaveTextContent("Welcome!");
+  expect(tour.getByRole("button", { name: "Next" })).toHaveFocus();
+  const titles: string[] = [];
+  while (!tour.queryByRole("button", { name: "Start" })) {
+    await user.click(tour.getByRole("button", { name: "Next" }));
+    titles.push(tour.getByRole("heading").textContent!);
+  }
+  expect(titles).toEqual(expect.arrayContaining(["Resources", "Your manager", "Your buddy", "HR"]));
+  expect(titles).not.toContain("Then look at what is late");
+  await user.click(tour.getByRole("button", { name: "Start" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Show me around" }));
+  await user.click(screen.getByRole("button", { name: "Close the tour" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("papers are uploaded one by one, then sent to HR", async () => {
+  let papers: Task = {
+    ...task,
+    title: "Joining Documentation",
+    needs_link: false,
+    requires_review: true,
+    documents_needed: ["Identity proof", "Address proof"],
+    can_add_files: true,
+    contacts: [{ relation: "hr", name: "Meera Nair" }],
+    actions: ["start", "submit"],
+  };
+  const add = (name: string) => {
+    const file = { id: name, name, file_name: `${name}.pdf`, size_bytes: 2048, created_at: "2026-01-14T10:00:00Z" };
+    papers = { ...papers, status: "in_progress", documents: [...papers.documents, file] };
+  };
+  const { user, calls } = open("/?task=t1", {
+    ...signedIn,
+    "GET /me/journey": () => reply({ ...journey, tasks: [papers] }),
+    "POST /me/tasks/t1/files": () => {
+      add(papers.documents.length === 0 ? "Identity proof" : "Address proof");
+      return reply({ id: "d", status: "uploaded" });
+    },
+    "POST /tasks/t1/submit": { id: "t1", status: "submitted" },
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText(/Only you and HR can open these/)).toBeVisible();
+  const send = () => drawer.getByRole("button", { name: "Send to HR" });
+  expect(send()).toBeDisabled();
+  expect(drawer.queryByRole("button", { name: "Start task" })).not.toBeInTheDocument();
+  const pick = (name: string) => drawer.getByLabelText(`Choose a file for ${name}`);
+  await user.upload(pick("Identity proof"), new File([], "empty.pdf"));
+  expect(drawer.getByText("This file is empty.")).toBeVisible();
+  await user.upload(pick("Identity proof"), new File(["%PDF"], "id card.pdf"));
+  expect(await drawer.findByRole("button", { name: "Identity proof.pdf" })).toBeVisible();
+  await user.upload(pick("Address proof"), new File(["%PDF"], "address.pdf"));
+  expect(await drawer.findByRole("button", { name: "Address proof.pdf" })).toBeVisible();
+  const [first] = calls("POST").filter(([url]) => url === "/api/me/tasks/t1/files");
+  expect(first![1].headers).toMatchObject({
+    "X-File-Name": "id%20card.pdf",
+    "X-Document-Name": "Identity%20proof",
+  });
+  await user.click(send());
+  expect(await screen.findByText("Sent to HR")).toBeInTheDocument();
+});
+
+test("feedback says which task it is about, what was sent, and what to do", async () => {
+  const back: Task = {
+    ...task,
+    status: "in_progress",
+    submission: { note: "Read the guide.", link: null, submitted_at: "2026-01-14T10:00:00Z" },
+  };
+  const said = (id: string, task_id: string | null, body: string) => ({
+    id,
+    task_id,
+    author_name: "Ananya Sharma",
+    body,
+    rating: null,
+    created_at: "2026-01-15T10:00:00Z",
+  });
+  open("/my-manager", {
+    ...signedIn,
+    "GET /me/journey": { ...journey, tasks: [back] },
+    "GET /me/support": {
+      manager: journey.manager,
+      buddy: null,
+      interventions: [],
+      feedback: [said("f1", "t1", "Add your notes."), said("f2", null, "Good first week.")],
+      hr_notes: [],
+      hr_messages: [],
+    },
+  });
+  const first = within((await screen.findByRole("heading", { name: "About “Business Orientation”" })).closest("li")!);
+  expect(first.getByText("Add your notes.")).toBeVisible();
+  expect(first.getByText("Read the guide.")).toBeVisible();
+  expect(first.getByText("Make the changes, then send it again.")).toBeVisible();
+  expect(first.getByRole("link", { name: "Open this task" })).toHaveAttribute("href", "/my-manager?task=t1");
+  expect(screen.getByRole("heading", { name: "About your work in general" })).toBeVisible();
 });
 
 test("what is new is numbered on Home and its tab, and goes once it is opened", async () => {
@@ -164,13 +286,13 @@ test("what is new is numbered on Home and its tab, and goes once it is opened", 
   expect(await screen.findByRole("heading", { name: "New for you (3)" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "HR answered you" })).toHaveAttribute("href", "/my-hr");
   expect(screen.getByRole("link", { name: /^HR\s*1\s*new$/ })).toBeInTheDocument();
-  await user.click(screen.getByRole("link", { name: /^Files\s*2\s*new$/ }));
+  await user.click(screen.getByRole("link", { name: /^Resources\s*2\s*new$/ }));
   expect(await screen.findByText("File, 2.0 MB · For Business Orientation")).toBeInTheDocument();
   expect(screen.getAllByText("New")).toHaveLength(2);
   const wiki = screen.getByRole("link", { name: "Wiki" });
   expect(wiki).toHaveAttribute("href", link.url);
   await user.click(wiki);
-  expect(await screen.findByRole("link", { name: /^Files\s*1\s*new$/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: /^Resources\s*1\s*new$/ })).toBeInTheDocument();
   // A file that cannot be opened says why, and stays new.
   await user.click(screen.getByRole("button", { name: "Team handbook" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
@@ -219,7 +341,7 @@ test("starting a task sends one keyed request, and a retry reuses the key", asyn
       return reply({ id: "t1", status: "in_progress" });
     },
   });
-  await user.click(await screen.findByRole("button", { name: /Open this step/ }));
+  await user.click(await screen.findByRole("button", { name: "Start: Business Orientation" }));
   const drawer = within(screen.getByRole("dialog"));
   await user.click(drawer.getByRole("button", { name: "Start task" }));
   expect(await screen.findByText("Task started", {}, { timeout: 4000 })).toBeInTheDocument();
@@ -380,7 +502,7 @@ test("when a session ends, the next person never sees the previous person's data
     "POST /auth/login": { ...me, id: "u2", full_name: "Priya Nair" },
   });
   await screen.findByText("Hi Sneha");
-  await user.click(screen.getByRole("link", { name: "Files" }));
+  await user.click(screen.getByRole("link", { name: "Resources" }));
   await user.type(await screen.findByLabelText("Work email"), "priya@example.com");
   await user.type(screen.getByLabelText("Password"), "secret");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
@@ -460,7 +582,7 @@ test("today's session is shown first, and a missing time is not held against the
       ],
     },
   });
-  const sessions = within(await screen.findByRole("region", { name: "Your sessions", hidden: true }));
+  const sessions = within(await screen.findByRole("list", { name: "Your sessions", hidden: true }));
   expect(sessions.getByText(/^Today, .*: POSH Training$/)).toBeInTheDocument();
   expect(sessions.getByText(/^Tomorrow, .*: Team Lunch$/)).toBeInTheDocument();
   // Only a web address becomes a link.

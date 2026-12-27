@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { api } from "../../api/client";
 import { useNews } from "../../api/hooks";
@@ -55,6 +55,13 @@ export function MyFiles({ items, showStep }: { items: SharedItem[]; showStep?: b
   return (
     <SharedList items={items} showStep={showStep} unopened={unopened} onOpened={useOpened()} />
   );
+}
+
+/** Words prepared on another page for a message here. The person reads them before sending. */
+export function useDraft(): string {
+  const state: unknown = useLocation().state;
+  const draft = state && typeof state === "object" && "draft" in state ? state.draft : "";
+  return typeof draft === "string" ? draft : "";
 }
 
 export const NewBadge = () => <Badge tone="brand">New</Badge>;

@@ -9,6 +9,7 @@ import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded, Section } from "../../components/ui";
 import { TaskGuide } from "./TaskGuide";
+import { Uploads, missingPapers } from "./Uploads";
 import { MyFiles } from "./news";
 
 const relationName = { manager: "Your manager", buddy: "Your buddy", hr: "HR", it: "IT" };
@@ -19,7 +20,11 @@ const mainActions: Partial<Record<TaskAction, { label: string; success: string }
   submit: { label: "Send for review", success: "Sent for review" },
 };
 
-function TaskDetails({ task, onAsk }: { task: Task; onAsk: () => void }) {
+function TaskDetails({ task, onAsk, sample }: {
+  task: Task;
+  onAsk: () => void;
+  sample: boolean;
+}) {
   const change = useChange();
   const guide = useGuide(task.id);
   const askForLink = (label: string) =>
@@ -85,6 +90,7 @@ function TaskDetails({ task, onAsk }: { task: Task; onAsk: () => void }) {
           </details>
         </Section>
       )}
+      <Uploads task={task} sample={sample} />
     </>
   );
   const waitingOnOthers = task.waiting_on !== null && task.waiting_on !== "joiner";
@@ -179,6 +185,30 @@ function TaskFooter({ task }: { task: Task }) {
       </Link>
     );
   }
+  // Papers are the work here, so there is nothing to start or to write.
+  if (task.documents_needed.length > 0 && task.can_add_files) {
+    const missing = missingPapers(task).length;
+    const checker = task.contacts.some((c) => c.relation === "hr") ? "HR" : "your manager";
+    return (
+      <>
+        {missing > 0 && (
+          <p className="mb-2 text-sm text-muted">
+            Upload {missing} more {missing === 1 ? "document" : "documents"} first.
+          </p>
+        )}
+        <Button
+          className="w-full"
+          busy={change.isPending}
+          disabled={missing > 0}
+          onClick={() =>
+            change.save({ path: `/tasks/${task.id}/submit`, body: {}, success: `Sent to ${checker}` })
+          }
+        >
+          Send to {checker}
+        </Button>
+      </>
+    );
+  }
   const action = task.actions.find((name) => mainActions[name]);
   if (!action) return null;
   const { label, success } = mainActions[action]!;
@@ -200,10 +230,11 @@ function TaskFooter({ task }: { task: Task }) {
   );
 }
 
-export function TaskDrawer({ taskId, onClose, onAsk }: {
+export function TaskDrawer({ taskId, onClose, onAsk, sample }: {
   taskId: string;
   onClose: () => void;
   onAsk: () => void;
+  sample: boolean;
 }) {
   const journey = useJourney();
   const task = journey.data?.tasks.find((t) => t.id === taskId);
@@ -215,7 +246,7 @@ export function TaskDrawer({ taskId, onClose, onAsk }: {
       footer={task && <TaskFooter task={task} />}
     >
       <Loaded query={journey}>
-        {() => (task ? <TaskDetails task={task} onAsk={onAsk} /> : <p>This task is not on your plan.</p>)}
+        {() => (task ? <TaskDetails task={task} onAsk={onAsk} sample={sample} /> : <p>This task is not on your plan.</p>)}
       </Loaded>
     </Drawer>
   );

@@ -31,6 +31,7 @@ export function TopShell({ me, tabs, onAsk, children }: {
             {onAsk && (
               <button
                 type="button"
+                data-tour="ask"
                 onClick={onAsk}
                 className={`${small} bg-white text-ace-petrol hover:bg-ace-soft`}
               >
@@ -53,15 +54,16 @@ export function TopShell({ me, tabs, onAsk, children }: {
           {tabs.length > 0 && (
             <nav
               aria-label="Main"
-              className="col-span-2 grid w-full auto-cols-fr grid-flow-col justify-self-center rounded-2xl bg-white/12 p-1 sm:w-auto sm:auto-cols-auto sm:rounded-full xl:col-span-1"
+              className="col-span-2 grid w-full auto-cols-auto grid-flow-col justify-self-center rounded-2xl bg-white/12 p-1 sm:w-auto sm:rounded-full xl:col-span-1"
             >
               {tabs.map(({ to, label, icon: Icon, count, end }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
+                  data-tour={`tab:${to}`}
                   className={({ isActive }) =>
-                    `relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-white sm:min-h-10 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm ${isActive ? "bg-white text-ace-petrol" : "text-white/90 hover:bg-white/12"}`
+                    `relative flex flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-xs min-[360px]:px-1 font-semibold whitespace-nowrap transition-colors focus-visible:outline-white sm:min-h-10 sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm ${isActive ? "bg-white text-ace-petrol" : "text-white/90 hover:bg-white/12"}`
                   }
                 >
                   <Icon size={17} aria-hidden />
