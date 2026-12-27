@@ -1,10 +1,11 @@
 import { Lock } from "lucide-react";
 import { useState } from "react";
 
-import { useChange, useSupport } from "../../api/hooks";
+import { useChange, useJourney, useSupport } from "../../api/hooks";
 import type { HrMessage, Support } from "../../api/types";
 import { dayOf } from "../../components/format";
 import { Button, Card, Loaded, inputStyle } from "../../components/ui";
+import { MeetingRow } from "./Meetings";
 import { NewBadge, useDraft, useSeen } from "./news";
 
 function FromHr({ notes, fresh }: { notes: Support["hr_notes"]; fresh: ReadonlySet<string> }) {
@@ -113,6 +114,20 @@ function PrivateToHr({ messages, fresh }: {
   );
 }
 
+function HrCalls() {
+  const calls = useJourney().data?.meetings.filter((m) => m.kind === "hr_call") ?? [];
+  if (calls.length === 0) return null;
+  return (
+    <Card title="Your call with HR">
+      <ul>
+        {calls.map((call) => (
+          <MeetingRow key={call.id} meeting={call} onOpen={() => undefined} />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /** Messages from HR, and a private way to write to them. */
 export function HrView() {
   const fresh = useSeen("hr");
@@ -124,6 +139,7 @@ export function HrView() {
           <p className="text-muted">
             Ask HR about pay, leave, company rules, or anything you want to keep private.
           </p>
+          <HrCalls />
           {notes.length > 0 && (
             <Card title="From HR">
               <FromHr notes={notes} fresh={fresh} />

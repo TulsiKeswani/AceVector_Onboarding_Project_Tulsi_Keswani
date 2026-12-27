@@ -1,9 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import type {
   Brief,
   Escalation,
+  HrCall,
   HrJoiner,
   HrJoinerDetail,
   Me,
@@ -116,6 +117,7 @@ const escalation: Escalation = {
   decided_by: null,
   decided_at: null,
   resolution: null,
+  call: null,
 };
 const confidential: Escalation = {
   ...escalation,
@@ -140,6 +142,7 @@ const detail: HrJoinerDetail = {
   template_key: "people_operations",
   invite_status: "failed",
   invite_sent_at: null,
+  call: null,
   check_ins: [
     {
       id: "s7",
@@ -857,4 +860,77 @@ test("HR gives what the plan asks HR for, from the joiner's own step", async () 
     title: "Appointment letter",
     url: "https://example.com/letter",
   });
+});
+
+const call: HrCall = {
+  id: "c1",
+  topic: "Your first weeks",
+  starts_at: "2099-01-21T10:30:00Z",
+  place: "Room 4",
+  planned_by: "Meera Nair",
+};
+
+test("HR schedules a call from the candidate page, and is told who can see it", async () => {
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "POST /hr/joiners/a1/calls": { id: "c1", status: "planned" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Schedule a call" }));
+  const drawer = within(screen.getByRole("dialog"));
+  expect(drawer.getByText(/Their manager is not told.*has not signed up yet/)).toBeInTheDocument();
+  const save = drawer.getByRole("button", { name: "Schedule call" });
+  expect(save).toBeDisabled();
+  await user.type(drawer.getByLabelText(/What is it about/), call.topic);
+  fireEvent.change(drawer.getByLabelText("Date and time"), { target: { value: "2099-01-21T16:00" } });
+  await user.type(drawer.getByLabelText("Place or meeting link"), call.place);
+  await user.click(save);
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toEqual({
+    topic: call.topic,
+    place: call.place,
+    starts_at: new Date("2099-01-21T16:00").toISOString(),
+  });
+});
+
+test("cancelling a planned call asks first", async () => {
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, call },
+    "POST /hr/calls/c1/cancel": { id: "c1", status: "cancelled" },
+  });
+  const planned = within(await screen.findByRole("region", { name: "Call with Sneha" }));
+  expect(planned.getByText(call.topic)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Schedule a call" })).toBeNull();
+  // It has not taken place yet.
+  expect(planned.queryByRole("button", { name: "It took place" })).toBeNull();
+  await user.click(planned.getByRole("button", { name: "Cancel call" }));
+  expect(calls("POST")).toHaveLength(0);
+  await user.click(planned.getByRole("button", { name: "Yes, cancel it" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+});
+
+test("an escalation offers a call, or shows when it is", async () => {
+  open("/hr/escalations", {
+    ...routes,
+    [`GET /hr/escalations?status=pending&${page}`]: [
+      { ...confidential, call },
+      { ...escalation, joiner_name: "Kabir Malhotra" },
+    ],
+  });
+  expect(await screen.findByRole("link", { name: "Open the call with Sneha" })).toHaveAttribute(
+    "href",
+    "/hr/candidates/a1",
+  );
+  expect(screen.getAllByRole("button", { name: "Schedule a call" })).toHaveLength(1);
+});
+
+test("after its time, HR says whether the call took place", async () => {
+  const over = { ...call, starts_at: "2020-01-21T10:30:00Z" };
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, call: over },
+    "POST /hr/calls/c1/complete": { id: "c1", status: "done" },
+  });
+  await user.click(await screen.findByRole("button", { name: "It took place" }));
+  await waitFor(() => expect(calls("POST")[0]![0]).toBe("/api/hr/calls/c1/complete"));
 });

@@ -30,7 +30,17 @@ function plannedBy({ planned_by: name, planned_by_role: role }: Meeting): string
   return name === who ? `Planned by ${name}` : `Planned by ${name}, ${who}`;
 }
 
-function MeetingRow({ meeting, onOpen }: { meeting: Meeting; onOpen: (id: string) => void }) {
+const pageFor: Record<Meeting["kind"], string> = {
+  session: "/journey",
+  one_on_one: "/my-manager",
+  buddy_call: "/my-buddy",
+  hr_call: "/my-hr",
+};
+
+export function MeetingRow({ meeting, onOpen }: {
+  meeting: Meeting;
+  onOpen: (id: string) => void;
+}) {
   const { task_id: task, starts_at: start, ends_at: end } = meeting;
   const title = "text-left font-semibold hover:underline";
   return (
@@ -45,7 +55,7 @@ function MeetingRow({ meeting, onOpen }: { meeting: Meeting; onOpen: (id: string
             {meeting.title}
           </button>
         ) : (
-          <Link to={meeting.kind === "buddy_call" ? "/my-buddy" : "/my-manager"} className={title}>
+          <Link to={pageFor[meeting.kind]} className={title}>
             {meeting.title}
           </Link>
         )}
@@ -61,6 +71,7 @@ function MeetingRow({ meeting, onOpen }: { meeting: Meeting; onOpen: (id: string
         {meeting.about && <p className="break-words">{meeting.about}</p>}
         <p className="text-sm text-muted">
           {plannedBy(meeting)}
+          {meeting.kind === "hr_call" && ". Your manager cannot see this"}
           {meeting.waiting_for && `. ${meeting.waiting_for} still has to confirm`}
         </p>
       </div>

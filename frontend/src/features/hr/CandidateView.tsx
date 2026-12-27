@@ -29,6 +29,7 @@ import { DraftEscalation, Reassign, SwitchTemplate, WelcomeEmail } from "./Candi
 import { CandidatePhoto } from "./CandidatePhoto";
 import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 import { EscalationItem } from "./EscalationItem";
+import { PlannedCall, ScheduleCall } from "./HrCall";
 import { SentNotes } from "./HrNotesView";
 import { NoteForm } from "./NoteForm";
 
@@ -59,6 +60,12 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
   const [action, setAction] = useState<Action | null>(null);
   const Panel = action && actions[action];
   const invite = inviteBadge[joiner.invite_status];
+  const call = {
+    assignmentId: joiner.assignment_id,
+    name: joiner.full_name,
+    call: joiner.call,
+    cannotSignIn: !joiner.can_sign_in,
+  };
   const facts = [
     ["Role", joiner.designation],
     ["Department", joiner.department],
@@ -98,12 +105,18 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
         percent={joiner.completion_percent}
         expected={joiner.expected_percent}
       />
+      {joiner.call && (
+        <div className="mt-4">
+          <PlannedCall {...call} />
+        </div>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         {joiner.invite_status !== "activated" && (
           <Button onClick={() => setAction("email")}>
             {joiner.invite_status === "not_sent" ? "Send welcome email" : "Resend welcome email"}
           </Button>
         )}
+        <ScheduleCall {...call} />
         <Button look="secondary" onClick={() => setAction("escalate")}>
           Draft escalation
         </Button>

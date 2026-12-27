@@ -236,6 +236,7 @@ const needLink = (need: Need) =>
     reminder: "/hr/notes",
     buddy: "/hr/notes",
     sign_up: `/hr/candidates/${need.assignment_id}`,
+    call: `/hr/candidates/${need.assignment_id}`,
     help: `/hr/candidates/${need.assignment_id}?tab=feedback`,
     session: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
     step: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
@@ -254,6 +255,7 @@ const needAction: Record<Need["kind"], string> = {
   session: "Set time",
   step: "Update",
   attach: "Attach",
+  call: "Open",
 };
 
 const needRow = (full?: boolean) => (need: Need) => (

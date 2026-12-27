@@ -144,7 +144,7 @@ export interface Task {
 /** Something the joiner has to be at, whoever planned it. */
 export interface Meeting {
   id: string;
-  kind: "session" | "one_on_one" | "buddy_call";
+  kind: "session" | "one_on_one" | "buddy_call" | "hr_call";
   /** The step it belongs to, if any. */
   task_id: string | null;
   title: string;
@@ -464,6 +464,15 @@ export type EscalationKind =
   | "joiner_message";
 export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
 
+/** The call HR has planned with a joiner. Managers never get this. */
+export interface HrCall {
+  id: string;
+  topic: string;
+  starts_at: string;
+  place: string;
+  planned_by: string;
+}
+
 export interface Escalation {
   id: string;
   assignment_id: string;
@@ -488,6 +497,8 @@ export interface Escalation {
   decided_by: string | null;
   decided_at: string | null;
   resolution: string | null;
+  /** Planned with this joiner, whatever it is about. */
+  call: HrCall | null;
 }
 
 export interface EscalationDraft {
@@ -686,6 +697,7 @@ export interface HrJoinerDetail extends HrJoiner {
   invite_status: "not_sent" | "sent" | "failed" | "activated";
   invite_sent_at: string | null;
   can_sign_in: boolean;
+  call: HrCall | null;
   check_ins: HrCheckIn[];
   escalations: Escalation[];
   tasks: Task[];
@@ -782,7 +794,8 @@ export interface Need {
     | "attach"
     | "follow_up"
     | "reminder"
-    | "buddy";
+    | "buddy"
+    | "call";
   assignment_id: string;
   task_id: string | null;
   joiner_name: string;

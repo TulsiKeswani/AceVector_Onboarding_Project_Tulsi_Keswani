@@ -33,6 +33,8 @@ const eventText: Record<string, string> = {
   support_sent: "answered an",
   resolved: "resolved an",
   offer: "offered",
+  plan: "planned a",
+  cancel: "cancelled a",
   move: "changed the time of",
   acknowledge: "saw",
   send: "sent a",

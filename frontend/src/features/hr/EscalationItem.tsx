@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { CalendarClock, Lock } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -10,6 +10,7 @@ import { dateAndTime, firstName } from "../../components/format";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
 import { ConfidentialAnswerButton, PrivateMessageButton } from "./ConfidentialAnswer";
+import { ScheduleCall } from "./HrCall";
 
 type Step = "edit" | "dismiss" | "resolve" | null;
 
@@ -139,6 +140,8 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
   const [step, setStep] = useState<Step>(null);
   const me = useMe().data;
   const done = () => setStep(null);
+  const open = item.status === "pending" || item.status === "sent";
+  const call = { assignmentId: item.assignment_id, name: item.joiner_name, call: item.call };
   return (
     <Card className={item.confidential ? "border-2 border-bad!" : ""}>
       {item.confidential && (
@@ -211,6 +214,19 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
             </span>
           </p>
         )}
+        {open && showName && item.call && (
+          <p className="flex flex-wrap items-center gap-x-2">
+            <CalendarClock size={18} aria-hidden className="shrink-0 text-brand" />
+            Call planned for {dateAndTime(item.call.starts_at)}
+            <Link
+              to={`/hr/candidates/${item.assignment_id}`}
+              aria-label={`Open the call with ${firstName(item.joiner_name)}`}
+              className="font-medium text-brand underline"
+            >
+              Open
+            </Link>
+          </p>
+        )}
         {step === "dismiss" || step === "resolve" ? (
           <CloseForm item={item} step={step} onDone={done} />
         ) : (
@@ -242,6 +258,7 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
               {item.status === "sent" && (
                 <Button onClick={() => setStep("resolve")}>Mark as resolved</Button>
               )}
+              {open && showName && <ScheduleCall {...call} />}
               {item.confidential && item.survey_id && (
                 <ConfidentialAnswerButton
                   assignmentId={item.assignment_id}
