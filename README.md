@@ -119,9 +119,15 @@ Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `
 
 ## Files and links from the manager
 
-On a joiner's page a manager can share several files and links at once, for one step or for the whole plan. The joiner finds them on Home, on the step and under **Files and guides**. Only that joiner, their manager and HR can open them; a buddy cannot.
+On a joiner's page a manager can share several files and links at once, for one step or for the whole plan. The joiner finds them on Home, on the step and under **Resources**. Only that joiner, their manager and HR can open them; a buddy cannot.
 
 Files (PDF, Word, PowerPoint, Excel, PNG and JPG, up to 10 MB) stay in a private S3-style bucket such as Backblaze B2 and are handed out only by the API. Set `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_KEY_ID` and `STORAGE_SECRET_KEY`, explained in [.env.example](.env.example). Without them, links still work and the file button is hidden.
+
+## Documents from the joiner
+
+Some steps ask the joiner for papers. *Joining Documentation* asks for identity proof, address proof and education certificates, and HR or a manager can name documents on any step that is checked. The joiner uploads them on the step and sends them. Only the joiner and whoever checks the step can open them, so joining papers go to HR and never to the manager or buddy. Each time HR opens one, that is recorded. Files use the same private storage as above; without it, the joiner sends a note instead.
+
+Sample accounts are shared, so do not upload real documents with them.
 
 ## Design documents
 

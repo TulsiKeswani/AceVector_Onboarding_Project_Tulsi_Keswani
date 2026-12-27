@@ -78,6 +78,7 @@ acevector-onboarding/
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
 - **`task_explanations`:** The guide to a template task (`guide`, `source`). Steps from the catalog use the company's own text in `app/data/task_guides.json`, matched by wording so a rewritten step never shows the wrong guide. AI writes one only for steps made up by HR or a manager; it is checked for invented names, files and links, saved once, and replaced by simple rules when AI is not available.
 - **`shared_items`:** Files and links from the manager: `assignment_id`, `task_id` (empty for the whole plan), `kind` (`link` | `file`), `title`, and either `url` or the private `storage_key` with name, type and size. Open to the joiner, their manager and HR only.
+- **`joiner_documents`:** Files the joiner uploaded for a step: `task_id`, `name` (which of the papers in `template_tasks.documents` it is), the private `storage_key`, file name, type and size. Open to the joiner, and to the accountable person once the step is sent. Opening one is audited; file names are never logged.
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
 - **`risk_alerts`:** At most one active alert per joiner, listing every signal (`severity`, `signals_json`, `ai_summary`, `status`: `open` | `support_sent` | `resolved`, `resolution_note`).
