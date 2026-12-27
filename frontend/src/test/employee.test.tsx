@@ -34,6 +34,7 @@ const task: Task = {
   shared: [],
   link_requested: false,
   needs_session: false,
+  confirmed_by: null,
   session: null,
   reminded_at: null,
   submission: null,
@@ -469,4 +470,22 @@ test("today's session is shown first, and a missing time is not held against the
   const drawer = within(screen.getByRole("dialog"));
   expect(drawer.getByText(/does not count against you/)).toBeInTheDocument();
   expect(drawer.getByText("The time will appear here once it is set.")).toBeInTheDocument();
+});
+
+test("a meeting has no finish button, and says who marks it as done", async () => {
+  const meeting: Task = {
+    ...task,
+    needs_link: false,
+    needs_session: true,
+    confirmed_by: "hr",
+    session: { starts_at: "2026-01-20T05:30:00Z", place: "Room 2" },
+    waiting_on: "hr",
+    actions: [],
+  };
+  open("/journey?task=t1", { ...signedIn, "GET /me/journey": { ...journey, tasks: [meeting] } });
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(await drawer.findByText(/HR marks this step as done/)).toBeVisible();
+  expect(drawer.getByText(/They will mark it as done if you came/)).toBeVisible();
+  for (const name of ["Start task", "Mark as complete", "Send for review"])
+    expect(drawer.queryByRole("button", { name })).not.toBeInTheDocument();
 });

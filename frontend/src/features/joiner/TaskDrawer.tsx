@@ -47,6 +47,15 @@ function TaskDetails({ task, onAsk }: { task: Task; onAsk: () => void }) {
           ) : (
             <p className="text-muted">The time will appear here once it is set.</p>
           )}
+          {task.responsible === "joiner" && (
+            <p className="mt-2 text-muted">
+              {task.confirmed_by
+                ? `After the session, ${partyName[task.confirmed_by]} marks this step as done. You do not need to press anything.`
+                : !task.actions.some((name) => mainActions[name])
+                  ? "You can start this step once the session has been held."
+                  : null}
+            </p>
+          )}
         </Section>
       )}
       {(task.needs_link || task.shared.length > 0 || task.link_requested) && (
@@ -96,8 +105,10 @@ function TaskDetails({ task, onAsk }: { task: Task; onAsk: () => void }) {
           {task.responsible !== "joiner"
             ? " You do not need to do anything."
             : task.needs_session &&
-              task.status === "not_started" &&
-              (task.session
+              (task.status === "not_started" || task.status === "in_progress") &&
+              (task.session && new Date(task.session.starts_at) <= new Date()
+                ? " They will mark it as done if you came to the session."
+                : task.session
                 ? " The session is after the due date, so this delay does not count against you."
                 : " No time has been set for this session yet, so this delay does not count against you.")}
         </p>

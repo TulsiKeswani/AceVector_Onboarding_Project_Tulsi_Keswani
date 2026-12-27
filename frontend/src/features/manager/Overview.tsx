@@ -57,6 +57,7 @@ function Figures({ figures }: { figures: TeamFigures }) {
 const kinds: Record<ActionItem["kind"], { icon: typeof Link2; does: string }> = {
   link: { icon: Link2, does: "Add link" },
   session: { icon: CalendarClock, does: "Set a time" },
+  held: { icon: CalendarCheck, does: "Mark as done" },
   review: { icon: FileCheck2, does: "Review" },
   assign_buddy: { icon: UserPlus, does: "Choose" },
   plan_one_on_one: { icon: CalendarPlus, does: "Plan" },

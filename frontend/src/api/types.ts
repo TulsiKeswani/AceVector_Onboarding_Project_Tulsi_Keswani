@@ -96,6 +96,8 @@ export interface Task {
   /** Held at a set time. `session` is empty until someone sets it. */
   needs_session: boolean;
   session: { starts_at: string; place: string } | null;
+  /** Who marks a session as done once it was held. Empty when the joiner finishes the step. */
+  confirmed_by: Party | null;
   /** When the manager last reminded whoever this waits on. Always empty for the joiner. */
   reminded_at: string | null;
   /** What was sent for review. Only for whoever did the work and whoever approves it. */
@@ -295,6 +297,7 @@ export interface ActionItem {
     | "review"
     | "link"
     | "session"
+    | "held"
     | "task"
     | "assign_buddy"
     | "plan_one_on_one"

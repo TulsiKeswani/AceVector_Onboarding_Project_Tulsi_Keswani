@@ -142,8 +142,12 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
     .filter((name) => task.actions.includes(name))
     // Once a day, and only when it is late.
     .filter((name) => name !== "remind" || (task.is_overdue && !remindedToday));
+  // A meeting without a time needs one first.
+  if (!task.session && actions.includes("set_session"))
+    actions.sort((a, b) => Number(b === "set_session") - Number(a === "set_session"));
   const labelOf = (name: TaskAction) => {
     if (name === "set_session" && task.session) return "Change time";
+    if (name === "complete" && task.confirmed_by) return "It took place, mark as done";
     // HR looks after IT's work, as IT does not sign in.
     if (name === "remind") return task.waiting_on === "buddy" ? "Remind the buddy" : "Remind HR";
     return actionText[name]!.label;
@@ -175,6 +179,12 @@ export function StaffTask({ task, viewer, joinerName, open, share }: {
               <SessionTime session={task.session} />
             ) : (
               <p className="font-medium">No time has been set for this session.</p>
+            )}
+            {task.confirmed_by === viewer && (
+              <p className="mt-1 text-sm text-muted">
+                Only you can mark this as done, after the session. If {joinerName} did not come, set
+                a new time.
+              </p>
             )}
           </div>
         )}

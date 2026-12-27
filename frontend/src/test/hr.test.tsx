@@ -187,6 +187,7 @@ const detail: HrJoinerDetail = {
       shared: [],
       link_requested: false,
       needs_session: false,
+      confirmed_by: null,
       session: null,
       reminded_at: null,
       submission: null,

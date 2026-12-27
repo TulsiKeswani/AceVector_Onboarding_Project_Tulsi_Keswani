@@ -64,6 +64,7 @@ const task: Task = {
   shared: [],
   link_requested: true,
   needs_session: false,
+  confirmed_by: null,
   session: null,
   reminded_at: null,
   submission: null,
@@ -446,4 +447,28 @@ test("a file of the wrong kind is stopped before it is sent", async () => {
   await upload.upload(screen.getByLabelText("Choose files"), new File(["x"], "run.exe"));
   expect(screen.getByText(/Only PDF, Word/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Share with/ })).toBeDisabled();
+});
+
+test("whoever held a meeting marks it as done", async () => {
+  const [first] = joiner.tasks;
+  const meeting = {
+    ...first!,
+    id: "s1",
+    needs_link: false,
+    submission: null,
+    status: "not_started" as const,
+    needs_session: true,
+    confirmed_by: "manager" as const,
+    session: { starts_at: "2026-01-20T05:30:00Z", place: "Room 2" },
+    actions: ["complete" as const, "set_session" as const],
+  };
+  const { user, calls } = open("/manager/joiners/a1?task=s1", {
+    ...signedIn,
+    "GET /manager/joiners/a1": { ...joiner, tasks: [meeting] },
+    "POST /tasks/s1/complete": { id: "s1", status: "completed" },
+  });
+  expect(await screen.findByText(/Only you can mark this as done/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "It took place, mark as done" }));
+  expect(await screen.findByText("Task completed")).toBeInTheDocument();
+  expect(sent(calls)).toHaveLength(1);
 });
