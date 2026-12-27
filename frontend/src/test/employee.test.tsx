@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import type { Journey, Me, Survey, Task } from "../api/types";
+import type { Journey, Me, SharedItem, Survey, Task } from "../api/types";
 import { open, reply } from "./open";
 
 const me: Me = {
@@ -31,7 +31,7 @@ const task: Task = {
   responsible: "joiner",
   waiting_on: "joiner",
   needs_link: true,
-  external_link: null,
+  shared: [],
   link_requested: false,
   needs_session: false,
   session: null,
@@ -48,6 +48,8 @@ const journey: Journey = {
   designation: "People Operations Associate",
   department: "HR",
   joining_date: "2026-01-12",
+  manager: { full_name: "Ananya Sharma", designation: "Manager", email: "a@example.com" },
+  buddy: { full_name: "Isha Menon", designation: "Engineer", email: "i@example.com" },
   current_day: 9,
   phase: "onboarding",
   completion_percent: 35,
@@ -81,10 +83,55 @@ test("the journey shows progress, the next step and who is holding things up", a
   expect(await screen.findByText("Hi Sneha")).toBeInTheDocument();
   expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "35");
   expect(screen.getByText("Do this next")).toBeInTheDocument();
-  expect(screen.getByText("Overdue for you (1)")).toBeInTheDocument();
-  expect(screen.getByText("Overdue, waiting on others (1)")).toBeInTheDocument();
-  expect(screen.getAllByText(/Waiting on IT/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/1 late step is waiting on other people/)).toBeInTheDocument();
+  const row = screen.getByRole("button", { name: /^Business Orientation/ });
+  expect(row).toHaveTextContent("Not started · Due 12 Jan · Your step");
+  expect(row).toHaveTextContent("Overdue");
+  expect(screen.getByRole("button", { name: /^Workspace Setup/ })).toHaveTextContent("Waiting on IT");
+  expect(screen.getByText("Isha Menon")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "My buddies" })).not.toBeInTheDocument();
+});
+
+test("the tips show once, and can be opened again", async () => {
+  const { user } = open("/", signedIn);
+  const tips = await screen.findByRole("region", { name: "How this works" });
+  await user.click(within(tips).getByRole("button", { name: "Got it" }));
+  expect(screen.queryByRole("region", { name: "How this works" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "How does this work?" }));
+  expect(screen.getByRole("region", { name: "How this works" })).toBeInTheDocument();
+});
+
+test("files and links from the manager are easy to find", async () => {
+  const item: SharedItem = {
+    id: "s1",
+    kind: "file",
+    title: "Team handbook",
+    url: null,
+    file_name: "handbook.pdf",
+    size_bytes: 2 * 1024 * 1024,
+    created_at: "2026-01-14T10:00:00Z",
+    task_id: "t1",
+    task_title: "Business Orientation",
+  };
+  const link: SharedItem = {
+    ...item,
+    id: "s2",
+    kind: "link",
+    title: "Wiki",
+    url: "https://example.com/wiki",
+    task_id: null,
+    task_title: null,
+  };
+  const { user } = open("/", {
+    ...signedIn,
+    "GET /me/shared": [item, link],
+    "GET /me/resources?limit=20&offset=0": [],
+  });
+  expect(await screen.findByRole("link", { name: "Wiki" })).toHaveAttribute("href", link.url);
+  expect(screen.getByText("File, 2.0 MB · For Business Orientation")).toBeInTheDocument();
+  // A file that cannot be opened says why.
+  await user.click(screen.getByRole("button", { name: "Team handbook" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Not found");
 });
 
 test("starting a task sends one keyed request, and a retry reuses the key", async () => {
@@ -97,7 +144,7 @@ test("starting a task sends one keyed request, and a retry reuses the key", asyn
       return reply({ id: "t1", status: "in_progress" });
     },
   });
-  await user.click(await screen.findByRole("button", { name: "Open task" }));
+  await user.click(await screen.findByRole("button", { name: /Open this step/ }));
   const drawer = within(screen.getByRole("dialog"));
   await user.click(drawer.getByRole("button", { name: "Start task" }));
   expect(await screen.findByText("Task started", {}, { timeout: 4000 })).toBeInTheDocument();
@@ -228,7 +275,7 @@ test("a buddy without a plan goes straight to their buddies", async () => {
     "GET /mentoring": { joiners: [], slots: [] },
   });
   expect(await screen.findByRole("heading", { name: "My buddies" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "My journey" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
 });
 
 test("signing out clears the screen", async () => {
@@ -245,22 +292,24 @@ test("signing out clears the screen", async () => {
 test("when a session ends, the next person never sees the previous person's data", async () => {
   const neverLoads = () => new Promise<Response>(() => undefined);
   let expired = false;
+  let asked = 0;
   const { user } = open("/", {
     "GET /auth/me": me,
     "GET /me/journey": () => (expired ? neverLoads() : reply(journey)),
-    "GET /me/support": () => {
+    "GET /me/shared": () => {
       if (expired) return neverLoads();
+      if (++asked === 1) return reply([]);
       expired = true;
       return reply("Please sign in again.", 401);
     },
     "POST /auth/login": { ...me, id: "u2", full_name: "Priya Nair" },
   });
   await screen.findByText("Hi Sneha");
-  await user.click(screen.getByRole("link", { name: "Support & buddy" }));
+  await user.click(screen.getByRole("link", { name: "Files and guides" }));
   await user.type(await screen.findByLabelText("Work email"), "priya@example.com");
   await user.type(screen.getByLabelText("Password"), "secret");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
-  await user.click(await screen.findByRole("link", { name: "My journey" }));
+  await user.click(await screen.findByRole("link", { name: "Home" }));
   expect(screen.getByText("Priya Nair")).toBeInTheDocument();
   expect(screen.queryByText("Hi Sneha")).not.toBeInTheDocument();
 });

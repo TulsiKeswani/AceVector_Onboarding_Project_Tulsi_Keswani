@@ -1,9 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 
-import { PAGE_SIZE, useResources, useSupport } from "../../api/hooks";
+import { PAGE_SIZE, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
-import { Badge, Card, Empty, Loaded, Pager } from "../../components/ui";
+import { Card, Empty, Loaded, Pager } from "../../components/ui";
+import { SharedList } from "../sharing/SharedList";
 
 const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "learning", title: "Learning for your role" },
@@ -11,27 +12,35 @@ const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "document", title: "Joining documents" },
 ];
 
+/** Files and links they shared, and links that came with an offer of help. */
 function FromManager() {
-  const support = useSupport();
-  const shared = support.data?.interventions.filter((item) => item.resource_url) ?? [];
-  if (shared.length === 0) return null;
+  const shared = useShared();
+  const offered = useSupport().data?.interventions.filter((item) => item.resource_url) ?? [];
   return (
-    <Card title="Shared by your manager">
-      <ul className="space-y-3">
-        {shared.map((item) => (
-          <li key={item.id}>
-            <Badge tone="brand">For you</Badge>
-            <a
-              href={item.resource_url!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1 flex items-center gap-1 font-medium text-brand underline"
-            >
-              {item.message} <ExternalLink size={14} aria-hidden className="shrink-0" />
-            </a>
-          </li>
-        ))}
-      </ul>
+    <Card title="From your manager">
+      <Loaded query={shared}>
+        {(items) =>
+          items.length + offered.length === 0 ? (
+            <p className="text-muted">Files and links your manager shares with you appear here.</p>
+          ) : (
+            <div className="space-y-2">
+              <SharedList items={items} showStep />
+              {offered.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.resource_url!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-2 font-medium text-brand underline"
+                >
+                  <ExternalLink size={16} aria-hidden className="mt-1 shrink-0" />
+                  <span className="min-w-0 break-words">{item.message}</span>
+                </a>
+              ))}
+            </div>
+          )
+        }
+      </Loaded>
     </Card>
   );
 }
@@ -40,7 +49,7 @@ export function Documents() {
   const [offset, setOffset] = useState(0);
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Documents</h1>
+      <h1 className="text-2xl font-bold">Files and guides</h1>
       <FromManager />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>

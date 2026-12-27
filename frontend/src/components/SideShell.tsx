@@ -13,7 +13,8 @@ const small =
 export function SideShell({ me, tabs, onAsk, children }: {
   me: Me;
   tabs: Tab[];
-  onAsk: () => void;
+  /** Left out for people without a plan or team to ask about. */
+  onAsk?: () => void;
   children: ReactNode;
 }) {
   const signOut = useSignOut(me);
@@ -48,16 +49,18 @@ export function SideShell({ me, tabs, onAsk, children }: {
           ))}
         </nav>
         <div className="flex items-center gap-2 px-4 pt-3 lg:flex-col lg:items-stretch lg:gap-3 lg:px-2">
-          <button
-            type="button"
-            onClick={onAsk}
-            className={`${small} bg-white text-ace-petrol hover:bg-ace-soft focus-visible:outline-white`}
-          >
-            <Sparkles size={16} aria-hidden />
-            <span>
-              Ask <span className="max-lg:hidden">a question</span>
-            </span>
-          </button>
+          {onAsk && (
+            <button
+              type="button"
+              onClick={onAsk}
+              className={`${small} bg-white text-ace-petrol hover:bg-ace-soft focus-visible:outline-white`}
+            >
+              <Sparkles size={16} aria-hidden />
+              <span>
+                Ask <span className="max-lg:hidden">a question</span>
+              </span>
+            </button>
+          )}
           <p className="text-sm max-lg:hidden">
             <span className="block font-bold">{me.full_name}</span>
             <span className="block text-white/75">{me.designation}</span>

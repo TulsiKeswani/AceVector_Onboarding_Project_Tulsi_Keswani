@@ -30,7 +30,11 @@ function FromYourTeam({ support }: { support: Support }) {
   const change = useChange();
   const { interventions, hr_notes: notes } = support;
   if (interventions.length + notes.length === 0) {
-    return <Empty>Nothing yet. Support from your manager and shared HR notes appear here.</Empty>;
+    return (
+      <Empty>
+        Nothing yet. One-to-ones and other help from your manager, and notes from HR, appear here.
+      </Empty>
+    );
   }
   const gotIt = (path: string) => (
     <Button
@@ -64,7 +68,9 @@ function FromYourTeam({ support }: { support: Support }) {
           {item.status === "open" ? (
             gotIt(`/me/interventions/${item.id}/acknowledge`)
           ) : (
-            <Badge tone="good">Seen</Badge>
+            <span className="text-sm font-semibold text-muted">
+              {item.status === "completed" ? "Done" : item.scheduled_at ? "Planned" : "Seen"}
+            </span>
           )}
         </li>
       ))}
@@ -80,7 +86,7 @@ function FromYourTeam({ support }: { support: Support }) {
             )}
           </div>
           {note.acknowledged ? (
-            <Badge tone="good">Seen</Badge>
+            <span className="text-sm font-semibold text-muted">Seen</span>
           ) : (
             gotIt(`/me/hr-notes/${note.id}/acknowledge`)
           )}
@@ -251,7 +257,7 @@ export function SupportView() {
     <Loaded query={useSupport()}>
       {(support) => (
         <div className="space-y-5">
-          <h1 className="text-2xl font-bold">Support & buddy</h1>
+          <h1 className="text-2xl font-bold">Get help</h1>
           <div className="grid gap-5 sm:grid-cols-2">
             <Person label="Your manager" person={support.manager} />
             {support.buddy ? (
@@ -266,8 +272,8 @@ export function SupportView() {
           <Card title="From your manager and HR">
             <FromYourTeam support={support} />
           </Card>
-          <PrivateToHr messages={support.hr_messages} />
           {support.buddy && <BuddySection buddyName={firstName(support.buddy.full_name)} />}
+          <PrivateToHr messages={support.hr_messages} />
           {support.feedback.length > 0 && (
             <Card title="Feedback for you">
               <ul className="divide-y divide-line">

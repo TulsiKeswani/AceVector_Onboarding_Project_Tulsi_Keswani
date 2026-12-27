@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -11,6 +11,7 @@ import { SourceNote } from "../../components/SourceNote";
 import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded } from "../../components/ui";
+import { SharedList } from "../sharing/SharedList";
 
 const relationName = { manager: "Your manager", buddy: "Your buddy", hr: "HR", it: "IT" };
 
@@ -83,8 +84,8 @@ function TaskDetails({ task }: { task: Task }) {
         <Badge tone={task.status === "completed" ? "good" : "brand"}>
           {statusName[task.status]}
         </Badge>
-        {task.is_overdue && <Badge tone={waitingOnOthers ? "neutral" : "bad"}>Overdue</Badge>}
-        {task.is_compliance && <Badge tone="warn">Mandatory</Badge>}
+        {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
+        {task.is_compliance && <Badge tone="brand">Mandatory</Badge>}
         <span className="text-muted">Due {shortDate(task.due_date)}</span>
       </div>
 
@@ -101,16 +102,6 @@ function TaskDetails({ task }: { task: Task }) {
         </p>
       )}
 
-      {task.needs_session && task.status !== "completed" && task.status !== "submitted" && (
-        <Section title="When and where">
-          {task.session ? (
-            <SessionTime session={task.session} />
-          ) : (
-            <p className="text-muted">The time will appear here once it is set.</p>
-          )}
-        </Section>
-      )}
-
       {task.feedback.length > 0 && (
         <Section title="Feedback">
           <ul className="space-y-2">
@@ -121,12 +112,6 @@ function TaskDetails({ task }: { task: Task }) {
               </li>
             ))}
           </ul>
-        </Section>
-      )}
-
-      {task.submission && (
-        <Section title="What you sent">
-          <Submission sent={task.submission} />
         </Section>
       )}
 
@@ -143,23 +128,35 @@ function TaskDetails({ task }: { task: Task }) {
         {!task.needs_link && askForLink("I need a link for this step")}
       </Section>
 
-      {(task.needs_link || task.external_link || task.link_requested) && (
-        <Section title="Link you need">
-          {task.external_link ? (
-            <a
-              href={task.external_link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 font-semibold break-all text-brand underline"
-            >
-              Open link <ExternalLink size={16} aria-hidden />
-            </a>
+      {task.needs_session && task.status !== "completed" && task.status !== "submitted" && (
+        <Section title="When and where">
+          {task.session ? (
+            <SessionTime session={task.session} />
+          ) : (
+            <p className="text-muted">The time will appear here once it is set.</p>
+          )}
+        </Section>
+      )}
+
+      {task.submission && (
+        <Section title="What you sent">
+          <Submission sent={task.submission} />
+        </Section>
+      )}
+
+      {(task.needs_link || task.shared.length > 0 || task.link_requested) && (
+        <Section title="From your manager">
+          {task.shared.length > 0 ? (
+            <SharedList items={task.shared} />
           ) : task.link_requested ? (
-            <p className="text-muted">Your manager has been asked for it. The link will appear here.</p>
+            <p className="text-muted">
+              Your manager has been asked for the link. It will appear here.
+            </p>
           ) : (
             <>
               <p className="mb-3 text-muted">
-                Your manager is asked for it 3 days before this step is due. You can also ask now.
+                You need a link for this step. Your manager is asked for it 3 days before it is due.
+                You can also ask now.
               </p>
               {askForLink("Ask manager for the link")}
             </>
