@@ -252,6 +252,8 @@ def test_groq_gets_a_second_try_when_it_ignores_the_format(ai):
         {"about": "Watch the training video, then pass the quiz."},
         {"example_text": "Write to help@example.com"},
         {"done": "See https://example.com"},
+        {"about": "Open the “Marketplace Sales Template” first."},
+        {"example_text": "Look at the table sales_2024_q1.xlsx"},
         {"steps": GUIDE["steps"][:1]},
         {"about": " "},
         {"example_title": ""},
