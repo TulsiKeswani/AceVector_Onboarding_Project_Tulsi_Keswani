@@ -72,6 +72,7 @@ acevector-onboarding/
 - **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status. `session_at` and `session_place` (always set together) say when and where a session happens, and `reminded_at` is when the manager last chased it.
 - **What is new for a joiner** (`GET /me/new`) is worked out from the records themselves: `shared_items.opened_at`, open interventions and notes, and `manager_seen_at`, `buddy_seen_at` and `hr_seen_at` on the assignment.
 - **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `private_note` (1:1s only, read only by the manager who wrote it), `status` (`open` | `acknowledged` | `completed`).
+- **`hr_calls`:** `id`, `assignment_id`, `created_by`, `topic`, `starts_at`, `place`, `status` (`planned` | `done` | `cancelled`), `changed_at`. One planned call per joiner. Never in a manager response, and the audit log leaves out the topic.
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
 - **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
 - **`escalations`:** Drafts for HR to approve: reason, message, who or what wrote it, and `status` (pending, sent, resolved or dismissed).
@@ -197,6 +198,7 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Request link | Joiner |
 | Attach link, extend due date (non-compliance) | Manager |
 | Set the time of a session | Whoever is accountable: manager or HR |
+| Schedule, change, cancel or finish an HR call | HR; seen only by HR and that joiner |
 | See upcoming meetings, and who planned each | Joiner, their own only; never the manager's private notes |
 | Confirm that a meeting took place | Whoever is accountable, and never before its set time. The joiner cannot finish it alone |
 | Send a training session for review | Joiner, only after the session was held |
