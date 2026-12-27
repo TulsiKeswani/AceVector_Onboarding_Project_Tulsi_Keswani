@@ -1,73 +1,31 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, LoaderCircle, Lock, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Check, Lock } from "lucide-react";
 
-import { api } from "../../api/client";
 import type { Task } from "../../api/types";
 import { useToast } from "../../components/Toast";
 import { Section } from "../../components/ui";
+import { PickFile } from "../sharing/PickFile";
 import { SentFiles } from "../sharing/SentFiles";
-import { ENDINGS, problemWith } from "../sharing/files";
 
 /** Papers this step still needs, by name. */
 export const missingPapers = (task: Task) =>
   task.documents_needed.filter((name) => !task.documents.some((file) => file.name === name));
 
-function PickFile({ taskId, name, again }: { taskId: string; name: string | null; again: boolean }) {
+function AddPaper({ taskId, name, again }: { taskId: string; name: string | null; again: boolean }) {
   const queries = useQueryClient();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
-  // The same file keeps its key when it is sent again, so it is never saved twice.
-  const last = useRef<{ file: string; key: string }>(null);
-  const send = async (file: File) => {
-    const refused = problemWith(file, "Take a smaller photo or scan.");
-    setProblem(refused);
-    if (refused) return;
-    const id = `${file.name}:${file.size}:${file.lastModified}`;
-    if (last.current?.file !== id) last.current = { file: id, key: crypto.randomUUID() };
-    setBusy(true);
-    try {
-      await api.upload(`/me/tasks/${taskId}/files`, last.current.key, file, name ?? "");
-      last.current = null;
-      toast("Uploaded");
-      await queries.invalidateQueries({ queryKey: ["/me/journey"] });
-    } catch (error) {
-      setProblem((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <div>
-      <label
-        className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-button border border-line bg-white px-4 text-sm font-semibold hover:bg-canvas has-focus-visible:outline-2 has-focus-visible:outline-brand ${busy ? "pointer-events-none opacity-60" : ""}`}
-      >
-        {busy ? (
-          <LoaderCircle size={16} aria-hidden className="animate-spin" />
-        ) : (
-          <Upload size={16} aria-hidden />
-        )}
-        {busy ? "Uploading" : again ? "Add another page" : "Choose file"}
-        <input
-          type="file"
-          className="sr-only"
-          accept={ENDINGS.join(",")}
-          disabled={busy}
-          aria-label={name ? `Choose a file for ${name}` : "Choose a file of your work"}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void send(file);
-          }}
-        />
-      </label>
-      {problem && (
-        <p role="alert" className="mt-1 text-sm text-bad">
-          {problem}
-        </p>
-      )}
-    </div>
+    <PickFile
+      path={`/me/tasks/${taskId}/files`}
+      paper={name ?? undefined}
+      label={again ? "Add another page" : "Choose file"}
+      about={name ? `Choose a file for ${name}` : "Choose a file of your work"}
+      tooBig="Take a smaller photo or scan."
+      onSent={() => {
+        toast("Uploaded");
+        return queries.invalidateQueries({ queryKey: ["/me/journey"] });
+      }}
+    />
   );
 }
 
@@ -90,7 +48,7 @@ export function Uploads({ task, sample }: { task: Task; sample: boolean }) {
         <SentFiles items={files} canRemove={open} />
         {open && (
           <div className="mt-2">
-            <PickFile taskId={task.id} name={null} again={files.length > 0} />
+            <AddPaper taskId={task.id} name={null} again={files.length > 0} />
           </div>
         )}
       </Section>
@@ -121,7 +79,7 @@ export function Uploads({ task, sample }: { task: Task; sample: boolean }) {
                   <p className="text-sm text-muted">Not uploaded yet</p>
                 )}
               </div>
-              {open && <PickFile taskId={task.id} name={name} again={own.length > 0} />}
+              {open && <AddPaper taskId={task.id} name={name} again={own.length > 0} />}
             </li>
           );
         })}
