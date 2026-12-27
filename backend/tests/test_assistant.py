@@ -1,10 +1,12 @@
 import json
+import uuid
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from app.models import TaskExplanation
+from app.models import TaskExplanation, TaskInstance, TemplateTask
+from app.services.guides import sync_guides, written_guide
 
 
 def _groq(content) -> httpx.Response:
@@ -146,20 +148,77 @@ def _posh(person):
     return next(t["id"] for t in tasks if t["title"].startswith("POSH"))
 
 
-def test_explanation_is_generated_once(ai, session):
-    steps = ["Open the guide.", "Finish the training.", "Send it for review."]
-    person, sent = ai("Sneha Iyer", lambda r: _groq({"steps": steps}))
-    path = f"/api/assistant/tasks/{_posh(person)}/explain"
+GUIDE = {
+    "about": "You write down how the team works.",
+    "steps": [
+        {"do": "Read the page", "how": "Look for the names of the stages."},
+        {"do": "Write one line on each", "how": "Use your own words."},
+    ],
+    "words": [{"word": "Stage", "meaning": "One part of the work."}],
+    "example_title": "A line you can copy",
+    "example_text": "Stage: [name]",
+    "done": "You have one line for each stage.",
+}
+
+
+def _own_step(person, session, **changes) -> str:
+    """A step someone made up, so there is no company guide to it."""
+    task = _posh(person)
+    definition = session.get(TaskInstance, uuid.UUID(task)).definition
+    for name, value in ({"title": "Map our stages", "resource_id": None} | changes).items():
+        setattr(definition, name, value)
+    session.execute(delete(TaskExplanation))
+    session.flush()
+    session.expire_all()
+    return f"/api/assistant/tasks/{task}/explain"
+
+
+def test_every_catalog_step_has_a_guide_and_needs_no_ai(ai, session):
+    person, sent = ai("Sneha Iyer", None)
+    session.execute(delete(TaskExplanation))
+    for task in person.get("/api/me/journey").json()["data"]["tasks"]:
+        guide = person.post(f"/api/assistant/tasks/{task['id']}/explain").json()["data"]
+        assert guide["source"] == "company" and not guide["degraded"]
+        assert len(guide["steps"]) >= 2 and all(s["do"] and s["how"] for s in guide["steps"])
+    assert sent == []
+    current = session.scalars(select(TemplateTask).where(TemplateTask.retired_at.is_(None))).all()
+    assert [t.title for t in current if not t.steps and written_guide(t) is None] == []
+
+
+def test_a_guide_is_not_used_for_a_step_that_was_rewritten(session):
+    step = session.scalars(select(TemplateTask).where(TemplateTask.key == "posh_pii_training"))
+    step = step.first()
+    assert written_guide(step) is not None
+    step.steps = ["Part one"]
+    assert written_guide(step) is None
+    step.steps, step.summary = [], "Something else entirely"
+    assert written_guide(step) is None
+
+
+def test_saved_company_guides_follow_the_file(session):
+    saved = session.scalars(select(TaskExplanation)).first()
+    right, saved.guide = saved.guide, {**saved.guide, "about": "Old text"}
+    session.flush()
+    sync_guides(session)
+    assert saved.guide == right
+
+
+def test_a_guide_from_ai_is_saved_and_reused(ai, session):
+    person, sent = ai("Sneha Iyer", lambda r: _groq(GUIDE))
+    path = _own_step(person, session)
     first, second = person.post(path).json()["data"], person.post(path).json()["data"]
-    assert first == second == {"steps": steps, "source": "groq", "degraded": False}
+    assert first == second == GUIDE | {"source": "groq", "degraded": False}
     assert len(sent) == 1
-    assert session.scalars(select(TaskExplanation)).one().steps == steps
+    assert session.scalars(select(TaskExplanation)).one().guide == GUIDE
 
 
-def test_explanation_fallback_is_not_saved(ai, session):
+def test_a_guide_by_rules_is_complete_and_not_saved(ai, session):
     person, _ = ai("Sneha Iyer", lambda r: httpx.Response(503))
-    data = person.post(f"/api/assistant/tasks/{_posh(person)}/explain").json()["data"]
-    assert data["degraded"] is True and len(data["steps"]) == 3
+    path = _own_step(person, session, steps=["Find the page", "Write it down"])
+    data = person.post(path).json()["data"]
+    assert (data["source"], data["degraded"]) == ("fallback", True)
+    does = [step["do"] for step in data["steps"]]
+    assert does[-3:] == ["Find the page", "Write it down", "Send it for review"]
     assert session.scalars(select(TaskExplanation)).all() == []
 
 
@@ -187,12 +246,21 @@ def test_groq_gets_a_second_try_when_it_ignores_the_format(ai):
     assert len(sent) == 2
 
 
-def test_invented_activities_are_not_shown(ai, session):
-    invented = ["Read the guide.", "Watch the training video.", "Pass the quiz."]
-    person, sent = ai("Sneha Iyer", lambda r: _groq({"steps": invented}))
-    data = person.post(f"/api/assistant/tasks/{_posh(person)}/explain").json()["data"]
-    assert data["degraded"] is True
-    assert "video" not in " ".join(data["steps"]).lower()
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"about": "Watch the training video, then pass the quiz."},
+        {"example_text": "Write to help@example.com"},
+        {"done": "See https://example.com"},
+        {"steps": GUIDE["steps"][:1]},
+        {"about": " "},
+        {"example_title": ""},
+    ],
+)
+def test_a_guide_with_invented_or_missing_parts_is_not_shown(ai, session, bad):
+    person, sent = ai("Sneha Iyer", lambda r: _groq(GUIDE | bad))
+    path = _own_step(person, session)
+    assert person.post(path).json()["data"]["source"] == "fallback"
     assert len(sent) == 2
     assert session.scalars(select(TaskExplanation)).all() == []
 

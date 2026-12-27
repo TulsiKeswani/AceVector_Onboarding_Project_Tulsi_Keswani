@@ -221,6 +221,10 @@ class OnboardingAssignment(RecordMixin, Base):
     status: Mapped[AssignmentStatus] = mapped_column(
         enum_type(AssignmentStatus, "status"), default=AssignmentStatus.ACTIVE
     )
+    # When the joiner last looked at each part, to show what has arrived since.
+    manager_seen_at: Mapped[datetime | None]
+    buddy_seen_at: Mapped[datetime | None]
+    hr_seen_at: Mapped[datetime | None]
 
     employee: Mapped[User] = relationship(foreign_keys=[employee_id])
     manager: Mapped[User] = relationship(foreign_keys=[manager_id])
@@ -304,6 +308,8 @@ class SharedItem(RecordMixin, Base):
     file_name: Mapped[str | None] = mapped_column(String(200))
     content_type: Mapped[str | None] = mapped_column(String(100))
     size_bytes: Mapped[int | None]
+    # When the joiner first opened it.
+    opened_at: Mapped[datetime | None]
 
 
 class Feedback(RecordMixin, Base):
@@ -373,6 +379,7 @@ class BuddyCall(RecordMixin, Base):
     status: Mapped[CallStatus] = mapped_column(
         enum_type(CallStatus, "status"), default=CallStatus.PENDING
     )
+    responded_at: Mapped[datetime | None]
 
 
 class BuddyQuestion(RecordMixin, Base):
@@ -533,7 +540,7 @@ class IdempotencyKey(RecordMixin, Base):
 
 
 class TaskExplanation(RecordMixin, Base):
-    """AI explanation of a template task, saved so it is only generated once.
+    """The guide to a template task, saved so that AI writes it only once.
 
     Built from template text alone, so it holds nothing about any person.
     """
@@ -544,7 +551,7 @@ class TaskExplanation(RecordMixin, Base):
         ForeignKey("template_tasks.id"), unique=True
     )
     source: Mapped[str] = mapped_column(String(32))
-    steps: Mapped[list[str]] = mapped_column(JSONB)
+    guide: Mapped[dict[str, Any]] = mapped_column(JSONB)
 
 
 class RateLimit(Base):

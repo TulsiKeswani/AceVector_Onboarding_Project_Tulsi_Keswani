@@ -6,6 +6,8 @@ from pydantic import BaseModel, StringConstraints
 from app.schemas.common import RequestModel
 
 Source = Literal["groq", "gemini", "fallback"]
+# "company" is text written by a person, not by AI.
+GuideSource = Literal["company", "groq", "gemini", "fallback"]
 
 
 class QuestionIn(RequestModel):
@@ -34,7 +36,28 @@ class AnswerOut(BaseModel):
     requires_human_approval: Literal[True] = True
 
 
-class ExplanationOut(BaseModel):
-    steps: list[str]
-    source: Source
+class GuideStep(RequestModel):
+    do: str
+    how: str
+
+
+class GuideWord(RequestModel):
+    word: str
+    meaning: str
+
+
+class TaskGuide(RequestModel):
+    """Everything a beginner needs to do one task."""
+
+    about: str
+    steps: list[GuideStep]
+    words: list[GuideWord]
+    # Something ready to copy. Both are empty when the task needs none.
+    example_title: str
+    example_text: str
+    done: str
+
+
+class GuideOut(TaskGuide):
+    source: GuideSource
     degraded: bool = False

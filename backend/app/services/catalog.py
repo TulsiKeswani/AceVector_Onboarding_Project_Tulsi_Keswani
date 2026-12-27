@@ -73,7 +73,7 @@ def load_catalog(path: Path = CATALOG_FILE) -> Catalog:
     return Catalog.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def _tasks_for(template: TemplateSpec, shared: list[TaskSpec]) -> list[TaskSpec]:
+def tasks_for(template: TemplateSpec, shared: list[TaskSpec]) -> list[TaskSpec]:
     unknown = template.overrides.keys() - {t.key for t in shared}
     if unknown:
         raise ValueError(f"{template.key} overrides unknown tasks: {sorted(unknown)}")
@@ -110,7 +110,7 @@ def sync_catalog(session: Session, catalog: Catalog) -> None:
     session.flush()
 
     for spec in new_specs:
-        for position, task in enumerate(_tasks_for(spec, catalog.shared_tasks), start=1):
+        for position, task in enumerate(tasks_for(spec, catalog.shared_tasks), start=1):
             session.add(
                 TemplateTask(
                     **task.model_dump(exclude={"resource"}),

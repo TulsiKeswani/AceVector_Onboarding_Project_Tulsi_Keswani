@@ -38,6 +38,7 @@ from app.models.enums import (
 )
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
+from app.services.guides import sync_guides
 from app.services.progress import SET_TIME_BEFORE, due_date_for
 from app.services.provisioning import NewJoiner, provision
 from app.services.risk import assess
@@ -284,6 +285,7 @@ def seed(session: Session, settings: Settings, *, catalog_only: bool = False) ->
     # Two seed runs at the same time wait for each other.
     session.execute(select(func.pg_advisory_xact_lock(SEED_LOCK)))
     sync_catalog(session, load_catalog())
+    sync_guides(session)
     if not catalog_only:
         data = DemoData.model_validate_json(DEMO_FILE.read_text(encoding="utf-8"))
         seed_demo(session, settings, data)

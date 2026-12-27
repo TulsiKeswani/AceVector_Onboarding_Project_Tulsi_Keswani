@@ -6,7 +6,6 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Cookie, Depends
 from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
 
 from app.ai.client import Provider, configured_providers
 from app.ai.joiner_assistant import answer_question, gather
@@ -16,8 +15,9 @@ from app.core.access import Actor, can_view_task
 from app.core.errors import ForbiddenError
 from app.core.rate_limit import check_rate
 from app.models import Resource, TaskExplanation, TaskInstance
-from app.schemas.assistant import AnswerOut, ExplanationOut, QuestionIn
+from app.schemas.assistant import AnswerOut, GuideOut, GuideSource, QuestionIn
 from app.schemas.common import Envelope, ok
+from app.services.guides import save_guide, written_guide
 from app.services.journey import own_assignment
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -74,7 +74,7 @@ def ask(
 @router.post("/tasks/{task_id}/explain")
 def explain_task(
     task_id: uuid.UUID, session: DbSession, actor: CurrentActor, providers: Providers
-) -> Envelope[ExplanationOut]:
+) -> Envelope[GuideOut]:
     task = session.get(TaskInstance, task_id)
     if task is None or not can_view_task(actor, task):
         raise ForbiddenError("This task is not available to you.")
@@ -84,18 +84,16 @@ def explain_task(
         select(TaskExplanation).where(TaskExplanation.template_task_id == definition_id)
     )
     if saved is not None:
-        return ok(ExplanationOut.model_validate(saved, from_attributes=True))
+        return ok(GuideOut.model_validate({**saved.guide, "source": saved.source}))
 
-    count_ai_use(actor)
-    facts = TaskFacts.from_definition(task.definition)
-    session.close()
-    steps, source = explain(facts, providers)
-    degraded = source == "fallback"
-    if not degraded:
-        session.execute(
-            insert(TaskExplanation)
-            .values(id=uuid.uuid4(), template_task_id=definition_id, source=source, steps=steps)
-            .on_conflict_do_nothing(index_elements=[TaskExplanation.template_task_id])
-        )
+    source: GuideSource = "company"
+    guide = written_guide(task.definition)
+    if guide is None:
+        count_ai_use(actor)
+        facts = TaskFacts.from_definition(task.definition)
+        session.close()
+        guide, source = explain(facts, providers)
+    if source != "fallback":
+        save_guide(session, definition_id, guide, source)
         session.commit()
-    return ok(ExplanationOut(steps=steps, source=source, degraded=degraded))
+    return ok(GuideOut(**guide.model_dump(), source=source, degraded=source == "fallback"))
