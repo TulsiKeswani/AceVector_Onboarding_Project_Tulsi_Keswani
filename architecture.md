@@ -197,6 +197,7 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Request link | Joiner |
 | Attach link, extend due date (non-compliance) | Manager |
 | Set the time of a session | Whoever is accountable: manager or HR |
+| See upcoming meetings, and who planned each | Joiner, their own only; never the manager's private notes |
 | Confirm that a meeting took place | Whoever is accountable, and never before its set time. The joiner cannot finish it alone |
 | Send a training session for review | Joiner, only after the session was held |
 | Remind HR, IT or the buddy about late work | Manager, once a day |
