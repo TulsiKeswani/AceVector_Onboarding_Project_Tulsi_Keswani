@@ -131,6 +131,7 @@ const confidential: Escalation = {
 const noAnswer = { rating: null, blocker_tag: null, comment: null };
 
 const detail: HrJoinerDetail = {
+  shared: [],
   ...joiner,
   phone: null,
   buddy_id: null,
@@ -183,7 +184,7 @@ const detail: HrJoinerDetail = {
       responsible: "it",
       waiting_on: "it",
       needs_link: false,
-      external_link: null,
+      shared: [],
       link_requested: false,
       needs_session: false,
       session: null,

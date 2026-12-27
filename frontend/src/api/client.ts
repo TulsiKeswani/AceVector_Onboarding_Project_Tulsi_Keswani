@@ -50,7 +50,10 @@ async function send<T>(
     throw new NetworkError();
   }
   if (response.status === 204) return { data: undefined as T };
+  return read<T>(response);
+}
 
+async function read<T>(response: Response): Promise<Payload<T>> {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = payload?.error?.message ?? "Something went wrong. Please try again.";
@@ -73,7 +76,45 @@ async function page<T>(path: string): Promise<Page<T>> {
 /** Where the browser can load a candidate's photo from. Only HR may open it. */
 export const photoUrl = (id: string) => `${baseUrl}/hr/photos/${id}`;
 
+async function upload<T>(path: string, key: string, file: File): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Idempotency-Key": key,
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      credentials: "include",
+      body: file,
+    });
+  } catch {
+    throw new NetworkError();
+  }
+  return (await read<T>(response)).data;
+}
+
+/** Fetched first, so a problem shows as a message and not as a broken page. */
+async function download(path: string, name: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, { credentials: "include" });
+  } catch {
+    throw new NetworkError();
+  }
+  if (!response.ok) await read(response);
+  const address = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = address;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(address), 10_000);
+}
+
 export const api = {
+  upload,
+  download,
   page,
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),

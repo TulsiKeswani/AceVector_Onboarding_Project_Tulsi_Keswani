@@ -25,6 +25,7 @@ import type {
   SampleAccount,
   Saved,
   SentNote,
+  SharedItem,
   SuggestedNote,
   Support,
   TeamFigures,
@@ -35,8 +36,8 @@ import type {
   WorkItem,
 } from "./types";
 
-function useData<T>(path: string) {
-  return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path) });
+function useData<T>(path: string, enabled = true) {
+  return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path), enabled });
 }
 
 /** The signed-in person, or null when signed out. */
@@ -57,8 +58,9 @@ export function useMe() {
 
 export const useSampleAccounts = () => useData<SampleAccount[]>("/auth/samples");
 export const useJourney = () => useData<Journey>("/me/journey");
-export const useSupport = () => useData<Support>("/me/support");
-export const useSurveys = () => useData<Survey[]>("/me/surveys");
+export const useSupport = (on = true) => useData<Support>("/me/support", on);
+export const useShared = () => useData<SharedItem[]>("/me/shared");
+export const useSurveys = (on = true) => useData<Survey[]>("/me/surveys", on);
 export const useBuddyThread = () => useData<BuddyThread>("/me/buddy");
 export const useMentoring = () => useData<Mentoring>("/mentoring");
 

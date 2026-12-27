@@ -16,6 +16,8 @@ import {
   supportName,
 } from "../../components/format";
 import { Avatar, Badge, Button, Card, Empty, Loaded, Tabs, inputStyle } from "../../components/ui";
+import { ShareForm } from "../sharing/ShareForm";
+import { SharedList } from "../sharing/SharedList";
 import { History } from "../staff/History";
 import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
@@ -80,6 +82,7 @@ function Plan({ joiner, taskId }: { joiner: JoinerDetail; taskId: string | null 
               task={task}
               joinerName={firstName(joiner.full_name)}
               open={task.id === taskId}
+              share={{ assignmentId: joiner.assignment_id, canShareFiles: joiner.can_share_files }}
             />
           ))}
         </div>
@@ -145,6 +148,33 @@ function Help({ joiner }: { joiner: JoinerDetail }) {
             </li>
           ))}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Everything given so far. New ones here are for the whole plan; steps have their own button. */
+function FilesAndLinks({ joiner }: { joiner: JoinerDetail }) {
+  const [sharing, setSharing] = useState(false);
+  const name = firstName(joiner.full_name);
+  return (
+    <Card title="Files and links">
+      {joiner.shared.length > 0 ? (
+        <SharedList items={joiner.shared} removeFrom={joiner.assignment_id} showStep />
+      ) : (
+        !sharing && <p className="text-muted">Give {name} guides, slides or links to read.</p>
+      )}
+      {sharing ? (
+        <ShareForm
+          assignmentId={joiner.assignment_id}
+          name={name}
+          canShareFiles={joiner.can_share_files}
+          onDone={() => setSharing(false)}
+        />
+      ) : (
+        <Button look="secondary" className="mt-4" onClick={() => setSharing(true)}>
+          Share files or links
+        </Button>
       )}
     </Card>
   );
@@ -377,6 +407,7 @@ export function JoinerView() {
               </div>
               <div className={`min-w-0 space-y-5 ${taskId ? "" : "max-lg:order-first"}`}>
                 <Help joiner={joiner} />
+                <FilesAndLinks joiner={joiner} />
                 <div ref={wanted === "one_on_one" ? showCard : undefined}>
                   <OneOnOnes joiner={joiner} planNow={wanted === "one_on_one"} />
                 </div>

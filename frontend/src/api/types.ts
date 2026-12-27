@@ -60,6 +60,20 @@ export interface Feedback {
   created_at: string;
 }
 
+/** A file or link from the manager. */
+export interface SharedItem {
+  id: string;
+  kind: "link" | "file";
+  title: string;
+  url: string | null;
+  file_name: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  /** Empty when it is for the whole plan. */
+  task_id: string | null;
+  task_title: string | null;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -77,7 +91,7 @@ export interface Task {
   responsible: Party;
   waiting_on: Party | null;
   needs_link: boolean;
-  external_link: string | null;
+  shared: SharedItem[];
   link_requested: boolean;
   /** Held at a set time. `session` is empty until someone sets it. */
   needs_session: boolean;
@@ -97,6 +111,8 @@ export interface Journey {
   designation: string;
   department: string;
   joining_date: string;
+  manager: PersonCard;
+  buddy: PersonCard | null;
   current_day: number;
   phase: Phase;
   completion_percent: number;
@@ -307,6 +323,9 @@ export interface HistoryEvent {
 }
 
 export interface JoinerDetail extends JoinerCard {
+  /** What the manager gave them, newest first. */
+  shared: SharedItem[];
+  can_share_files: boolean;
   email: string;
   department: string;
   tasks: Task[];
@@ -585,6 +604,8 @@ export interface SentNote {
 }
 
 export interface HrJoinerDetail extends HrJoiner {
+  /** What the manager gave them, newest first. */
+  shared: SharedItem[];
   phone: string | null;
   buddy_id: string | null;
   template_key: string;

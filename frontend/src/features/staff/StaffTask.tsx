@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useChange } from "../../api/hooks";
@@ -7,13 +7,15 @@ import { dateAndTime, dayOf, partName, shortDate, statusName } from "../../compo
 import { SessionForm, SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, inputStyle } from "../../components/ui";
+import { ShareForm } from "../sharing/ShareForm";
+import { SharedList } from "../sharing/SharedList";
 
 interface ActionText {
   label: string;
   success: string;
   /** What to fill in before saving. No fields means one click. */
   text?: string;
-  fields?: ("text" | "link" | "due_date" | "status")[];
+  fields?: ("text" | "due_date" | "status")[];
 }
 
 const actionText: Partial<Record<TaskAction, ActionText>> = {
@@ -29,7 +31,7 @@ const actionText: Partial<Record<TaskAction, ActionText>> = {
   submit: { label: "Send for review", success: "Sent for review", fields: ["text"] },
   set_session: { label: "Set a time", success: "Time saved", fields: [] },
   remind: { label: "Send a reminder", success: "Reminder sent" },
-  attach_link: { label: "Add link", success: "Link added", fields: ["link"] },
+  attach_link: { label: "Share files or links", success: "Shared", fields: [] },
   extend: {
     label: "Move due date",
     success: "Due date moved",
@@ -70,12 +72,6 @@ function ActionForm({ task, action, onDone }: {
         change.save({ path: `/tasks/${task.id}/${action}`, body: values, success }, onDone);
       }}
     >
-      {fields.includes("link") && (
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Link</span>
-          <input type="url" placeholder="https://" maxLength={2048} {...input("link")} />
-        </label>
-      )}
       {fields.includes("due_date") && (
         <label className="block">
           <span className="mb-1 block text-sm font-medium">New due date</span>
@@ -124,8 +120,10 @@ function waitingName(party: Party, viewer: "manager" | "hr", joinerName: string)
 }
 
 /** One task as the manager or HR sees it, with what they can do about it. */
-export function StaffTask({ task, viewer, joinerName, open }: {
+export function StaffTask({ task, viewer, joinerName, open, share }: {
   task: Task;
+  /** Only for the manager, who can give files and links. */
+  share?: { assignmentId: string; canShareFiles: boolean };
   viewer: "manager" | "hr";
   joinerName: string;
   open: boolean;
@@ -145,7 +143,6 @@ export function StaffTask({ task, viewer, joinerName, open }: {
     // Once a day, and only when it is late.
     .filter((name) => name !== "remind" || (task.is_overdue && !remindedToday));
   const labelOf = (name: TaskAction) => {
-    if (name === "attach_link" && task.external_link) return "Change link";
     if (name === "set_session" && task.session) return "Change time";
     // HR looks after IT's work, as IT does not sign in.
     if (name === "remind") return task.waiting_on === "buddy" ? "Remind the buddy" : "Remind HR";
@@ -187,21 +184,16 @@ export function StaffTask({ task, viewer, joinerName, open }: {
             {remindedToday ? "today" : `on ${dayOf(task.reminded_at)}`}.
           </p>
         )}
-        {task.link_requested && !task.external_link && (
+        {task.link_requested && task.shared.length === 0 && (
           <p className="mt-2 font-medium">
             {joinerName} needs a link from {viewer === "manager" ? "you" : "their manager"} for this
             step.
           </p>
         )}
-        {task.external_link && (
-          <a
-            href={task.external_link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex items-center gap-1 font-medium break-all text-brand underline"
-          >
-            Link for this step <ExternalLink size={14} aria-hidden />
-          </a>
+        {task.shared.length > 0 && (
+          <div className="mt-3">
+            <SharedList items={task.shared} removeFrom={share?.assignmentId} />
+          </div>
         )}
         {task.is_compliance && task.status !== "completed" && (
           <p className="mt-2 text-sm text-muted">
@@ -227,6 +219,8 @@ export function StaffTask({ task, viewer, joinerName, open }: {
           </div>
         ) : form === "set_session" ? (
           <SessionForm task={task} onDone={() => setForm(null)} />
+        ) : form === "attach_link" && share ? (
+          <ShareForm {...share} taskId={task.id} name={joinerName} onDone={() => setForm(null)} />
         ) : form ? (
           <ActionForm task={task} action={form} onDone={() => setForm(null)} />
         ) : (

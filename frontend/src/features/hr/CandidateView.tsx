@@ -23,6 +23,7 @@ import { Badge, Button, Card, Empty, Loaded, Tabs } from "../../components/ui";
 import { History } from "../staff/History";
 import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
+import { SharedList } from "../sharing/SharedList";
 import { StaffTask } from "../staff/StaffTask";
 import { DraftEscalation, Reassign, SwitchTemplate, WelcomeEmail } from "./CandidateActions";
 import { CandidatePhoto } from "./CandidatePhoto";
@@ -356,6 +357,11 @@ function FeedbackTab({ joiner }: { joiner: HrJoinerDetail }) {
           </p>
         </Card>
       </div>
+      {joiner.shared.length > 0 && (
+        <Card title="Files and links from their manager">
+          <SharedList items={joiner.shared} showStep />
+        </Card>
+      )}
       <Card title="Notes to their manager">
         {writing ? (
           <NoteForm

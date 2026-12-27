@@ -1,12 +1,5 @@
 import type { Band, Blocker, CallStatus, Intervention, Party, Phase, Stage, TaskStatus, Visibility } from "../api/types";
 
-export const phaseName: Record<Phase, string> = {
-  pre_joining: "Before you join",
-  onboarding: "Your first 30 days",
-  post_onboarding: "Day 31 to 90",
-};
-
-/** The same phases, worded for staff looking at someone else's plan. */
 export const stageName: Record<Phase, string> = {
   pre_joining: "Before joining",
   onboarding: "First 30 days",
@@ -155,4 +148,8 @@ export const dayOf = (moment: string) => dayFormat.format(new Date(moment));
 export const dateAndTime = (moment: string) => timeFormat.format(new Date(moment));
 const clockFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
 export const timeOf = (moment: string) => clockFormat.format(new Date(moment));
+export const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 export const firstName = (name: string) => name.split(" ")[0] ?? name;

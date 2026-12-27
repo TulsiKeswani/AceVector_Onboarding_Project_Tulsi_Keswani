@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
 import type { ActionItem, Alert, JoinerCard, JoinerDetail, Me, Task } from "../api/types";
@@ -60,7 +61,7 @@ const task: Task = {
   responsible: "joiner",
   waiting_on: "manager",
   needs_link: true,
-  external_link: null,
+  shared: [],
   link_requested: true,
   needs_session: false,
   session: null,
@@ -73,6 +74,8 @@ const task: Task = {
 };
 
 const joiner: JoinerDetail = {
+  shared: [],
+  can_share_files: true,
   ...card,
   email: "sneha.iyer@example.com",
   department: "HR",
@@ -385,4 +388,62 @@ test("a manager sets a session time, and reminds HR once about late work", async
     ],
     [expect.stringContaining("/tasks/s2/remind"), null],
   ]);
+});
+
+test("several files and links are shared at once, and a failed file can be sent again", async () => {
+  let attempts = 0;
+  const { user, calls } = open(`/manager/joiners/${joiner.assignment_id}`, {
+    ...signedIn,
+    [`GET /manager/joiners/${joiner.assignment_id}`]: joiner,
+    [`POST /manager/joiners/${joiner.assignment_id}/files`]: () => {
+      attempts += 1;
+      return attempts === 2 ? reply("Try again soon.", 503) : reply({ id: "s", status: "shared" });
+    },
+    [`POST /manager/joiners/${joiner.assignment_id}/links`]: { id: "a", status: "shared" },
+  });
+  const card = within(
+    (await screen.findByRole("heading", { name: "Files and links" })).closest("section")!,
+  );
+  await user.click(card.getByRole("button", { name: "Share files or links" }));
+  const pdf = (name: string) => new File(["%PDF-"], name, { type: "application/pdf" });
+  await user.upload(card.getByLabelText("Choose files"), [pdf("a.pdf"), pdf("b.pdf")]);
+  await user.type(card.getByLabelText("Link 1"), "https://example.com/a");
+  await user.type(card.getByLabelText("Name of link 1"), "Wiki");
+  await user.click(card.getByRole("button", { name: "Add another link" }));
+  await user.type(card.getByLabelText("Link 2"), "https://example.com/b");
+  await user.click(card.getByRole("button", { name: /^Share with/ }));
+
+  // Only the one that failed stays, with its reason.
+  expect(await card.findByText("Try again soon.")).toBeInTheDocument();
+  expect(card.queryByText("a.pdf")).not.toBeInTheDocument();
+  const links = calls("POST").filter(([url]) => String(url).endsWith("/links"));
+  expect(JSON.parse(links[0]![1].body as string)).toEqual({
+    task_id: null,
+    links: [
+      { title: "Wiki", url: "https://example.com/a" },
+      { title: "", url: "https://example.com/b" },
+    ],
+  });
+  await user.click(card.getByRole("button", { name: /^Share with/ }));
+  await waitFor(() =>
+    expect(card.queryByRole("button", { name: "Add another link" })).not.toBeInTheDocument(),
+  );
+  const keys = calls("POST")
+    .filter(([url]) => String(url).endsWith("/files"))
+    .map(([, o]) => (o.headers as Record<string, string>)["Idempotency-Key"]);
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).toBe(keys[1]);
+});
+
+test("a file of the wrong kind is stopped before it is sent", async () => {
+  const { user } = open(`/manager/joiners/${joiner.assignment_id}`, {
+    ...signedIn,
+    [`GET /manager/joiners/${joiner.assignment_id}`]: joiner,
+  });
+  const card = (await screen.findByRole("heading", { name: "Files and links" })).closest("section")!;
+  await user.click(within(card).getByRole("button", { name: "Share files or links" }));
+  const upload = userEvent.setup({ applyAccept: false });
+  await upload.upload(screen.getByLabelText("Choose files"), new File(["x"], "run.exe"));
+  expect(screen.getByText(/Only PDF, Word/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Share with/ })).toBeDisabled();
 });
