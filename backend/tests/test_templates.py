@@ -103,6 +103,9 @@ def test_steps_are_checked(hr):
         {"informed": ["buddy"]},  # Already consulted.
         {"title": " "},
         {"survey_checkpoint": 30},
+        {"documents": ["Address proof"]},  # Nobody would check it.
+        {"documents": ["Address proof", "address proof"], "requires_review": True},
+        {"documents": ["Address proof"], "requires_review": True, "responsible": "hr"},
     ):
         assert hr.change(path, STEP | bad).status_code == 422, bad
     assert (
