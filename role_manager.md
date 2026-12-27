@@ -17,7 +17,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
    * **Verify / Rework:** the joiner's note on what they did, and a link to the work if they added one, show above the buttons. `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
    * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
    * **Exception Overrides:** `Not Started` / `In Progress` / `Completed` requiring an explicit `override_reason` and writing an immutable `audit_logs` record.
-5. **Links:** a step that needs a link asks the manager by itself 3 days before it is due. The link then appears inside the joiner's task. Due dates move only through an explicit, logged extension on non-mandatory tasks.
+5. **Links:** when a plan says the manager gives something for a step, such as a repository link, it asks them for it by name 3 days before it is due. The link then appears inside the joiner's task. Due dates move only through an explicit, logged extension on non-mandatory tasks.
    * **Sessions:** the manager sets the time and place of the sessions they are accountable for (role training, buddy lunch). A meeting without a review is marked as done by whoever held it, not by the joiner.
    * **Reminders:** `Remind HR` or `Remind the buddy` on late work that someone else holds up, once a day. "Raise it with IT or HR" in Offer support also reaches HR.
 6. **1:1s:** plan, change the time, keep a private note, mark as done. HR sees only the date and status.

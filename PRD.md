@@ -46,7 +46,7 @@
 * **Joiner Page:** Tasks by phase with their owner, shared check-ins, 1:1s with private notes, feedback, and audit timeline.
 * **Overdue & Manager-Owned (`R`/`A`) Queue:** Separates joiner delays from manager-owned milestones (*Day-15 1:1*, *Approve Starter Goal*).
 * **Review Queue & Status Controls:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback); exception overrides require `override_reason` + audit log.
-* **JIT Link Attachment & Explicit Extensions:** 1-click link attachment for `is_dynamic_slot` tasks; audit-logged extensions for non-compliance tasks.
+* **JIT Link Attachment & Explicit Extensions:** 1-click link attachment for tasks whose plan says the manager or HR gives something; audit-logged extensions for non-compliance tasks.
 * **Support / Intervention Modal:** Allocates `one_on_one`, `resource`, `buddy_pairing`, or `escalation` without altering the base RACI template.
 * **Deduplicated Risk Alerts Tab:** `Open` -> `Support Sent` -> `Resolved` lifecycle with `1-Click` actions and human-approved escalation proposals.
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
