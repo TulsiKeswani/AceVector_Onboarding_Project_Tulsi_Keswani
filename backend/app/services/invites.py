@@ -30,8 +30,8 @@ INVITE_LIFETIME = timedelta(hours=48)
 _EXPLAIN = {
     EmailResult.SENT: "The welcome email is on its way.",
     EmailResult.NOT_SET_UP: "Email is not set up yet. Create a link and send it yourself.",
-    EmailResult.NOT_ALLOWED: "This demo site only emails approved addresses. "
-    "Create a link and send it yourself.",
+    EmailResult.NOT_ALLOWED: "The sample account only emails approved addresses. "
+    "Sign in with a password, or create a link and send it yourself.",
     EmailResult.TIMED_OUT: "The email service took too long, so we cannot be sure it was sent. "
     "Ask the joiner, or send it again.",
     EmailResult.BUSY: "The email service is at its limit. Try again later.",
@@ -85,7 +85,7 @@ def email_link(
     assignment.employee.invite_status = InviteStatus.FAILED
     # Saves the link and frees the database connection before waiting for the email service.
     session.commit()
-    result = mailer.send(message)
+    result = mailer.send(message, with_password=actor.with_password)
     return _finish(session, actor, assignment, result)
 
 

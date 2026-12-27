@@ -99,12 +99,13 @@ class Settings(BaseSettings):
                     raise ValueError(f"Set {name.upper()}, because BREVO_API_KEY is set")
         return self
 
-    def may_email(self, address: str) -> bool:
-        """With DEMO_SIGN_IN on anyone can act as HR, so only listed addresses get email.
+    def may_email(self, address: str, *, with_password: bool) -> bool:
+        """HR signed in with a password may email anyone. With DEMO_SIGN_IN on, anyone can open the
+        sample HR account without one, and then only listed addresses get email.
 
         Otherwise a stranger could use this site to send email to other strangers.
         """
-        if not self.demo_sign_in:
+        if with_password or not self.demo_sign_in:
             return True
         allowed = {a.strip().lower() for a in self.email_allowed_recipients.split(",")} - {""}
         address = address.lower()

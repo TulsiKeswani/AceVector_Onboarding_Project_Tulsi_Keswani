@@ -18,12 +18,14 @@ class Actor:
 
     id: uuid.UUID
     role: UserRole
+    # False for a sample account, which anyone can open without a password.
+    with_password: bool = False
 
     @classmethod
-    def from_user(cls, user: User) -> "Actor":
+    def from_user(cls, user: User, *, with_password: bool = False) -> "Actor":
         if not user.is_active:
             raise ForbiddenError("This account is not active.")
-        return cls(id=user.id, role=user.role)
+        return cls(id=user.id, role=user.role, with_password=with_password)
 
 
 class Relationship(StrEnum):

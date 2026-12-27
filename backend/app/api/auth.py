@@ -41,10 +41,12 @@ def _address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _start_session(response: Response, user: User, settings: Settings) -> None:
+def _start_session(
+    response: Response, user: User, settings: Settings, *, with_password: bool
+) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        create_token(user.id, settings),
+        create_token(user.id, settings, with_password=with_password),
         max_age=settings.session_hours * 3600,
         path="/api",
         httponly=True,
@@ -65,7 +67,7 @@ def login(
     if user is None or not valid or not user.is_active:
         raise UnauthenticatedError("That email and password do not match.")
 
-    _start_session(response, user, settings)
+    _start_session(response, user, settings, with_password=True)
     return ok(_describe(session, user, settings))
 
 
@@ -80,7 +82,7 @@ def accept_invite(
     """A new joiner sets their first password and is signed in."""
     check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
     user = invites.accept(session, body.token, body.password)
-    _start_session(response, user, settings)
+    _start_session(response, user, settings, with_password=True)
     return ok(_describe(session, user, settings))
 
 
@@ -99,7 +101,7 @@ def sample_sign_in(
         raise NotFoundError("Sample accounts are off.")
     check_rate("sample-address", _address(request), 50, LOGIN_WINDOW)
     user = samples.sample_user(session, body.key)
-    _start_session(response, user, settings)
+    _start_session(response, user, settings, with_password=False)
     return ok(_describe(session, user, settings))
 
 

@@ -44,7 +44,7 @@ services:
         sync: false
       - key: EMAIL_FROM_NAME
         value: AceVector Onboarding
-      # While DEMO_SIGN_IN is on, emails go only to these addresses.
+      # While DEMO_SIGN_IN is on, the sample HR account emails only these addresses.
       - key: EMAIL_ALLOWED_RECIPIENTS
         sync: false
       # The website below. The links inside emails open it.

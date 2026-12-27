@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.access import Actor
 from app.core.database import session_factory
 from app.core.errors import ConflictError, UnauthenticatedError
-from app.core.security import read_token
+from app.core.security import SignIn, read_token
 from app.core.settings import Settings, get_settings
 from app.models import IdempotencyKey, User
 from app.schemas.common import Saved
@@ -30,14 +30,20 @@ Offset = Annotated[int, Query(ge=0)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def get_current_user(
-    session: DbSession,
+def get_sign_in(
     settings: AppSettings,
     token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
-) -> User:
+) -> SignIn:
     if token is None:
         raise UnauthenticatedError("Please sign in.")
-    user = session.get(User, read_token(token, settings))
+    return read_token(token, settings)
+
+
+CurrentSignIn = Annotated[SignIn, Depends(get_sign_in)]
+
+
+def get_current_user(session: DbSession, sign_in: CurrentSignIn) -> User:
+    user = session.get(User, sign_in.user_id)
     if user is None or not user.is_active:
         raise UnauthenticatedError("Please sign in again.")
     return user
@@ -46,8 +52,8 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-def get_actor(user: CurrentUser) -> Actor:
-    return Actor.from_user(user)
+def get_actor(user: CurrentUser, sign_in: CurrentSignIn) -> Actor:
+    return Actor.from_user(user, with_password=sign_in.with_password)
 
 
 CurrentActor = Annotated[Actor, Depends(get_actor)]

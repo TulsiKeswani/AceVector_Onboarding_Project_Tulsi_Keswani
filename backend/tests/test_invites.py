@@ -1,16 +1,19 @@
 """Welcome emails: what they hold, what happens when they fail, and who may cause one."""
 
 import json
+import uuid
 
 import httpx
 import pytest
 from sqlalchemy import select
 
-from app.api.hr import get_mailer
+from app.api.hr import _count_email, get_mailer
+from app.core.access import Actor
 from app.core.settings import Settings
 from app.email import client as email_client
 from app.email.client import Email, EmailResult, Mailer
 from app.models import AuditLog, User
+from app.models.enums import UserRole
 
 SITE = "https://onboarding.example.com"
 SETUP = {
@@ -182,6 +185,35 @@ def test_visitors_of_the_public_demo_cannot_email_strangers(mail, settings):
     assert len(sent) == 2
 
 
+def test_hr_with_a_password_can_email_anyone_while_the_sample_cannot(
+    mail, browser, settings, session
+):
+    _, sent = mail(demo_sign_in=True, email_allowed_recipients="me@example.org")
+    visitor, hr = browser(), browser()
+    assert visitor.post("/api/auth/sample", json={"key": "hr"}).status_code == 200
+    person = session.scalars(select(User).where(User.full_name == "Meera Nair")).one()
+    login = {"email": person.email, "password": settings.demo_password.get_secret_value()}
+    assert hr.post("/api/auth/login", json=login).status_code == 200
+
+    saved = _add(visitor, settings)
+    assert (saved["status"], sent) == ("invite_failed", [])
+    path = f"/api/hr/joiners/{saved['id']}/invite-email"
+    assert "sample account" in visitor.post(path).json()["data"]["message"]
+    # The same person, joiner and address. Only the way they signed in differs.
+    assert hr.post(path).json()["data"]["status"] == "sent"
+    assert _add(hr, settings, email="someone@example.net")["status"] == "invite_sent"
+    assert len(sent) == 2
+
+
+def test_visitors_cannot_use_up_the_emails_of_hr_with_a_password(monkeypatch):
+    counted = []
+    monkeypatch.setattr("app.api.hr.check_rate", lambda kind, *_: counted.append(kind))
+    person = uuid.uuid4()
+    for with_password in (False, True):
+        _count_email(Actor(person, UserRole.HR, with_password), uuid.uuid4())
+    assert counted[1] != counted[3]
+
+
 def test_emails_are_limited(browser, settings, session):
     hr = browser("Meera Nair")
     joiner = _add(hr, settings, send_invite=False)["id"]
@@ -214,4 +246,4 @@ def test_a_key_needs_its_other_settings(missing):
 def test_a_mailer_without_a_key_sends_nothing(settings):
     http = httpx.Client(transport=httpx.MockTransport(lambda _: pytest.fail("sent")))
     email = Email("a@example.com", "A", "Hi", "<p>Hi</p>", "Hi")
-    assert Mailer(http, settings).send(email) == EmailResult.NOT_SET_UP
+    assert Mailer(http, settings).send(email, with_password=True) == EmailResult.NOT_SET_UP

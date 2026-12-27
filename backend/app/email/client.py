@@ -39,11 +39,12 @@ class Mailer:
     http: httpx.Client
     settings: Settings
 
-    def send(self, email: Email) -> EmailResult:
+    def send(self, email: Email, *, with_password: bool) -> EmailResult:
+        """`with_password` says whether the sender proved who they are."""
         settings = self.settings
         if settings.brevo_api_key is None:
             return EmailResult.NOT_SET_UP
-        if not settings.may_email(email.to_address):
+        if not settings.may_email(email.to_address, with_password=with_password):
             return EmailResult.NOT_ALLOWED
         request: dict[str, Any] = {
             "url": f"{settings.brevo_base_url}/smtp/email",

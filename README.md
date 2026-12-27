@@ -101,7 +101,7 @@ When HR adds a candidate, a welcome email goes out through [Brevo](https://www.b
 
 Email needs these settings, explained in [.env.example](.env.example): `BREVO_API_KEY`, `BREVO_BASE_URL`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `WEBSITE_URL`. Without them, candidates are still added. The invite shows "Email failed" and HR can copy the link.
 
-While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so emails go only to `EMAIL_ALLOWED_RECIPIENTS`.
+While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so it emails only `EMAIL_ALLOWED_RECIPIENTS`. HR signed in with a password can email anyone.
 
 ## Deploying
 

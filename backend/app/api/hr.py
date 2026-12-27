@@ -89,7 +89,9 @@ AppMailer = Annotated[Mailer, Depends(get_mailer)]
 def _count_email(actor: Actor, assignment_id: uuid.UUID) -> None:
     hour = timedelta(hours=1)
     check_rate("invite-email-joiner", str(assignment_id), EMAILS_PER_JOINER, hour)
-    check_rate("invite-email-sender", str(actor.id), EMAILS_PER_HOUR, hour)
+    # Visitors on the sample account share it, so they must not use up the real HR person's emails.
+    kind = "invite-email-sender" if actor.with_password else "invite-email-sample"
+    check_rate(kind, str(actor.id), EMAILS_PER_HOUR, hour)
 
 
 def require_hr(actor: CurrentActor) -> None:
