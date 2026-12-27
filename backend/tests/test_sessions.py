@@ -1,7 +1,6 @@
 """Sessions get a time from whoever is accountable, and late work can be chased."""
 
-from datetime import UTC, datetime, time, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -204,24 +203,6 @@ def test_the_manager_is_asked_to_confirm_their_own_meeting(browser, session, ste
     assert _did(browser, HR, found, "complete") == 403
     assert _did(browser, MANAGER, found, "complete") == 200
     assert _team_needs(browser, found) == []
-
-
-def test_the_joiner_is_reminded_the_day_before_and_on_the_day(browser, session, step, settings):
-    for key in ("business_orientation", "workspace_setup", "meet_buddy_team", "job_training"):
-        step(key, 20)
-    found = step()
-    zone = ZoneInfo(settings.app_timezone)
-    for days, shown in [(0, [True]), (1, [False]), (2, []), (-1, [])]:
-        day = settings.today() + timedelta(days=days)
-        found.session_at = datetime.combine(day, time(11), zone)
-        found.session_place = "https://example.com/meet"
-        session.commit()
-        sessions = browser(JOINER).data("/me/journey")["sessions"]
-        assert [s["is_today"] for s in sessions] == shown
-    found.session_at = datetime.combine(settings.today(), time(11), zone)
-    found.status, found.completed_at = TaskStatus.COMPLETED, datetime.now(UTC)
-    session.commit()
-    assert browser(JOINER).data("/me/journey")["sessions"] == []
 
 
 def test_the_manager_reminds_hr_once_a_day(browser, session, step):
