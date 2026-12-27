@@ -10,14 +10,16 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 
 ## 2. Core Features
 
-**Home, built for a first visit:** progress, today's sessions, one step to do next, three short tips (once), then the plan by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. Manager, buddy and the newest files sit beside it.
+**One bar at the top** holds every page in a centred capsule: Home, Files, Manager, Buddy, HR and Check-ins. A red number shows how much is new on each, until the joiner opens it. There is no side menu.
+
+**Home, built for a first visit:** progress, today's sessions, one step to do next, a numbered list of what is new, three short tips (once), then the plan by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. Manager and buddy sit beside it.
 
 1. **Top Pace & Phase Header (No Leaderboard):** Displays joining date, current day/phase (`Pre-joining`, `Onboarding D1–30`, `Post-onboarding D31–90`), completion %, personal pace vs. expected baseline, and an AI Backlog Guard brief.
 2. **Onboarding Timeline & Tasks Tab:**
    * Shows scheduled tasks alongside a **Red Overdue / Backlog Banner** (missed tasks stay flagged; future days are never silently rewritten).
    * Distinguishes joiner-actionable tasks from **Manager-owned (`R`/`A`) milestones** (e.g., *Day-15 1:1*, *Goal Approval*), which render read-only as `Waiting on Manager`.
 3. **Contextual Task Drawer (Micro-Guide):**
-   * Plain-language summary (*What to do*), required links/resources, **RACI contact tags** (*Who to ask*), 1-click **Explain Steps (AI)**, and the link the step needs. The manager is asked for it by itself 3 days before the step is due, and the joiner can ask sooner. Tasks that need approval are sent with a short note on what was done and an optional link. If changes are asked for, the feedback and the earlier note are there to edit and send again. Sessions show when and where they are, and today's and tomorrow's appear at the top of the journey.
+   * Plain-language summary (*What to do*), required links/resources, **RACI contact tags** (*Who to ask*), a **full beginner's guide** shown straight away (what this is, how to do it in steps that can be ticked off, difficult words, an example to copy, and when it is done), and the link the step needs. The manager is asked for it by itself 3 days before the step is due, and the joiner can ask sooner. Tasks that need approval are sent with a short note on what was done and an optional link. If changes are asked for, the feedback and the earlier note are there to edit and send again. Sessions show when and where they are, and today's and tomorrow's appear at the top of the journey.
 4. **Support, Buddy & Feedback Hub Tab:**
    * Manager & Buddy cards, Manager interventions (`1:1`, extra KT/resources, feedback notes), and HR notes that HR explicitly shared with the joiner, with `Acknowledge / Got it` toggles.
    * **Buddy Q&A** (`Ask Buddy`) and **Schedule Buddy Call** slot picker against the Buddy's published availability.

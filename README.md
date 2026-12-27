@@ -46,7 +46,7 @@ For a public demo, set `DEMO_SIGN_IN=true`. The first page explains the product 
 
 To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 
-Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates and resources without demo people.
+Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates, resources and task guides without demo people.
 
 ## Check your changes
 
