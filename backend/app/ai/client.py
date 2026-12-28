@@ -62,7 +62,10 @@ class GroqProvider:
             },
         )
         response.raise_for_status()
-        return str(response.json()["choices"][0]["message"]["content"])
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise ValueError("The answer was cut off.")
+        return str(choice["message"]["content"])
 
 
 @dataclass(frozen=True)
