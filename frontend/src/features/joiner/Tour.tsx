@@ -33,7 +33,7 @@ const stops: Stop[] = [
   {
     at: "plan",
     title: "Your full plan is here",
-    text: "You do not need to read it now. Open it when you want to see what comes later.",
+    text: "You do not need to read it now. Open it when you want to see what comes later, or see every step in one table.",
   },
   {
     at: "tab:/documents",

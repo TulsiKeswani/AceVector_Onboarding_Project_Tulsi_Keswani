@@ -60,6 +60,7 @@ const task: Task = {
   requires_review: true,
   survey_checkpoint: null,
   responsible: "joiner",
+  accountable: "manager",
   waiting_on: "manager",
   materials: [{ title: "Repository link", given_by: "manager", url: null, file_id: null, file_name: null, size_bytes: null, given: false, can_give: true }],
   shared: [],

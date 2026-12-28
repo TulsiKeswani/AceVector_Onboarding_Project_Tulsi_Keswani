@@ -30,6 +30,7 @@ const task: Task = {
   requires_review: false,
   survey_checkpoint: null,
   responsible: "joiner",
+  accountable: "manager",
   waiting_on: "joiner",
   materials: [{ title: "Repository link", given_by: "manager", url: null, file_id: null, file_name: null, size_bytes: null, given: false, can_give: false }],
   shared: [],
@@ -137,6 +138,47 @@ test("Home shows today, then what is late and how to finish it, and keeps the pl
   expect(await screen.findByRole("textbox", { name: "Private message to HR" })).toHaveValue(
     "Hello, My “POSH Training” is still pending, and no time has been set. Could you please plan it and tell me when it is?",
   );
+});
+
+test("the whole plan can be seen in one table, with who does and manages each step", async () => {
+  const letter = { title: "Welcome letter", url: "https://example.com/welcome", file_id: null, file_name: null, size_bytes: null };
+  const lunch: Task = {
+    ...task,
+    id: "t3",
+    title: "Team Lunch",
+    due_day: 45,
+    is_overdue: false,
+    responsible: "buddy",
+    waiting_on: "buddy",
+    materials: [{ ...letter, given_by: "company", given: true, can_give: false }],
+    session: { starts_at: "2026-02-20T07:30:00Z", place: "Cafe" },
+  };
+  const last: Task = { ...task, id: "t4", title: "Survey", due_day: 90, accountable: "hr", materials: [] };
+  const { user } = open("/", {
+    ...signedIn,
+    "GET /me/journey": { ...journey, buddy: null, tasks: [...journey.tasks, lunch, last] },
+    "GET /company-documents": [
+      { id: "d1", title: "Code of Conduct", url: "https://example.com/code", file_name: null, size_bytes: null, changed_at: "2026-01-01T00:00:00Z", step_title: null, task_id: "t4" },
+      { id: "d2", title: "Leave policy", url: "https://example.com/leave", file_name: null, size_bytes: null, changed_at: "2026-01-01T00:00:00Z", step_title: null, task_id: null },
+    ],
+  });
+  await user.click(await screen.findByRole("button", { name: "View in table" }));
+  const table = within(await screen.findByRole("table", { name: "Every step of your plan" }));
+  const row = (name: string) => table.getByRole("button", { name }).closest("tr")!;
+  expect(row("Business Orientation")).toHaveTextContent(/You.*Ananya Sharma.*Repository link: your manager will add it/);
+  expect(row("Business Orientation")).toHaveTextContent("Overdue");
+  expect(row("Workspace Setup")).toHaveTextContent("IT support");
+  // Nobody has been chosen as their buddy yet.
+  expect(row("Team Lunch")).toHaveTextContent(/Your buddyNot chosen yet/);
+  expect(within(row("Team Lunch")).getByRole("link", { name: "Welcome letter" })).toHaveAttribute("href", letter.url);
+  expect(row("Survey")).toHaveTextContent("HR team");
+  expect(within(row("Survey")).getByRole("link", { name: "Code of Conduct" })).toBeVisible();
+  expect(table.queryByText("Leave policy")).not.toBeInTheDocument();
+  // A step opens over the table, and closing it leads back there.
+  await user.click(table.getByRole("button", { name: "Survey" }));
+  const step = await screen.findByRole("dialog", { name: "Survey" });
+  await user.click(within(step).getByRole("button", { name: "Close" }));
+  expect(screen.getByRole("table", { name: "Every step of your plan" })).toBeVisible();
 });
 
 test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {

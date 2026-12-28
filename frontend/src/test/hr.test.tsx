@@ -187,6 +187,7 @@ const detail: HrJoinerDetail = {
       requires_review: false,
       survey_checkpoint: null,
       responsible: "it",
+      accountable: "manager",
       waiting_on: "it",
       materials: [],
       shared: [],

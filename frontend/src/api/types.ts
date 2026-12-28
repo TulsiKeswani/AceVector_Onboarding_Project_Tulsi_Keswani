@@ -134,6 +134,8 @@ export interface Task {
   requires_review: boolean;
   survey_checkpoint: number | null;
   responsible: Party;
+  /** Who makes sure it gets done. */
+  accountable: Party;
   waiting_on: Party | null;
   materials: TaskMaterial[];
   shared: SharedItem[];

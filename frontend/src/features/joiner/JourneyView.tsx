@@ -5,7 +5,9 @@ import {
   CircleDashed,
   CircleHelp,
   Clock,
+  Table2,
 } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useJourney } from "../../api/hooks";
@@ -18,8 +20,9 @@ import {
   shortDate,
   statusName,
 } from "../../components/format";
-import { Avatar, Badge, Card, Loaded } from "../../components/ui";
+import { Avatar, Badge, Button, Card, Loaded } from "../../components/ui";
 import { Meetings, isToday } from "./Meetings";
+import { PlanTable } from "./PlanTable";
 import { Overdue, Today } from "./TaskLists";
 import { Tour, useTour } from "./Tour";
 import { NewForYou } from "./news";
@@ -111,49 +114,58 @@ function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
 }
 
 /** Every step in day order. Closed at first, so nobody has to read 90 days to begin. */
-function Plan({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
+function Plan({ tasks, onOpen, onTable }: {
+  tasks: Task[];
+  onOpen: (id: string) => void;
+  onTable: () => void;
+}) {
   const parts = byMilestone(tasks);
   const current = parts.find(({ steps }) => steps.some((s) => s.status !== "completed"));
   const finished = tasks.filter((t) => t.status === "completed").length;
   return (
-    <details data-tour="plan" className="group/plan rounded-xl border border-line bg-white p-5">
-      <summary className="flex cursor-pointer list-none items-center gap-3">
-        <span className="mr-auto">
-          <h2 className="text-lg font-semibold">Your 90-day plan</h2>
-          <span className="text-sm text-muted">
-            {finished} of {tasks.length} steps done. Open it to see what comes later.
+    <div data-tour="plan" className="rounded-xl border border-line bg-white p-5">
+      <details className="group/plan">
+        <summary className="flex cursor-pointer list-none items-center gap-3">
+          <span className="mr-auto">
+            <h2 className="text-lg font-semibold">Your 90-day plan</h2>
+            <span className="text-sm text-muted">
+              {finished} of {tasks.length} steps done. Open it to see what comes later.
+            </span>
           </span>
-        </span>
-        <ChevronDown size={20} aria-hidden className="text-muted group-open/plan:rotate-180" />
-      </summary>
-      <div className="mt-3 divide-y divide-line">
-        {parts.map(({ title, steps }) => {
-          const done = steps.filter((s) => s.status === "completed").length;
-          const late = steps.filter((s) => s.is_overdue).length;
-          return (
-            <details
-              key={title}
-              open={title === current?.title}
-              className="group py-1"
-            >
-              <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
-                <h3 className="mr-auto font-semibold">{title}</h3>
-                {late > 0 && <span className="text-sm font-semibold text-bad">{late} overdue</span>}
-                <span className="text-sm text-muted">
-                  {done} of {steps.length} done
-                </span>
-                <ChevronDown size={18} aria-hidden className="text-muted group-open:rotate-180" />
-              </summary>
-              <ul className="-mx-2 divide-y divide-line">
-                {steps.map((task) => (
-                  <TaskRow key={task.id} task={task} onOpen={onOpen} />
-                ))}
-              </ul>
-            </details>
-          );
-        })}
-      </div>
-    </details>
+          <ChevronDown size={20} aria-hidden className="text-muted group-open/plan:rotate-180" />
+        </summary>
+        <div className="mt-3 divide-y divide-line">
+          {parts.map(({ title, steps }) => {
+            const done = steps.filter((s) => s.status === "completed").length;
+            const late = steps.filter((s) => s.is_overdue).length;
+            return (
+              <details
+                key={title}
+                open={title === current?.title}
+                className="group py-1"
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
+                  <h3 className="mr-auto font-semibold">{title}</h3>
+                  {late > 0 && <span className="text-sm font-semibold text-bad">{late} overdue</span>}
+                  <span className="text-sm text-muted">
+                    {done} of {steps.length} done
+                  </span>
+                  <ChevronDown size={18} aria-hidden className="text-muted group-open:rotate-180" />
+                </summary>
+                <ul className="-mx-2 divide-y divide-line">
+                  {steps.map((task) => (
+                    <TaskRow key={task.id} task={task} onOpen={onOpen} />
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
+      </details>
+      <Button look="secondary" className="mt-4" onClick={onTable}>
+        <Table2 size={16} aria-hidden /> View in table
+      </Button>
+    </div>
   );
 }
 
@@ -197,6 +209,7 @@ export function JourneyView({ me, onOpenTask, busy }: {
   busy: boolean;
 }) {
   const [tour, setTour] = useTour(me.id);
+  const [table, setTable] = useState(false);
   return (
     <Loaded query={useJourney()}>
       {(journey) => {
@@ -211,8 +224,11 @@ export function JourneyView({ me, onOpenTask, busy }: {
             {!meetingToday && meetings}
             <Overdue journey={journey} onOpen={onOpenTask} />
             <NewForYou />
-            <Plan tasks={journey.tasks} onOpen={onOpenTask} />
+            <Plan tasks={journey.tasks} onOpen={onOpenTask} onTable={() => setTable(true)} />
             <People journey={journey} />
+            {table && (
+              <PlanTable journey={journey} onOpen={onOpenTask} onClose={() => setTable(false)} />
+            )}
             {tour && !busy && <Tour onClose={() => setTour(false)} />}
           </div>
         );
