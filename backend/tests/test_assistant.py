@@ -26,7 +26,7 @@ def _is_groq(request) -> bool:
 def _draft(**changes):
     draft = {
         "can_answer": True,
-        "answer": "Finish your POSH training first (T12).",
+        "answer": "Finish your POSH & PII Training first (T13), then People Operations Training.",
         "evidence": ["T13"],
         "suggested_tasks": ["T13"],
         "confidence": "high",
@@ -43,7 +43,9 @@ def _ask(person, question="What should I complete this week?"):
 def test_answer_with_sources(ai):
     person, sent = ai("Sneha Iyer", lambda r: _groq(_draft()))
     answer = _ask(person)
-    assert answer["answer"] == "Finish your POSH training first."
+    assert answer["answer"] == (
+        "Finish your POSH & PII Training first, then People Operations Training."
+    )
     assert [c["title"] for c in answer["citations"]] == ["POSH & PII Training"]
     assert (answer["source"], answer["degraded"]) == ("groq", False)
     assert answer["requires_human_approval"] is True
