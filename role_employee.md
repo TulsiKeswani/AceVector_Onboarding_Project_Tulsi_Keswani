@@ -6,7 +6,7 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 
 * **What they own:** Task progress (`not_started` -> `in_progress` -> `completed`, or -> `submitted` when the task requires review), reading contextual task micro-guides, requesting missing Just-in-Time (JIT) links, submitting pulse surveys, acknowledging support/interventions, and asking scoped questions or booking calls with their Buddy.
 * **What they do NOT control:** Rewriting the RACI template, silently shifting due dates, approving their own review-gated tasks, viewing peer rankings/leaderboards, or accessing other employees' data.
-* **Embedded Buddy boundary:** A Buddy is an existing employee—not a 4th portal. When a logged-in employee is assigned as `buddy_id` for a joiner, a scoped `My Buddies` section appears inside their existing Employee dashboard.
+* **Embedded Buddy boundary:** A Buddy is an existing employee—not a 4th portal. When a logged-in employee is assigned as `buddy_id` for a joiner, a scoped `My Buddies` section appears inside their existing Employee dashboard. What HR writes to a buddy about their own late step appears there too.
 
 ## 2. Core Features
 
