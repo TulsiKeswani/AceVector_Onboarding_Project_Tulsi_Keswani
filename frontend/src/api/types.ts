@@ -97,6 +97,22 @@ export interface Material {
   size_bytes: number | null;
 }
 
+/** A link or file that HR adds once for every role. */
+export interface CompanyDocument extends Pick<Material, "title" | "url" | "file_name" | "size_bytes"> {
+  id: string;
+  changed_at: string;
+  /** The step it belongs to. */
+  step_title: string | null;
+  /** That step, when it shows the document too. */
+  task_id: string | null;
+}
+
+export interface HrCompanyDocuments {
+  documents: (Omit<CompanyDocument, "task_id"> & { changed_by: string })[];
+  steps: { key: string; title: string }[];
+  can_add_files: boolean;
+}
+
 export interface TaskMaterial extends Material {
   given: boolean;
   /** Whether the person looking is the one who gives it. */

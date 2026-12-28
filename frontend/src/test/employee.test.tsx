@@ -277,6 +277,7 @@ test("what is new is numbered on Home and its tab, and goes once it is opened", 
     ...signedIn,
     "GET /me/new": () => reply(news),
     "GET /me/shared": [item, link],
+    "GET /company-documents": [],
     "GET /me/resources?limit=20&offset=0": [],
     "POST /me/shared/s2/opened": () => {
       news = news.filter((n) => n.id !== "s2");

@@ -1,10 +1,11 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 
-import { PAGE_SIZE, useJourney, useResources, useShared, useSupport } from "../../api/hooks";
+import { PAGE_SIZE, useCompanyDocuments, useJourney, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
+import { dayOf } from "../../components/format";
 import { Card, Empty, Loaded, Pager } from "../../components/ui";
-import { OpenMaterial } from "../sharing/Materials";
+import { OpenCompanyDocument, OpenMaterial } from "../sharing/Materials";
 import { SentFiles } from "../sharing/SentFiles";
 import { MyFiles } from "./news";
 
@@ -58,6 +59,32 @@ function GivenToMe() {
   );
 }
 
+/** The same for everyone in the company, whatever their role. */
+function CompanyDocuments() {
+  const documents = useCompanyDocuments();
+  if (documents.data?.length === 0) return null;
+  return (
+    <Card title="Company documents">
+      <Loaded query={documents}>
+        {(items) => (
+          <ul className="space-y-3">
+            {items.map((item) => (
+              <li key={item.id}>
+                <OpenCompanyDocument item={item} />
+                <p className="pl-6 text-sm text-muted">
+                  {[item.step_title && `For ${item.step_title}`, `Updated ${dayOf(item.changed_at)}`]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Card>
+  );
+}
+
 /** Everything they uploaded themselves, so they can find it again. */
 function Uploaded() {
   const tasks = (useJourney().data?.tasks ?? []).filter((task) => task.documents.length > 0);
@@ -82,6 +109,7 @@ export function Documents() {
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">Resources</h1>
       <GivenToMe />
+      <CompanyDocuments />
       <Uploaded />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>

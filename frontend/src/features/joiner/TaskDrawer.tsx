@@ -2,13 +2,13 @@ import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useChange, useGuide, useJourney } from "../../api/hooks";
+import { useChange, useCompanyDocuments, useGuide, useJourney } from "../../api/hooks";
 import type { Party, Task, TaskAction } from "../../api/types";
 import { partyName, shortDate, statusName } from "../../components/format";
 import { SessionTime } from "../../components/Session";
 import { Submission, SubmitForm } from "../../components/Submission";
 import { Badge, Button, Drawer, Loaded, Section } from "../../components/ui";
-import { OpenMaterial, stillToCome } from "../sharing/Materials";
+import { OpenCompanyDocument, OpenMaterial, stillToCome } from "../sharing/Materials";
 import { TaskGuide } from "./TaskGuide";
 import { Uploads, missingPapers } from "./Uploads";
 import { MyFiles } from "./news";
@@ -29,6 +29,7 @@ function TaskDetails({ task, onAsk, sample }: {
   const change = useChange();
   const guide = useGuide(task.id);
   const toCome = stillToCome(task);
+  const forEveryone = useCompanyDocuments().data?.filter((d) => d.task_id === task.id) ?? [];
   const askForLink = (label: string) =>
     task.actions.includes("request_link") && (
       <Button
@@ -65,7 +66,7 @@ function TaskDetails({ task, onAsk, sample }: {
           )}
         </Section>
       )}
-      {(task.materials.length > 0 || task.shared.length > 0 || task.link_requested) && (
+      {(task.materials.length + task.shared.length + forEveryone.length > 0 || task.link_requested) && (
         <Section title="What you get">
           <div className="space-y-2">
             {task.materials
@@ -73,6 +74,9 @@ function TaskDetails({ task, onAsk, sample }: {
               .map((item) => (
                 <OpenMaterial key={item.title} item={item} />
               ))}
+            {forEveryone.map((item) => (
+              <OpenCompanyDocument key={item.id} item={item} />
+            ))}
             {task.shared.length > 0 && <MyFiles items={task.shared} />}
             {toCome.map((item) => (
               <p key={item.title} className="text-muted">

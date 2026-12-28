@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Files, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { useTemplate, useTemplates } from "../../api/hooks";
@@ -7,6 +7,7 @@ import { Button, Empty, Loaded } from "../../components/ui";
 import { PlanCharts } from "../templates/PlanCharts";
 import { PlanActions, PlanSteps } from "../templates/PlanEditor";
 import { PlanList, byStatus } from "../templates/PlanList";
+import { CompanyDocuments } from "./CompanyDocuments";
 import { DraftPanel } from "./DraftPanel";
 import { TemplateRole } from "./TemplateRole";
 import { useFilters } from "./useFilters";
@@ -54,6 +55,7 @@ function Chosen({ templateKey }: { templateKey: string }) {
 export function TemplatesView() {
   const { values, set } = useFilters(["role"]);
   const [creating, setCreating] = useState(false);
+  const [documents, setDocuments] = useState(false);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -64,9 +66,14 @@ export function TemplatesView() {
             who is consulted and who is informed.
           </p>
         </div>
-        <Button look="accent" onClick={() => setCreating(true)}>
-          <Plus size={16} aria-hidden /> Create template
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button look="secondary" onClick={() => setDocuments(true)}>
+            <Files size={16} aria-hidden /> Company documents
+          </Button>
+          <Button look="accent" onClick={() => setCreating(true)}>
+            <Plus size={16} aria-hidden /> Create template
+          </Button>
+        </div>
       </div>
       <Loaded query={useTemplates(HOME)}>
         {(templates) => {
@@ -88,6 +95,7 @@ export function TemplatesView() {
           );
         }}
       </Loaded>
+      {documents && <CompanyDocuments onClose={() => setDocuments(false)} />}
       {creating && (
         <TemplateRole
           onClose={() => setCreating(false)}
