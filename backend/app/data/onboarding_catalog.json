@@ -60,7 +60,16 @@
     {
       "key": "joining_essentials",
       "title": "Welcome & Joining Essentials",
-      "summary": "Finish your joining formalities and learn who to contact for HR, Admin and IT help.",
+      "summary": "Complete your joining formalities and settle in on your first day.",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 1
+    },
+    {
+      "key": "support_directory",
+      "title": "Employee Support Directory",
+      "summary": "Learn who to contact for HR, Admin, payroll and IT help.",
       "phase": "onboarding",
       "responsible": "joiner",
       "accountable": "hr",
@@ -132,6 +141,16 @@
       "due_day": 15
     },
     {
+      "key": "week4_cohort",
+      "title": "Week-4 Cohort: CEO & Unscripted",
+      "summary": "Meet the CEO and the other new joiners in an open conversation, and share how your first weeks went.",
+      "phase": "onboarding",
+      "responsible": "joiner",
+      "accountable": "hr",
+      "due_day": 26,
+      "needs_session": true
+    },
+    {
       "key": "role_shadowing",
       "title": "",
       "summary": "",
@@ -173,7 +192,7 @@
     {
       "key": "skip_level",
       "title": "Skip-Level & Role Alignment Dialogues",
-      "summary": "Your manager arranges a two-way talk about your role and growth.",
+      "summary": "Your manager arranges a two-way talk with you and their own manager about your role and growth.",
       "phase": "post_onboarding",
       "responsible": "manager",
       "accountable": "manager",
@@ -215,7 +234,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "See how our products fit together and which systems your team runs. Includes the leadership session."
+          "summary": "See how our products fit together and which systems your team runs."
         }
       },
       "resource": {
@@ -240,7 +259,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "See who our customers are and how features are measured. Includes the leadership session."
+          "summary": "See who our customers are and how features are measured."
         }
       },
       "resource": {
@@ -265,7 +284,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "Learn what each department does and the roles it hires for. Includes the leadership session."
+          "summary": "Learn what each department does and the roles it hires for."
         }
       },
       "resource": {
@@ -290,7 +309,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "Learn how each department works and what it needs from HR. Includes the leadership session."
+          "summary": "Learn how each department works and what it needs from HR."
         }
       },
       "resource": {
@@ -315,7 +334,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "See how our products and teams work together for customers. Includes the leadership session."
+          "summary": "See how our products and teams work together for customers."
         }
       },
       "resource": {
@@ -340,7 +359,7 @@
         },
         "business_overview": {
           "title": "Functional Business Overview",
-          "summary": "See how our products make money and which measures matter. Includes the leadership session."
+          "summary": "See how our products make money and which measures matter."
         }
       },
       "resource": {
