@@ -137,6 +137,12 @@ function Joiner({ joiner }: { joiner: MentoredJoiner }) {
       <p className="-mt-2 mb-4 text-muted">
         {joiner.designation} · Day {joiner.current_day}
       </p>
+      {joiner.from_hr.map((message) => (
+        <div key={message.id} className="mb-4 rounded-lg bg-canvas px-4 py-3">
+          <p className="break-words whitespace-pre-line">{message.body}</p>
+          <p className="mt-1 text-sm text-muted">From HR, {dayOf(message.sent_at)}</p>
+        </div>
+      ))}
       <h3 className="font-semibold">Your part</h3>
       <ul className="mb-4 divide-y divide-line">
         {joiner.tasks.map((task) => (

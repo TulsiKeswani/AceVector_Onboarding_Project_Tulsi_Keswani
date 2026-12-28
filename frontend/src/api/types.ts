@@ -278,6 +278,8 @@ export interface MentoredJoiner {
   tasks: Task[];
   questions: Question[];
   calls: Call[];
+  /** What HR sent this buddy about their own part. */
+  from_hr: { id: string; body: string; sent_at: string }[];
 }
 
 export interface Mentoring {
@@ -502,7 +504,9 @@ export interface Escalation {
   severity: "high" | "medium";
   /** The manager must not hear about it, so its message goes to the joiner. */
   confidential: boolean;
-  send_to: "manager" | "joiner";
+  /** Whoever the late steps wait on. */
+  send_to: Party;
+  send_to_name: string;
   reason: string;
   message: string;
   tasks: string[];
@@ -517,6 +521,12 @@ export interface Escalation {
   resolution: string | null;
   /** Planned with this joiner, whatever it is about. */
   call: HrCall | null;
+}
+
+/** Someone HR can write to, because a late step waits on them. */
+export interface Recipient {
+  party: Party;
+  name: string;
 }
 
 export interface EscalationDraft {
@@ -718,6 +728,8 @@ export interface HrJoinerDetail extends HrJoiner {
   call: HrCall | null;
   check_ins: HrCheckIn[];
   escalations: Escalation[];
+  /** Empty when only HR or IT has something late. */
+  can_write_to: Recipient[];
   tasks: Task[];
   feedback_count: number;
   support: (Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at"> & {

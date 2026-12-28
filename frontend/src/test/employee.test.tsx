@@ -551,6 +551,19 @@ test("a buddy without a plan goes straight to their buddies", async () => {
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
 });
 
+test("a buddy reads what HR sent them about their part", async () => {
+  const joiner = {
+    assignment_id: "a1", full_name: "Sneha Iyer", designation: "Associate", current_day: 9, tasks: [], questions: [], calls: [],
+    from_hr: [{ id: "m1", body: "Sneha is waiting on you for Team Lunch.", sent_at: "2026-01-20T10:00:00Z" }],
+  };
+  open("/", {
+    "GET /auth/me": { ...me, has_onboarding: false, is_buddy: true },
+    "GET /mentoring": { joiners: [joiner], slots: [] },
+  });
+  expect(await screen.findByText("Sneha is waiting on you for Team Lunch.")).toBeVisible();
+  expect(screen.getByText(/From HR/)).toBeVisible();
+});
+
 test("signing out clears the screen", async () => {
   const { user } = open("/", {
     ...signedIn,

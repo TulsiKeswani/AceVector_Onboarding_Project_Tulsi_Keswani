@@ -105,6 +105,7 @@ const escalation: Escalation = {
   severity: "high",
   confidential: false,
   send_to: "manager",
+  send_to_name: "Ananya Sharma",
   reason: "Mandatory training overdue: POSH",
   message: "POSH is overdue.",
   tasks: ["POSH"],
@@ -125,6 +126,7 @@ const confidential: Escalation = {
   kind: "low_check_in",
   confidential: true,
   send_to: "joiner",
+  send_to_name: "Sneha Iyer",
   reason: "Day 7 check-in was low and sent to HR in confidence",
   message: "Can we talk?",
   tasks: [],
@@ -170,6 +172,7 @@ const detail: HrJoinerDetail = {
     },
   ],
   escalations: [escalation],
+  can_write_to: [{ party: "manager", name: "Ananya Sharma" }],
   can_sign_in: false,
   tasks: [
     {
@@ -934,4 +937,46 @@ test("after its time, HR says whether the call took place", async () => {
   });
   await user.click(await screen.findByRole("button", { name: "It took place" }));
   await waitFor(() => expect(calls("POST")[0]![0]).toBe("/api/hr/calls/c1/complete"));
+});
+
+test("HR can only write to the people a late step waits on", async () => {
+  const people = [
+    { party: "joiner", name: "Sneha Iyer" },
+    { party: "buddy", name: "Isha Menon" },
+  ] as const;
+  const draft = (message: string) => ({
+    reason: "Steps overdue", message, evidence: [], source: "fallback", degraded: true, generated_at: "2026-01-20T10:00:00Z",
+  });
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, can_write_to: [...people] },
+    "POST /hr/joiners/a1/escalation-draft?send_to=joiner": draft("Hello Sneha"),
+    "POST /hr/joiners/a1/escalation-draft?send_to=buddy": draft("Sneha is waiting on you"),
+    "POST /hr/joiners/a1/escalations": { id: "x9", status: "pending" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Draft escalation" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.queryByText(/Ananya Sharma/)).not.toBeInTheDocument();
+  await user.click(drawer.getByRole("button", { name: "Write a draft for me" }));
+  expect(await drawer.findByDisplayValue("Hello Sneha")).toBeVisible();
+  // Another person has other steps, so the words for the first one are cleared.
+  await user.selectOptions(drawer.getByLabelText(/Send to/), "buddy");
+  expect(drawer.getByLabelText("Message to Isha Menon")).toHaveValue("");
+  await user.click(drawer.getByRole("button", { name: "Write a draft for me" }));
+  expect(await drawer.findByDisplayValue("Sneha is waiting on you")).toBeVisible();
+  await user.click(drawer.getByRole("button", { name: "Add to escalations" }));
+  const saved = () => calls("POST").find(([url]) => url === "/api/hr/joiners/a1/escalations");
+  await waitFor(() => expect(saved()).toBeDefined());
+  expect(JSON.parse(saved()![1].body as string)).toMatchObject({ send_to: "buddy" });
+});
+
+test("when only HR or IT is late, there is nobody to write to", async () => {
+  const { user } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, can_write_to: [] },
+  });
+  await user.click(await screen.findByRole("button", { name: "Draft escalation" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.getByText(/waiting on HR or IT/)).toBeVisible();
+  expect(drawer.queryByRole("textbox")).not.toBeInTheDocument();
 });
