@@ -1,4 +1,4 @@
-import type { Band, Blocker, CallStatus, Intervention, Party, Phase, Stage, TaskStatus, Visibility } from "../api/types";
+import type { Band, Blocker, CallStatus, DelayCause, Intervention, Party, Phase, Stage, TaskStatus, Visibility } from "../api/types";
 
 export const stageName: Record<Phase, string> = {
   pre_joining: "Before joining",
@@ -58,6 +58,19 @@ export const ownerName: Record<Party, string> = {
   buddy: "Buddies",
   hr: "HR team",
   it: "IT support",
+};
+
+export const causeName: Record<DelayCause, string> = {
+  no_time: "No time set for the session",
+  not_confirmed: "Session over, not marked as done",
+  session_ahead: "Session planned after the due date",
+  not_checked: "Work sent, not checked yet",
+  not_given: "File or link not given yet",
+  no_buddy: "No buddy chosen",
+  cannot_sign_in: "Joiner cannot sign in yet",
+  sent_back: "Changes asked for, not sent again",
+  started: "Started, not finished",
+  not_started: "Not started",
 };
 
 export const statusName: Record<TaskStatus, string> = {

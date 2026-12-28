@@ -1,4 +1,5 @@
 import {
+  ChartNoAxesColumn,
   FileStack,
   FlaskConical,
   House,
@@ -16,9 +17,11 @@ import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
 import { Button, ButtonLink } from "../components/ui";
+import { CandidateProgress } from "../features/hr/CandidateProgress";
 import { CandidateView } from "../features/hr/CandidateView";
 import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
+import { DepartmentsView } from "../features/hr/DepartmentsView";
 import { EscalationsView } from "../features/hr/EscalationsView";
 import { HomeView } from "../features/hr/HomeView";
 import { HrNotesView } from "../features/hr/HrNotesView";
@@ -66,6 +69,7 @@ export function HrDashboard({ me }: { me: Me }) {
 
   const tabs = [
     { to: "/hr", label: "Home", icon: House, end: true },
+    { to: "/hr/departments", label: "Departments", icon: ChartNoAxesColumn },
     { to: "/hr/candidates", label: "Candidates", icon: Users },
     {
       to: "/hr/escalations",
@@ -105,6 +109,8 @@ export function HrDashboard({ me }: { me: Me }) {
       <Routes>
         <Route path="/hr" element={<HomeView actions={homeActions} />} />
         <Route path="/hr/candidates" element={<CandidatesView />} />
+        <Route path="/hr/departments" element={<DepartmentsView />} />
+        <Route path="/hr/candidates/progress" element={<CandidateProgress />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
         <Route path="/hr/escalations" element={<EscalationsView />} />

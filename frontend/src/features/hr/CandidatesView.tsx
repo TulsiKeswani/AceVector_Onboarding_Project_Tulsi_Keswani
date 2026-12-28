@@ -150,9 +150,14 @@ export function CandidatesView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Candidates</h1>
-        <ButtonLink look="accent" to="/hr/candidates/new">
-          <UserPlus size={16} aria-hidden /> Add candidate
-        </ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink look="quiet" to="/hr/candidates/progress">
+            Compare progress
+          </ButtonLink>
+          <ButtonLink look="accent" to="/hr/candidates/new">
+            <UserPlus size={16} aria-hidden /> Add candidate
+          </ButtonLink>
+        </div>
       </div>
       <div role="search" className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <input

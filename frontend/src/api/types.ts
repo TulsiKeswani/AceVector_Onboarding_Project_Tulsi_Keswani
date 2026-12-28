@@ -649,6 +649,26 @@ export interface PhaseProgress {
   total: number;
 }
 
+/** What holds up a late step, read from its record. */
+export type DelayCause =
+  | "no_time"
+  | "not_confirmed"
+  | "session_ahead"
+  | "not_checked"
+  | "not_given"
+  | "no_buddy"
+  | "cannot_sign_in"
+  | "sent_back"
+  | "started"
+  | "not_started";
+
+export interface DayProgress {
+  day: string;
+  percent: number;
+  planned: number;
+  joiners: number;
+}
+
 export interface Overview {
   active_joiners: number;
   completion_percent: number;
@@ -671,12 +691,17 @@ export interface Overview {
     completed_last_7_days: number;
     completed_previous_7_days: number;
     survey_average: number | null;
+    /** Why its steps are late and who they wait on, most first. */
+    reasons: { cause: DelayCause; steps: number }[];
+    held_by: { owner: Party; name: string; steps: number; oldest_days: number }[];
+    /** Oldest first. */
+    daily_progress: DayProgress[];
   }[];
   surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
   feedback: { given: number; joiners: number; joiners_without: number };
   stages: Record<Stage, number>;
   /** Share of all running plans done at the end of each day, oldest first. */
-  daily_progress: { day: string; percent: number; planned: number; joiners: number }[];
+  daily_progress: DayProgress[];
   pulse_alerts: number;
   pending_escalations: number;
 }
@@ -751,6 +776,8 @@ export interface WorkItem {
   is_compliance: boolean;
   due_date: string;
   is_overdue: boolean;
+  /** Why it is late. */
+  cause: DelayCause | null;
   reminded_at: string | null;
   for_hr: boolean;
 }

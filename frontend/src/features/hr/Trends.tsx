@@ -1,13 +1,16 @@
-import { useOverview } from "../../api/hooks";
+import { useState } from "react";
+
 import type { Overview, Stage } from "../../api/types";
 import { AreaLine, ChartCard, Columns, chartColor, countScale } from "../../components/charts";
 import { blockerName, dayStageName, shortDate } from "../../components/format";
-import { Card, Empty, Loaded } from "../../components/ui";
+import { Card, Empty, inputStyle } from "../../components/ui";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 function Progress({ data }: { data: Overview }) {
-  const days = data.daily_progress;
+  const [chosen, setChosen] = useState("");
+  const department = data.departments.find((d) => d.id === chosen);
+  const days = (department ?? data).daily_progress;
   const latest = days.at(-1)!;
   const gap = latest.percent - latest.planned;
   return (
@@ -28,8 +31,21 @@ function Progress({ data }: { data: Overview }) {
         rows: days.map((d) => [shortDate(d.day), `${d.percent}%`, `${d.planned}%`, d.joiners]),
       }}
     >
+      <select
+        aria-label="Whose progress to show"
+        value={department?.id ?? ""}
+        onChange={(event) => setChosen(event.target.value)}
+        className={`${inputStyle} mb-6 sm:max-w-64`}
+      >
+        <option value="">All departments</option>
+        {data.departments.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.name}
+          </option>
+        ))}
+      </select>
       <AreaLine
-        describe={`On ${shortDate(latest.day)}, ${latest.percent}% of all plans is done and ${latest.planned}% was planned.`}
+        describe={`On ${shortDate(latest.day)}, ${latest.percent}% of ${department ? `the plans in ${department.name}` : "all plans"} is done and ${latest.planned}% was planned.`}
         max={100}
         unit="%"
         points={days.map((d) => ({
@@ -37,37 +53,6 @@ function Progress({ data }: { data: Overview }) {
           value: d.percent,
           planned: d.planned,
           tip: `${shortDate(d.day)}\n${d.percent}% done, ${d.planned}% planned\n${count(d.joiners, "joiner")}`,
-        }))}
-      />
-    </ChartCard>
-  );
-}
-
-function LateByDepartment({ data }: { data: Overview }) {
-  const { departments } = data;
-  return (
-    <ChartCard
-      title="Late steps by department"
-      table={{
-        columns: ["Department", "Joiners", "Late steps", "Done", "Planned"],
-        rows: departments.map((d) => [
-          d.name,
-          d.joiners,
-          d.overdue,
-          `${d.completion_percent}%`,
-          `${d.expected_percent}%`,
-        ]),
-      }}
-    >
-      <Columns
-        tall
-        max={countScale(departments.map((d) => d.overdue))}
-        colors={[chartColor.late]}
-        items={departments.map((d) => ({
-          label: d.name,
-          values: [d.overdue],
-          to: `/hr/work?due=overdue&department=${encodeURIComponent(d.name)}`,
-          tip: `${d.name}\n${count(d.overdue, "late step")}, ${count(d.joiners, "joiner")}`,
         }))}
       />
     </ChartCard>
@@ -104,7 +89,7 @@ function CheckIns({ data }: { data: Overview }) {
   const { surveys, departments } = data;
   const shown = departments.filter((d) => d.survey_average !== null);
   return (
-    <Card title="How joiners feel" className="lg:col-span-2">
+    <Card title="How joiners feel">
       {surveys.average === null ? (
         <Empty>
           The average score shows once at least {surveys.min_responses} people have answered, so
@@ -139,26 +124,13 @@ function CheckIns({ data }: { data: Overview }) {
   );
 }
 
-/** Below the first screen of Home, for when HR has time to look deeper. */
-export function Analysis() {
+/** Trends for reviews, under the reasons. */
+export function Trends({ data }: { data: Overview }) {
   return (
-    <section aria-labelledby="analysis" className="space-y-3 pt-4">
-      <div>
-        <h2 id="analysis" className="text-xl font-bold">
-          Look deeper
-        </h2>
-        <p className="text-muted">Trends for reviews and planning.</p>
-      </div>
-      <Loaded query={useOverview()}>
-        {(data) => (
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Progress data={data} />
-            <LateByDepartment data={data} />
-            <Stages data={data} />
-            <CheckIns data={data} />
-          </div>
-        )}
-      </Loaded>
-    </section>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Progress data={data} />
+      <Stages data={data} />
+      <CheckIns data={data} />
+    </div>
   );
 }
