@@ -91,7 +91,7 @@ acevector-onboarding/
 
 One static template per designation: Software Engineer, Product Engineer, Talent Acquisition Associate, People Operations Associate, Customer Success Associate, and Product Associate (live-change scenario).
 
-Each has 20 equally weighted tasks taken from AceVector's 22-activity reference plan. Two light activities are merged into neighbours: *Employee Support Directory* into *Welcome & Joining Essentials*, and *Week-4 Cohort* into *Functional Business Overview*. Job training, shadowing and business overview are specific to each designation.
+Each has 22 equally weighted tasks, one for every activity in AceVector's reference plan. HR sets the time of *Week-4 Cohort: CEO & Unscripted*, so it shows under the joiner's upcoming meetings. With 22 equal steps the sample joiners are at 77, 45, 91, 36 and 59 percent, the nearest to the brief's 75, 45, 90, 35 and 60. Job training, shadowing and business overview are specific to each designation.
 
 HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
 
