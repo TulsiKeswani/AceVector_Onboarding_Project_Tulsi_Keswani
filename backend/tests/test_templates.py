@@ -56,7 +56,7 @@ def _add_joiner(hr, settings, template="software_engineer"):
 
 def test_templates_show_every_raci_owner(hr):
     listed = {t["designation"]: t for t in hr.data("/hr/templates")}
-    assert (listed["Software Engineer"]["steps"], listed["Software Engineer"]["joiners"]) == (20, 1)
+    assert (listed["Software Engineer"]["steps"], listed["Software Engineer"]["joiners"]) == (22, 1)
     posh = _step(hr, "POSH & PII Training")
     assert (posh["responsible"], posh["accountable"], posh["is_compliance"]) == (
         "joiner",
@@ -84,7 +84,7 @@ def test_editing_a_step_never_changes_a_running_plan(hr, browser, settings):
     body = _body(step, title="POSH Training 2.0", due_day=9)
     assert hr.change(path, body).status_code == 200
     assert _joiner(hr, "Aarav Mehta")["tasks"] == before
-    assert _template(hr)["steps"] == 20
+    assert _template(hr)["steps"] == 22
     titles = {t["title"]: t["due_day"] for t in _add_joiner(hr, settings)["tasks"]}
     assert titles["POSH Training 2.0"] == 9
     assert "POSH & PII Training" not in titles

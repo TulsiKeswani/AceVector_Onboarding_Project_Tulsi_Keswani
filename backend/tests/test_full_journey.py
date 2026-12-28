@@ -5,11 +5,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 BRIEF = {
-    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 75),
+    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 77),
     "Priya Nair": ("Technology", "Product Engineer", "Neha Kapoor", 45),
-    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 90),
-    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 35),
-    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 60),
+    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 91),
+    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 36),
+    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 59),
 }
 
 
@@ -59,7 +59,7 @@ def test_one_finished_task_changes_all_three_dashboards(browser, views):
 
     after = views("Sneha Iyer", "Ananya Sharma")
     assert _statuses(after, task["title"]) == {"completed"}
-    assert {v["completion_percent"] for v in after.values()} == {40}
+    assert {v["completion_percent"] for v in after.values()} == {41}
     assert hr.data("/hr/overview")["overdue"] == late - 1
 
 

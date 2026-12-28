@@ -16,7 +16,7 @@ from app.services.tasks import perform
 def test_approval_updates_the_shared_progress(session, actor, assignment, task):
     shadowing = task("Aarav Mehta", "role_shadowing")
     perform(session, actor("Rahul Verma"), shadowing.id, TaskAction.APPROVE)
-    assert completion_percent(assignment("Aarav Mehta").tasks) == 80
+    assert completion_percent(assignment("Aarav Mehta").tasks) == 82
     log = session.scalars(select(AuditLog).where(AuditLog.entity_id == shadowing.id)).one()
     assert (log.before["status"], log.after["status"]) == ("submitted", "completed")
 

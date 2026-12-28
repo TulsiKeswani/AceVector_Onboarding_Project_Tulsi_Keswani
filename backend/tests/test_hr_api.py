@@ -82,24 +82,24 @@ def test_private_details_never_reach_hr(hr, browser):
 def test_overview_matches_the_sample_joiners(hr):
     data = hr.data("/hr/overview")
     assert data["active_joiners"] == 5
-    assert data["completion_percent"] == 61  # The average of 75, 45, 90, 35 and 60.
+    assert data["completion_percent"] == 62  # The average of 77, 45, 91, 36 and 59.
     assert sum(data["bands"].values()) == 5
     assert data["overdue"] == sum(o["tasks"] for o in data["overdue_by_owner"])
     assert "it" in {o["owner"] for o in data["overdue_by_owner"]}
     assert data["without_buddy"] == 0
     assert [p["phase"] for p in data["phases"]] == ["pre_joining", "onboarding", "post_onboarding"]
-    assert sum(p["total"] for p in data["phases"]) == 100
+    assert sum(p["total"] for p in data["phases"]) == 110
     departments = {d["name"]: d for d in data["departments"]}
     assert {n: d["joiners"] for n, d in departments.items()} == {
         "Customer Success": 1,
         "HR": 2,
         "Technology": 2,
     }
-    assert departments["Technology"]["completion_percent"] == 60
+    assert departments["Technology"]["completion_percent"] == 61
     assert {n: d["completed"] for n, d in departments.items()} == {
-        "Customer Success": 12,
-        "HR": 25,
-        "Technology": 24,
+        "Customer Success": 13,
+        "HR": 28,
+        "Technology": 27,
     }
     assert sum(d["overdue"] for d in departments.values()) == data["overdue"]
 
@@ -275,7 +275,7 @@ def test_a_new_product_joiner_appears_for_everyone(hr, browser, settings, sessio
         hr.change("/hr/joiners", body, key="add-devika-1").json()["data"] == (saved.json()["data"])
     )
     detail = _detail(hr, "Devika Shah")
-    assert (detail["designation"], len(detail["tasks"])) == ("Product Associate", 20)
+    assert (detail["designation"], len(detail["tasks"])) == ("Product Associate", 22)
     assert detail["email"] == "devika.shah@example.com"
     assert detail["can_sign_in"] is False
     # Their early steps would already be late, so they get two days to catch up.

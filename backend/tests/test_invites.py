@@ -130,7 +130,7 @@ def test_a_failed_email_never_loses_the_joiner(mail, settings, session, handler,
     assert saved["status"] == "invite_failed"
     assert len(sent) == calls
     detail = _detail(hr, saved["id"])
-    assert (detail["invite_status"], len(detail["tasks"])) == ("failed", 20)
+    assert (detail["invite_status"], len(detail["tasks"])) == ("failed", 22)
     log = session.scalars(select(AuditLog).where(AuditLog.action == "CANDIDATE_INVITE_FAILED"))
     assert log.one().after == {"result": result}
 

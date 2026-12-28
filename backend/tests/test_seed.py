@@ -21,11 +21,11 @@ from app.services.progress import completion_percent, current_day
 from app.services.risk import assess
 
 BRIEF = {
-    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 75),
+    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 77),
     "Priya Nair": ("Technology", "Product Engineer", "Neha Kapoor", 45),
-    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 90),
-    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 35),
-    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 60),
+    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 91),
+    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 36),
+    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 59),
 }
 
 
@@ -39,7 +39,7 @@ def test_joiner_matches_the_brief(assignment, name):
         completion_percent(a.tasks),
     )
     assert actual == BRIEF[name]
-    assert len(a.tasks) == 20
+    assert len(a.tasks) == 22
 
 
 def test_scenarios_match_the_brief(task):

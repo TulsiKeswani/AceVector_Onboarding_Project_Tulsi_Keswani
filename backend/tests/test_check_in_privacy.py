@@ -93,7 +93,7 @@ def test_a_shared_answer_reaches_the_manager(browser, ready_for_day_30):
     _answer(browser, "share_with_hr", rating=2)
     detail = browser("Rahul Verma").data(f"/manager/joiners/{ready_for_day_30.id}")
     assert detail["surveys"][0]["comment"] == SECRET
-    assert detail["completion_percent"] == 75
+    assert detail["completion_percent"] == 77
     assert "pulse_low" in {s["code"] for s in detail["signals"]}
 
 

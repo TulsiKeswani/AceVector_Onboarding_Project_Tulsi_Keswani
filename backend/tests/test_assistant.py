@@ -27,8 +27,8 @@ def _draft(**changes):
     draft = {
         "can_answer": True,
         "answer": "Finish your POSH training first (T12).",
-        "evidence": ["T12"],
-        "suggested_tasks": ["T12"],
+        "evidence": ["T13"],
+        "suggested_tasks": ["T13"],
         "confidence": "high",
     }
     return draft | changes
@@ -268,7 +268,7 @@ def test_a_guide_with_invented_or_missing_parts_is_not_shown(ai, session, bad):
 
 
 def test_a_source_written_out_in_full_still_counts(ai):
-    draft = _draft(evidence=["T12: POSH & PII Training. Learn how we keep the workplace safe."])
+    draft = _draft(evidence=["T13: POSH & PII Training. Learn how we keep the workplace safe."])
     person, sent = ai("Sneha Iyer", lambda r: _groq(draft))
     answer = _ask(person)
     assert (answer["source"], len(sent)) == ("groq", 1)
@@ -280,5 +280,5 @@ def test_the_model_may_only_choose_known_sources(ai):
     _ask(person)
     body = json.loads(sent[0].content)
     fields = body["response_format"]["json_schema"]["schema"]["properties"]
-    assert "T12" in fields["evidence"]["items"]["enum"]
+    assert "T13" in fields["evidence"]["items"]["enum"]
     assert "T9" not in fields["suggested_tasks"]["items"]["enum"]
