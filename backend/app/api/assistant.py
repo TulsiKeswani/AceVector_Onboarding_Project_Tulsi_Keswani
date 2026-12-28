@@ -88,12 +88,14 @@ def explain_task(
 
     source: GuideSource = "company"
     guide = written_guide(task.definition)
+    keep = guide is not None
     if guide is None:
         count_ai_use(actor)
         facts = TaskFacts.from_definition(task.definition)
         session.close()
         guide, source = explain(facts, providers)
-    if source != "fallback":
+        keep = source in ("groq", "gemini")
+    if keep:
         save_guide(session, definition_id, guide, source)
         session.commit()
     return ok(GuideOut(**guide.model_dump(), source=source, degraded=source == "fallback"))
