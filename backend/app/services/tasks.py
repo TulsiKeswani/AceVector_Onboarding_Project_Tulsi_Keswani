@@ -1,26 +1,31 @@
 """Task changes. Every change is locked, permission-checked and audited."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.access import Actor, TaskAction, allowed_task_actions, can_view_task
-from app.core.errors import ForbiddenError, InvalidRequestError
+from app.core.access import Actor, TaskAction, allowed_task_actions, can_give, can_view_task
+from app.core.errors import ConflictError, ForbiddenError, InvalidRequestError
+from app.core.settings import get_settings
 from app.models import Feedback, TaskInstance
 from app.models.enums import TaskStatus
-from app.services import audit
+from app.services import audit, shared
+from app.services.progress import is_overdue, to_give
+
+FURTHEST_SESSION = timedelta(days=180)
 
 
 def _snapshot(task: TaskInstance) -> dict[str, Any]:
     return {
         "status": task.status.value,
         "due_date": task.due_date.isoformat(),
-        "external_link": task.external_link,
         "link_requested": task.link_requested_at is not None,
+        "session_at": task.session_at.isoformat() if task.session_at else None,
     }
 
 
@@ -52,6 +57,50 @@ def valid_link(value: str | None) -> str:
     return cleaned
 
 
+def name_for(address: str) -> str:
+    """Shown when a link was given without a name."""
+    return f"Link on {urlsplit(address).hostname}"[:200]
+
+
+def _papers_are_in(task: TaskInstance) -> bool:
+    """Whether documents were asked for and sent. Refuses when some are missing.
+
+    Without file storage nobody can upload, so a note on how they were sent is asked for instead.
+    """
+    needed = task.definition.documents
+    if not needed or not get_settings().can_store_files:
+        return False
+    sent = {d.name for d in task.documents}
+    missing = [name for name in needed if name not in sent]
+    if missing:
+        raise InvalidRequestError(f"Please upload these first: {', '.join(missing)}.")
+    return True
+
+
+def _gave_everything(actor: Actor, task: TaskInstance) -> None:
+    """A step whose point is to give the joiner something is not done until they have it."""
+    left = [m["title"] for m in to_give(task) if can_give(actor, task, m["title"])]
+    if left:
+        raise InvalidRequestError(f"Please give them this first: {', '.join(left)}.")
+
+
+def _place(value: str | None) -> str:
+    """A room in words, or a safe link to join."""
+    place = _require_text(value, "The place or link", 500)
+    return valid_link(place) if "://" in place else place
+
+
+def _remind(task: TaskInstance, now: datetime) -> None:
+    """Once a day at most, and only about something late."""
+    zone = ZoneInfo(get_settings().app_timezone)
+    today = now.astimezone(zone).date()
+    if not is_overdue(task, today):
+        raise InvalidRequestError("This is not late yet, so there is nothing to remind about.")
+    if task.reminded_at is not None and task.reminded_at.astimezone(zone).date() == today:
+        raise ConflictError("A reminder was already sent today.")
+    task.reminded_at = now
+
+
 def perform(
     session: Session,
     actor: Actor,
@@ -62,8 +111,10 @@ def perform(
     link: str | None = None,
     due_date: date | None = None,
     status: TaskStatus | None = None,
+    session_at: datetime | None = None,
+    place: str | None = None,
 ) -> TaskInstance:
-    """Apply one action. `text` is the feedback for request_changes, else the reason."""
+    """Apply one action. `text` is the note, the feedback or the reason, by action."""
     # Lock and reload, so the check below uses the latest saved state.
     task = session.scalar(
         select(TaskInstance)
@@ -85,8 +136,16 @@ def perform(
         case TaskAction.START:
             _set_status(task, TaskStatus.IN_PROGRESS, actor, now)
         case TaskAction.SUBMIT:
+            # Whoever approves it needs something to go by: the papers asked for, or a note.
+            if _papers_are_in(task) and not (text or "").strip():
+                task.submission_note = None
+            else:
+                task.submission_note = _require_text(text, "What you did", 2000)
+            task.submission_link = valid_link(link) if (link or "").strip() else None
             _set_status(task, TaskStatus.SUBMITTED, actor, now)
         case TaskAction.COMPLETE | TaskAction.APPROVE:
+            if action == TaskAction.COMPLETE:
+                _gave_everything(actor, task)
             _set_status(task, TaskStatus.COMPLETED, actor, now)
         case TaskAction.REQUEST_CHANGES:
             body = _require_text(text, "Feedback", 2000)
@@ -104,7 +163,17 @@ def perform(
         case TaskAction.REQUEST_LINK:
             task.link_requested_at = now
         case TaskAction.ATTACH_LINK:
-            task.external_link = valid_link(link)
+            address = valid_link(link)
+            shared.add_link(session, actor, task.assignment, task, name_for(address), address)
+        case TaskAction.SET_SESSION:
+            if session_at is None or not now < session_at <= now + FURTHEST_SESSION:
+                raise InvalidRequestError("Choose a time in the future, within 6 months.")
+            task.session_place = _place(place)
+            task.session_at = session_at
+            # Setting the time is the answer to any reminder.
+            task.reminded_at = None
+        case TaskAction.REMIND:
+            _remind(task, now)
         case TaskAction.EXTEND:
             reason = _require_text(text, "A reason", 500)
             if due_date is None or due_date <= task.due_date:

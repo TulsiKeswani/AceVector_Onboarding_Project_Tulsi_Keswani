@@ -13,6 +13,11 @@ class Phase(StrEnum):
     POST_ONBOARDING = "post_onboarding"
 
 
+class SharedKind(StrEnum):
+    LINK = "link"
+    FILE = "file"
+
+
 class TaskParty(StrEnum):
     JOINER = "joiner"
     MANAGER = "manager"
@@ -59,6 +64,12 @@ class CallStatus(StrEnum):
     DECLINED = "declined"
 
 
+class HrCallStatus(StrEnum):
+    PLANNED = "planned"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
 class BlockerTag(StrEnum):
     NONE = "none"
     ACCESS_DELAY = "access_delay"
@@ -77,3 +88,43 @@ class AlertStatus(StrEnum):
     OPEN = "open"
     SUPPORT_SENT = "support_sent"
     RESOLVED = "resolved"
+
+
+class SurveyVisibility(StrEnum):
+    """Who may read one check-in answer, chosen by the joiner. Averages always include it."""
+
+    PRIVATE = "private"  # The manager. HR only sees that it was sent.
+    SHARE_WITH_HR = "share_with_hr"  # The manager and HR.
+    HR_CONFIDENTIAL = "hr_confidential_skip_manager"  # HR only. The manager is told nothing.
+
+
+class InviteStatus(StrEnum):
+    NOT_SENT = "not_sent"
+    SENT = "sent"
+    FAILED = "failed"
+
+
+class EscalationKind(StrEnum):
+    COMPLIANCE_OVERDUE = "compliance_overdue"
+    WORK_OVERDUE = "work_overdue"
+    LOW_CHECK_IN = "low_check_in"
+    RAISED_BY_HR = "raised_by_hr"
+    JOINER_MESSAGE = "joiner_message"
+
+
+class TemplateStatus(StrEnum):
+    """Who has a role's plan now. Only a published one can be given to a joiner."""
+
+    DRAFT = "draft"
+    WITH_MANAGER = "with_manager"
+    RETURNED = "returned"
+    # The manager could not write it, so HR has to choose again.
+    DECLINED = "declined"
+    PUBLISHED = "published"
+
+
+class EscalationStatus(StrEnum):
+    PENDING = "pending"
+    SENT = "sent"
+    RESOLVED = "resolved"
+    DISMISSED = "dismissed"

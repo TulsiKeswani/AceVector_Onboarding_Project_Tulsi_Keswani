@@ -13,20 +13,40 @@ class SurveySummary:
     by_department: dict[str, float | None]
 
 
-def summarise(ratings: Mapping[str, Sequence[int]], min_cohort: int) -> SurveySummary:
-    """Average one checkpoint's ratings (one per person), hiding groups that are too small.
+@dataclass(frozen=True)
+class Answer:
+    rating: int
+    # True when HR cannot read this answer by itself.
+    private: bool = True
 
-    If the hidden departments together are also too small, subtracting the visible ones from the
+
+def summarise(answers: Mapping[str, Sequence[Answer]], min_cohort: int) -> SurveySummary:
+    """Average one answer per person, always counting every rating, private ones included.
+
+    A group is hidden when it is too small. It is also hidden when only one or two of its answers
+    are private, because HR could work those out from the average and the answers it can read.
+    If the hidden departments together are also too few, subtracting the visible ones from the
     overall figure would expose them, so every department is hidden.
     """
-    everyone = [r for group in ratings.values() for r in group]
-    hidden = sum(len(group) for group in ratings.values() if len(group) < min_cohort)
-    departments_safe = hidden == 0 or hidden >= min_cohort
 
-    def average(group: Sequence[int], allowed: bool) -> float | None:
-        return round(mean(group), 1) if allowed and len(group) >= min_cohort else None
+    def few(count: int) -> bool:
+        return 0 < count < min_cohort
+
+    def private(group: Sequence[Answer]) -> int:
+        return sum(a.private for a in group)
+
+    def hidden(group: Sequence[Answer]) -> bool:
+        return len(group) < min_cohort or few(private(group))
+
+    everyone = [a for group in answers.values() for a in group]
+    left_over = [a for group in answers.values() if hidden(group) for a in group]
+    departments_safe = not few(len(left_over)) and not few(private(left_over))
+
+    def average(group: Sequence[Answer], allowed: bool) -> float | None:
+        shown = allowed and not hidden(group)
+        return round(mean(a.rating for a in group), 1) if shown else None
 
     return SurveySummary(
         overall=average(everyone, True),
-        by_department={name: average(g, departments_safe) for name, g in ratings.items()},
+        by_department={name: average(g, departments_safe) for name, g in answers.items()},
     )

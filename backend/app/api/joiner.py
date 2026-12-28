@@ -1,20 +1,23 @@
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.schemas.common import Envelope, Saved, ok
 from app.schemas.joiner import (
     BuddyThreadOut,
     CallIn,
+    HrMessageIn,
     JourneyOut,
+    NewItemOut,
     QuestionIn,
     ResourceOut,
+    SeenSection,
     SupportOut,
     SurveyIn,
     SurveyOut,
 )
-from app.services import buddy, support, surveys
+from app.services import buddy, news, support, surveys
 from app.services.journey import build_journey
 
 router = APIRouter(prefix="/me", tags=["new joiner"])
@@ -23,6 +26,24 @@ router = APIRouter(prefix="/me", tags=["new joiner"])
 @router.get("/journey")
 def journey(session: DbSession, actor: CurrentActor, settings: AppSettings) -> Envelope[JourneyOut]:
     return ok(build_journey(session, actor, settings.today()))
+
+
+@router.get("/new")
+def whats_new(session: DbSession, actor: CurrentActor) -> Envelope[list[NewItemOut]]:
+    return ok(news.whats_new(session, actor))
+
+
+@router.post("/seen/{section}", status_code=status.HTTP_204_NO_CONTENT)
+def mark_seen(section: SeenSection, session: DbSession, actor: CurrentActor) -> None:
+    """Safe to repeat, so it needs no key."""
+    news.mark_seen(session, actor, section)
+    session.commit()
+
+
+@router.post("/shared/{item_id}/opened", status_code=status.HTTP_204_NO_CONTENT)
+def mark_opened(item_id: uuid.UUID, session: DbSession, actor: CurrentActor) -> None:
+    news.mark_opened(session, actor, item_id)
+    session.commit()
 
 
 @router.get("/support")
@@ -43,6 +64,13 @@ def acknowledge_intervention(item_id: uuid.UUID, change: Change) -> Envelope[Sav
 def acknowledge_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(
         change.run(None, lambda: support.acknowledge_note(change.session, change.actor, note_id))
+    )
+
+
+@router.post("/hr-messages")
+def write_to_hr(body: HrMessageIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(body, lambda: support.write_to_hr(change.session, change.actor, body.message))
     )
 
 

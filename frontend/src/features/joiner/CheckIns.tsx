@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { useChange, useSurveys } from "../../api/hooks";
-import type { Blocker, Survey } from "../../api/types";
+import type { Blocker, Survey, Visibility } from "../../api/types";
 import { blockerName, shortDate } from "../../components/format";
 import { Badge, Button, Card, Loaded, inputStyle } from "../../components/ui";
 
@@ -13,10 +13,29 @@ const ratings = [
   { value: 5, label: "Great" },
 ];
 
+const choices: { value: Visibility; label: string; help: string }[] = [
+  {
+    value: "private",
+    label: "Keep it private",
+    help: "Nobody reads your answers. Your manager and HR see only that you sent it.",
+  },
+  {
+    value: "share_with_hr",
+    label: "My manager and HR",
+    help: "Both can read your answers. Choose this if you want help.",
+  },
+  {
+    value: "hr_confidential_skip_manager",
+    label: "HR only, in confidence",
+    help: "Your manager is not told that you sent it. Each time HR opens it, that is recorded.",
+  },
+];
+
 function CheckInForm({ day }: { day: number }) {
   const change = useChange();
   const [rating, setRating] = useState<number | null>(null);
   const [blocker, setBlocker] = useState<Blocker>("none");
+  const [visibility, setVisibility] = useState<Visibility>("private");
   const [comment, setComment] = useState("");
   return (
     <Card title={`Day ${day} check-in`}>
@@ -31,6 +50,7 @@ function CheckInForm({ day }: { day: number }) {
               rating,
               blocker_tag: blocker,
               comment: comment.trim() || null,
+              visibility,
             },
             success: "Thank you. Your check-in has been sent.",
           });
@@ -81,10 +101,36 @@ function CheckInForm({ day }: { day: number }) {
             className={inputStyle}
           />
         </label>
+        <fieldset>
+          <legend className="mb-2 font-medium">Who can read your answers?</legend>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {choices.map(({ value, label, help }) => (
+              <label
+                key={value}
+                className="cursor-pointer rounded-lg border border-line px-4 py-3 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-brand"
+              >
+                <input
+                  type="radio"
+                  name={`visibility-${day}`}
+                  checked={visibility === value}
+                  onChange={() => setVisibility(value)}
+                  className="sr-only"
+                />
+                <span className="block font-medium">{label}</span>
+                <span className="block text-sm text-muted">{help}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {visibility === "private" && rating !== null && rating <= 2 && (
+          <p role="status" className="rounded-lg bg-brand-soft px-4 py-3">
+            Nobody will be told that you are finding it hard. If you want help, choose who should
+            know.
+          </p>
+        )}
         <p className="rounded-lg bg-canvas px-4 py-3 text-sm text-muted">
-          Your manager can see your answers. HR sees group averages, not your rating or comment. If
-          your answers suggest you need help, HR may see that a check-in is suggested. You cannot
-          change this after sending.
+          Your rating also counts in a group average, shown only when at least three people have
+          answered. You cannot change your answers or who sees them after sending.
         </p>
         <Button type="submit" busy={change.isPending} disabled={rating === null}>
           Send check-in
@@ -110,6 +156,13 @@ function SurveyRow({ survey }: { survey: Survey }) {
         <p className="text-muted">
           {ratings[rating - 1]?.label}
           {blocker && blocker !== "none" && ` · ${blockerName[blocker]}`}
+          {survey.visibility && (
+            <span className="block text-sm">
+              {survey.visibility === "private"
+                ? "Private. Nobody can read this answer."
+                : `Seen by: ${choices.find((c) => c.value === survey.visibility)?.label}`}
+            </span>
+          )}
           {comment && <span className="block break-words">“{comment}”</span>}
         </p>
       )}

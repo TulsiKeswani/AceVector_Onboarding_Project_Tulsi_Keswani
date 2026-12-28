@@ -8,7 +8,7 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 - **Static Role-Based RACI Templates:** Templates are assigned at provisioning by designation (section 4.1), never dynamically rewritten by years of experience (YOE).
 - **Audit-Safe Schedule Integrity:** No silent calendar rewriting. Overdue tasks remain flagged in backlog/overdue queues; AI proposes triage order and escalations, while humans approve consequential changes.
 - **Deterministic AI Contracts:** LLMs produce strict JSON schemas grounded in DB records and approved docs, always backed by rule-based fallbacks.
-- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings.
+- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. HR alone sees a score of each person against their own plan (`services/performance.py`).
 
 ---
 
@@ -67,13 +67,20 @@ acevector-onboarding/
 ## 4. Core Data Model (Conceptual)
 
 - **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works.
-- **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `is_dynamic_slot`, `survey_checkpoint`, `due_day`).
+- **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `materials` (what the joiner gets, as `title` and `given_by`: `company` | `manager` | `hr`, with the link or file when it is the company's), `documents` (what the joiner uploads), `needs_session`, `survey_checkpoint`, `due_day`).
 - **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
-- **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `external_link` (nullable), `link_requested_at`, `due_date`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status.
-- **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `status` (`open` | `acknowledged` | `completed`).
+- **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status. `session_at` and `session_place` (always set together) say when and where a session happens, and `reminded_at` is when the manager last chased it.
+- **What is new for a joiner** (`GET /me/new`) is worked out from the records themselves: `shared_items.opened_at`, open interventions and notes, and `manager_seen_at`, `buddy_seen_at` and `hr_seen_at` on the assignment.
+- **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `private_note` (1:1s only, read only by the manager who wrote it), `status` (`open` | `acknowledged` | `completed`).
+- **`hr_calls`:** `id`, `assignment_id`, `created_by`, `topic`, `starts_at`, `place`, `status` (`planned` | `done` | `cancelled`), `changed_at`. One planned call per joiner. Never in a manager response, and the audit log leaves out the topic.
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
-- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `submitted_at`.
+- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
+- **`escalations`:** Drafts for HR to approve: reason, message, who or what wrote it, and `status` (pending, sent, resolved or dismissed).
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
+- **`task_explanations`:** The guide to a template task (`guide`, `source`). Steps from the catalog use the company's own text in `app/data/task_guides.json`, matched by wording so a rewritten step never shows the wrong guide. AI writes one only for steps made up by HR or a manager; it is checked for invented names, files and links, saved once, and replaced by simple rules when AI is not available.
+- **`shared_items`:** Files and links from the manager: `assignment_id`, `task_id` (empty for the whole plan), `kind` (`link` | `file`), `title`, and either `url` or the private `storage_key` with name, type and size. Open to the joiner, their manager and HR only.
+- **`template_files`:** Files added to a plan once, for every joiner who gets the step. Open to HR, whoever writes a plan with it, and a joiner and manager whose own plan has it. Deleted with a discarded draft.
+- **`joiner_documents`:** Files the joiner uploaded for a step: `task_id`, `name` (which of the papers in `template_tasks.documents` it is), the private `storage_key`, file name, type and size. Open to the joiner, and to the accountable person once the step is sent. Opening one is audited; file names are never logged.
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
 - **`risk_alerts`:** At most one active alert per joiner, listing every signal (`severity`, `signals_json`, `ai_summary`, `status`: `open` | `support_sent` | `resolved`, `resolution_note`).
@@ -86,6 +93,17 @@ One static template per designation: Software Engineer, Product Engineer, Talent
 
 Each has 20 equally weighted tasks taken from AceVector's 22-activity reference plan. Two light activities are merged into neighbours: *Employee Support Directory* into *Welcome & Joining Essentials*, and *Week-4 Cohort* into *Functional Business Overview*. Job training, shadowing and business overview are specific to each designation.
 
+HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
+
+**New roles.** HR can draft a template for a role that is not in the list. It starts with the steps most published templates share, so mandatory training and check-ins are never forgotten. A template is `draft`, `with_manager`, `returned`, `declined` or `published`:
+
+- HR writes the draft, or hands it to one hiring manager. Only one of them can change it at a time, and HR can take it back.
+- The manager sees only drafts handed to them. They can add, edit and remove the role's own steps, but not the company's steps, and cannot make a step mandatory training.
+- A manager who cannot write it tells HR why (`template_declines`). The draft goes back to HR with its steps kept, and the manager no longer sees it. Only HR reads the reason, and the audit log leaves it out.
+- HR sees which manager to ask, most suitable first. Fixed rules, not AI, set the order: anyone who declined this plan is last, then the role's own department, the fewest plans still to write, experience of a similar role, and the fewest new joiners. The facts are shown, team performance is never used, and HR always chooses.
+- Only HR publishes. A draft cannot be given to a joiner, and a published step cannot be removed.
+- **Suggest steps** asks the AI for steps with smaller parts, based on the role, department and HR's description. Each idea is checked, nothing is saved until a person chooses it, and the audit log records that it was suggested. Without AI, ideas come from other roles' published templates and say which one.
+
 ---
 
 ## 5. Overall System Workflows
@@ -93,13 +111,14 @@ Each has 20 equally weighted tasks taken from AceVector's 22-activity reference 
 ### 5.1 Provisioning & Fixed Template Assignment (HR)
 1. HR submits `+ Add New Joiner` (name, email, department, `role`, joining date, `manager_id`).
 2. Inside a single DB transaction, backend creates the user/assignment, clones the static `raci_templates` tasks without mutating the template, sets initial `due_date` values, and writes an `audit_logs` entry.
-3. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
+3. After that is saved, a welcome email goes out through Brevo with a sign-up link that works once, for 48 hours. No password is ever emailed. If the email fails, the joiner is kept, the invite shows as failed, and HR can send it again or copy the link.
+4. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
 
 ### 5.2 Task Execution, JIT Link Requests & RACI Ownership
 1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
-2. If `external_link` is null on a JIT slot, Employee clicks **Request Link from Manager** (`link_requested = true`, logged).
-3. The responsible person moves a task `not_started` -> `in_progress`, then to `completed`, or to `submitted` when `requires_review` is set. Manager-owned (`R`/`A`) tasks appear read-only for the joiner and in the Manager action queue.
-4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates.
+2. Everything a step needs is decided in the plan: what the joiner uploads, what they get, and who gives it. What is the same for everyone is added to the plan once and nobody is asked. For the rest, the manager or HR (whoever the plan names) is asked by itself 3 days before the step is due, and until it is given a late step waits on them. What HR gives is between HR and the joiner. A step whose own doer has to give something cannot be marked as done without it. It is asked once and logged as done by the system. The joiner can also ask earlier, or ask for a link on any of their own steps except mandatory ones and check-ins. They add the link or file from their "Needs you" list and it appears inside the joiner's task. A step marked `needs_session` works the same way: whoever is accountable (HR or the manager) sees "Set a time" from 3 days before. Until a time is set, or while it is set for after the due date, a late step waits on them and not on the joiner. The due date never moves.
+3. The responsible person moves a task `not_started` -> `in_progress`, then to `completed`, or to `submitted` when `requires_review` is set. Sending for review needs a short note on what was done, with an optional link to the work. Only the person who did it and whoever approves it can read them. Manager-owned (`R`/`A`) tasks appear read-only for the joiner and in the Manager action queue.
+4. The accountable person (manager, or HR for compliance) approves (`completed`) or sends back for rework (`in_progress`) with feedback. Overdue tasks remain in the backlog without shifting future due dates. The manager can remind HR (also for IT) or the buddy about a late step, once a day, and it is logged.
 
 ### 5.3 Mentorship: Embedded Buddy Q&A & Slot Booking
 1. Buddy configures availability slots in their own Employee dashboard (`My Buddies` section).
@@ -107,15 +126,17 @@ Each has 20 equally weighted tasks taken from AceVector's 22-activity reference 
 3. State updates persist to the shared DB and surface in the Buddy's queue without creating a 4th portal.
 
 ### 5.4 Risk Detection, Agentic Proposal & Human-in-the-Loop Recovery
-1. Deterministic `risk_engine` evaluates signals: overdue count, mandatory/compliance slippage (e.g., POSH), rework spikes, and low pulse ratings (`<= 3/5`).
+1. Deterministic `risk_engine` evaluates signals: overdue count, mandatory/compliance slippage (e.g., POSH), rework spikes, and low pulse ratings (`<= 3/5`) that the joiner shared with their manager and HR.
 2. Alerts are **deduplicated per joiner** (never flooding dashboards with 5 duplicate cards for one person).
 3. AI generates a grounded brief + proposed next action (e.g., 1:1 session, extra KT link, IT escalation).
 4. Manager executes an intervention (`support_interventions`), moving the alert to `support_sent` / `resolved`. Unattended risks or systemic dept blockers escalate to HR's queue; HR can push a **Shared Note** to the Manager.
+5. Managers are reminded to plan a 1:1 around Day 15 and Day 30, from 3 days before to 10 days after, unless one is already planned. Nothing is booked for them.
 
 ### 5.5 Conversational & Executive AI Flows
 - **Employee:** *"What should I complete this week?"* -> Scoped to own tasks, overdue blockers, and docs.
 - **Manager:** *"Who needs attention?"* -> Scoped to assigned joiners, JIT requests, and open alerts.
 - **HR:** *"Where are the onboarding bottlenecks?"* -> Scoped to dept completion, overdue owners, and privacy-safe survey rollups.
+- **HR daily brief:** `GET /hr/today` returns ranked lists with a brief of the most urgent issues, ranked and written by rules, so Home never waits. `POST /hr/today/brief` asks the AI once for each set of facts, and every sentence must match the facts it cites.
 
 ---
 
@@ -176,6 +197,12 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Approve / request changes | The accountable person; never the joiner for their own work |
 | Request link | Joiner |
 | Attach link, extend due date (non-compliance) | Manager |
+| Set the time of a session | Whoever is accountable: manager or HR |
+| Schedule, change, cancel or finish an HR call | HR; seen only by HR and that joiner |
+| See upcoming meetings, and who planned each | Joiner, their own only; never the manager's private notes |
+| Confirm that a meeting took place | Whoever is accountable, and never before its set time. The joiner cannot finish it alone |
+| Send a training session for review | Joiner, only after the session was held |
+| Remind HR, IT or the buddy about late work | Manager, once a day |
 | Override status, with a reason | Manager; HR for compliance tasks |
 
 ### 9.2 Who sees what
@@ -185,9 +212,9 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Profile | Full | Full | Limited: name, designation, current day | Full |
 | Tasks | Full | Full | Limited: buddy-owned tasks | Full |
 | Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
-| Survey answers | Full | Full | None | Limited: group averages |
+| Survey answers | Full | Limited: answers the joiner shared. For private ones, only that they were sent. Nothing about confidential ones | None | Limited: averages, and answers the joiner shared with HR |
 | Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
-| Support actions | Full | Full | None | Limited: type and status |
+| Support actions | Full, except private 1:1 notes | Full, 1:1 notes only for their author | None | Limited: type, date and status, plus the message when the manager asks IT or HR for help |
 | Buddy Q&A | Full | None | Full | None |
 | HR-manager notes | Limited: explicitly shared | Full | None | Full |
 | Audit log | None | Limited: task events | None | Full |
@@ -197,11 +224,15 @@ Everyone else, including other managers, sees nothing.
 ### 9.3 Privacy rules
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
-2. **No back-calculation:** HR sees the readiness band but not the numeric health score, because the score includes survey ratings.
-3. **Generalised signals:** low survey ratings and repeated rework appear to HR only as `support_suggested`. This hides which one occurred, but does reveal that support may be needed.
-4. **Tell the joiner:** the survey form must state that their manager sees the answers and HR sees group results.
+   An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
+2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
+3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
+4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
+   - *Private:* the manager and HR see that it was sent, and nothing else.
+   - *HR only:* the manager's screens, alerts, history and AI answers do not change at all. HR sees a "Confidential, do not notify manager" item. The answer opens on a click, which is recorded, and is never sent to an AI service.
+   - *Private messages to HR* follow the same rules and can be sent on any day. They are kept in `escalations.joiner_message`, which no list returns.
 5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
-6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text or buddy messages.
+6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text, buddy messages or 1:1 notes. HR's history does not show that a 1:1 note was written.
 
 ### 9.4 Risk rules
 
@@ -220,7 +251,7 @@ Score starts at 100 and drops for each signal:
 - **At Risk:** score below 75, or any overdue compliance task.
 - **On Track:** everything else.
 
-An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. Both of these open an alert, so HR cannot tell from the alert which one happened.
+An alert opens when a joiner is Delayed or At Risk. It also opens, whatever the band, for a survey rating of 1-2 or for two or more rework rounds. These alerts are for the manager. HR is not shown an alert that exists only because of a check-in it may not read. A confidential check-in never affects the manager's score, band or alerts.
 
 These are starting values chosen for the prototype, not validated predictions. Review them against real outcomes before relying on them.
 

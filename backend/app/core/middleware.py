@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import time
 import uuid
 from contextvars import ContextVar
@@ -11,6 +12,12 @@ logger = logging.getLogger("app.request")
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 
 MAX_BODY_BYTES = 64 * 1024
+# Only for uploading a file. The route checks the exact size as it reads.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+UPLOAD_PATH = re.compile(
+    r"/api/(manager/joiners/[0-9a-f-]{36}/files|me/tasks/[0-9a-f-]{36}/files"
+    r"|tasks/[0-9a-f-]{36}/materials/file|(hr|manager)/templates/[a-z0-9_]{1,64}/files)"
+)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -34,7 +41,7 @@ class RequestGuard:
         self.app = app
         self.allowed_origins = set(allowed_origins)
 
-    def _problem(self, method: str, headers: Headers) -> tuple[int, bytes] | None:
+    def _problem(self, method: str, path: str, headers: Headers) -> tuple[int, bytes] | None:
         if method in SAFE_METHODS:
             return None
         origin = headers.get("origin")
@@ -43,7 +50,10 @@ class RequestGuard:
         if "transfer-encoding" in headers:
             return 411, error_body("LENGTH_REQUIRED", "The request must state its size.")
         length = headers.get("content-length", "0")
-        if not length.isdigit() or int(length) > MAX_BODY_BYTES:
+        if UPLOAD_PATH.fullmatch(path):
+            if not length.isdigit() or int(length) > MAX_UPLOAD_BYTES:
+                return 413, error_body("TOO_LARGE", "Files can be up to 10 MB.")
+        elif not length.isdigit() or int(length) > MAX_BODY_BYTES:
             return 413, error_body("TOO_LARGE", "That is too much text to send at once.")
         return None
 
@@ -68,7 +78,7 @@ class RequestGuard:
             await send(message)
 
         try:
-            problem = self._problem(scope["method"], Headers(scope=scope))
+            problem = self._problem(scope["method"], scope["path"], Headers(scope=scope))
             if problem:
                 code, body = problem
                 content_type = [(b"content-type", b"application/json")]

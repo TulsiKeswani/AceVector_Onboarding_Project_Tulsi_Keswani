@@ -10,7 +10,7 @@ from app.core.access import Actor
 from app.core.errors import InvalidRequestError
 from app.core.settings import Settings
 from app.models import OnboardingAssignment, PulseSurvey, TaskInstance
-from app.models.enums import BlockerTag, TaskStatus
+from app.models.enums import BlockerTag, SurveyVisibility, TaskStatus
 from app.schemas.common import Saved
 from app.schemas.hr import DemoOut, DemoPersonOut
 from app.services import audit
@@ -33,7 +33,8 @@ def _training(assignment: OnboardingAssignment, today: date) -> TaskInstance | N
 def _can_rate_day_30(assignment: OnboardingAssignment, today: date) -> bool:
     """A later check-in would replace Day 30 as the latest answer."""
     return current_day(assignment.joining_date, today) >= 30 and not any(
-        s.checkpoint_day > 30 for s in assignment.surveys
+        s.checkpoint_day > 30 or s.visibility == SurveyVisibility.HR_CONFIDENTIAL
+        for s in assignment.surveys
     )
 
 
@@ -63,6 +64,13 @@ def miss_training(
     before = {"status": task.status.value, "due_date": task.due_date.isoformat()}
     task.status, task.due_date = TaskStatus.NOT_STARTED, today - timedelta(days=1)
     task.submitted_at = task.completed_at = task.completed_by = None
+    task.submission_note = task.submission_link = None
+    # The session was held and they missed it. Without a time, it would be HR who is late.
+    if task.session_at is None or task.session_at > datetime.now(UTC):
+        task.session_at, task.session_place = (
+            datetime.now(UTC) - timedelta(days=1),
+            "Sample session",
+        )
     after = {"status": task.status.value, "due_date": task.due_date.isoformat()}
     audit.record(session, actor, "task", task.id, "demo", before=before, after=after, reason=REASON)
     session.flush()
@@ -81,6 +89,7 @@ def low_day_30(
         survey = PulseSurvey(checkpoint_day=30, rating=LOW_RATING)
         assignment.surveys.append(survey)
     survey.rating, survey.blocker_tag = LOW_RATING, BlockerTag.MISSING_SUPPORT
+    survey.visibility = SurveyVisibility.SHARE_WITH_HR
     survey.comment = "Sample answer from the demo controls: I need more support."
     for task in assignment.tasks:
         if task.definition.survey_checkpoint == 30 and task.status != TaskStatus.COMPLETED:

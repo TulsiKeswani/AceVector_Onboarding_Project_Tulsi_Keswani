@@ -36,6 +36,18 @@ class InvalidRequestError(DomainError):
     code = "INVALID_REQUEST"
 
 
+class TooLargeError(DomainError):
+    status_code = 413
+    code = "TOO_LARGE"
+
+
+class UnavailableError(DomainError):
+    """A service this depends on is not set up or not answering."""
+
+    status_code = 503
+    code = "UNAVAILABLE"
+
+
 class RateLimitedError(DomainError):
     status_code = 429
     code = "RATE_LIMITED"

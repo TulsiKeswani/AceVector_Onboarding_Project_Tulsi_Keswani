@@ -7,7 +7,7 @@ from sqlalchemy import event, select
 from app.models import AuditLog, HrManagerNote, RiskAlert, SupportIntervention
 from app.models.enums import AlertStatus, CallStatus, TaskStatus
 
-READS = ["joiners", "actions", "alerts", "notes"]
+READS = ["overview", "joiners", "actions", "alerts", "notes"]
 
 
 def _card(manager, name):
@@ -100,7 +100,7 @@ def test_joiners_who_need_help_come_first(browser):
     assert (first["full_name"], first["alert_status"]) == ("Sneha Iyer", "open")
     assert first["band"] in {"at_risk", "delayed"}
     codes = {s["code"] for s in first["signals"]}
-    assert {"compliance_overdue", "pulse_low", "others_overdue"} <= codes
+    assert {"compliance_overdue", "others_overdue"} <= codes
     posh = next(s for s in first["signals"] if s["code"] == "compliance_overdue")
     assert posh["tasks"] == ["POSH & PII Training"]
     assert (second["full_name"], second["band"]) == ("Rohan Gupta", "on_track")
@@ -227,7 +227,7 @@ def test_reviewing_submitted_work(browser):
     assert manager.change(f"{path}/request_changes", text).status_code == 200
     task = next(t for t in joiner.data("/me/journey")["tasks"] if t["id"] == review["task_id"])
     assert (task["status"], task["feedback"][0]["body"]) == ("in_progress", text["text"])
-    assert joiner.change(f"{path}/submit").status_code == 200
+    assert joiner.change(f"{path}/submit", {"text": "Added the test."}).status_code == 200
     assert manager.change(f"{path}/approve").status_code == 200
     assert _task(_detail(manager, "Aarav Mehta"), review["title"])["status"] == "completed"
 
@@ -240,7 +240,7 @@ def test_adding_the_link_a_joiner_asked_for(browser):
     assert manager.change(path, {"link": "https://example.com/pull/1"}).status_code == 200
     assert all(a["kind"] != "link" for a in manager.data("/manager/actions"))
     task = _task(browser("Priya Nair").data("/me/journey"), item["title"])
-    assert task["external_link"] == "https://example.com/pull/1"
+    assert [i["url"] for i in task["shared"]] == ["https://example.com/pull/1"]
 
 
 def test_exceptions_need_a_reason_and_never_touch_compliance(browser):
@@ -310,7 +310,11 @@ def test_a_missing_buddy_is_flagged(browser, session, assignment):
     manager = browser("Ananya Sharma")
     assert _card(manager, "Sneha Iyer")["buddy_name"] is None
     actions = manager.data("/manager/actions")
-    assert (actions[0]["kind"], actions[0]["joiner_name"]) == ("assign_buddy", "Sneha Iyer")
+    missing = [a for a in actions if a["kind"] == "assign_buddy"]
+    assert [a["joiner_name"] for a in missing] == ["Sneha Iyer"]
+    # Joiners who wait for a link or a review come first, then work that is already late.
+    order = [(a["kind"] not in ("link", "review"), not a["is_overdue"]) for a in actions]
+    assert order == sorted(order)
     path = f"/manager/joiners/{assignment('Sneha Iyer').id}/support"
     assert manager.change(path, _support(type="buddy_pairing")).status_code == 422
 

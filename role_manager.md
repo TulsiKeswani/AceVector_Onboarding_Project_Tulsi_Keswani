@@ -5,21 +5,26 @@
 The **Hiring Manager** is accountable for team readiness, unblocking assigned joiners, verifying key milestones, executing targeted support interventions, and responding to risk alerts within their RBAC scope.
 
 * **What they own:** Viewing/managing only `manager_id`-scoped joiners, assigning/updating Buddies, setting/approving starter goals, attaching JIT links, reviewing/approving tasks, logging structured feedback, executing support interventions (`1:1`, extra KT/resources, buddy pairing, IT escalations), and resolving Risk Alerts.
+* **What they do NOT see:** Check-ins that a joiner sent to HR only, or any sign that one exists, and the answers in private check-ins.
 * **What they do NOT control:** Cross-manager employee records, mutating the base RACI template for YOE, silently erasing missed task dates, or issuing unilateral HR policy changes.
 
 ## 2. Core Features
 
-1. **Assigned Joiners Roster (RBAC Scoped):** Lists assigned joiners with phase, completion %, milestone status, and Buddy assignment flags (`Assign Buddy` if missing).
-2. **Drill-Down Drawer:** Shows an individual joiner's tasks, overdue backlog, JIT link requests, pulse history, intervention log, and audit timeline.
-3. **Pending, Overdue & Manager-Owned (`R`/`A`) Queue:** Separates joiner overdue items from tasks where the Manager is `R` or `A` (e.g., *Day-15 1:1*, *Approve Starter Goal*).
-4. **Review Queue & Status Controls:**
-   * **Verify / Rework:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
+1. **Overview (`/manager`), own joiners only:** three figures (average progress, overdue tasks, upcoming 1:1s), a **Needs you** list, **Who needs help** with the reason, and all joiners. There is no ranking.
+2. **Needs you:** only work that a manager must do. Joiners waiting for a link or a review come first, then late work: add a link, review submitted work, finish an own task, choose a Buddy, plan a Day-15 or Day-30 1:1, mark a 1:1 as done. Links are pasted right in the list.
+3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent. **Share files or links** gives the joiner several files and named links at once, for one step or the whole plan.
+4. **Review & Status Controls:**
+   * **Verify / Rework:** the joiner's note on what they did, and a link to the work if they added one, show above the buttons. `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
    * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
    * **Exception Overrides:** `Not Started` / `In Progress` / `Completed` requiring an explicit `override_reason` and writing an immutable `audit_logs` record.
-5. **JIT Link Attachment & Optional Extension:** 1-click link attachment for `is_dynamic_slot` tasks; explicit, audit-logged due-date extension only for eligible non-compliance tasks.
-6. **Support / Intervention Modal:** Allocates `one_on_one`, `resource`, `buddy_pairing`, or `escalation` with optional link/slot and message—without rewriting the static RACI plan.
-7. **Risk Alerts Tab (Deduplicated):** Surfaces high-signal alerts (overdue spikes, compliance slippage, rework loops, low pulse ratings) with `Open` -> `Support Sent` -> `Resolved` states and `1-Click` actions.
-8. **AI Insights & HR Shared Notes Feed:** Answers *"Who needs attention?"* with evidence IDs, proposed escalations (human-approved), and HR-to-Manager notes.
+5. **Links:** when a plan says the manager gives something for a step, such as a repository link, it asks them for it by name 3 days before it is due. The link then appears inside the joiner's task. Due dates move only through an explicit, logged extension on non-mandatory tasks.
+   * **Sessions:** the manager sets the time and place of the sessions they are accountable for (role training, buddy lunch). A meeting without a review is marked as done by whoever held it, not by the joiner.
+   * **Reminders:** `Remind HR` or `Remind the buddy` on late work that someone else holds up, once a day. "Raise it with IT or HR" in Offer support also reaches HR.
+6. **1:1s:** plan, change the time, keep a private note, mark as done. HR sees only the date and status.
+7. **Alerts (`/manager/escalations`):** one alert per joiner with its reasons and tasks, and a drafted message with the time of the records it used. The manager edits and sends it, or closes the alert with a reason. Rules write the draft when AI is not available. Nothing is sent by itself.
+8. **HR Notes & Ask a question:** notes from HR, and an assistant that answers from the manager's own team only.
+
+9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. A manager who cannot write it tells HR why, and HR asks someone else. HR publishes. Managers never change a published template or the company's own steps.
 
 ## 3. Expected Outcomes
 

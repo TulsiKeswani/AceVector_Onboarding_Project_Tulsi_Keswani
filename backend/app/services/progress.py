@@ -1,10 +1,18 @@
 """Progress calculations shared by all three dashboards. No database access."""
 
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
+from app.core.settings import get_settings
 from app.models import TaskInstance
 from app.models.enums import Phase, TaskParty, TaskStatus
+
+# Added to the plan once, the same for everyone.
+COMPANY = "company"
+# How long before a session is due that someone is asked to set its time.
+SET_TIME_BEFORE = timedelta(days=3)
 
 
 def due_date_for(joining_date: date, due_day: int) -> date:
@@ -22,16 +30,104 @@ def is_overdue(task: TaskInstance, today: date) -> bool:
     return task.status != TaskStatus.COMPLETED and task.due_date < today
 
 
+def session_day(task: TaskInstance) -> date | None:
+    if task.session_at is None:
+        return None
+    return task.session_at.astimezone(ZoneInfo(get_settings().app_timezone)).date()
+
+
+def _is_open(task: TaskInstance) -> bool:
+    return task.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
+
+
+def _joiner_attends(task: TaskInstance) -> bool:
+    return task.definition.needs_session and task.definition.responsible == TaskParty.JOINER
+
+
+def confirmed_by(task: TaskInstance) -> TaskParty | None:
+    """Who says that a session took place. A joiner cannot tick off a meeting alone.
+
+    A step with a review is not included, as the reviewer already checks it.
+    """
+    if not _joiner_attends(task) or task.definition.requires_review:
+        return None
+    return task.definition.accountable
+
+
+def session_was_held(task: TaskInstance) -> bool:
+    return task.session_at is not None and task.session_at <= datetime.now(UTC)
+
+
+def awaits_session(task: TaskInstance) -> bool:
+    """The joiner has nothing to do on this step until its session has been held."""
+    return _joiner_attends(task) and not session_was_held(task)
+
+
+def to_confirm(task: TaskInstance) -> bool:
+    """The session's time has passed, and whoever held it has not said how it went."""
+    return _is_open(task) and confirmed_by(task) is not None and session_was_held(task)
+
+
+def session_is_ahead(task: TaskInstance) -> bool:
+    """The time is set and has not come yet, so there is nothing to chase."""
+    return _is_open(task) and task.session_at is not None and task.session_at > datetime.now(UTC)
+
+
+def needs_time(task: TaskInstance, today: date) -> bool:
+    """A session is near or late, and nobody has said when it is."""
+    return (
+        task.definition.needs_session
+        and (
+            task.status == TaskStatus.NOT_STARTED
+            or (task.status == TaskStatus.IN_PROGRESS and _joiner_attends(task))
+        )
+        and task.session_at is None
+        and task.due_date <= today + SET_TIME_BEFORE
+    )
+
+
+def to_give(task: TaskInstance) -> list[dict[str, Any]]:
+    """What the plan says a person gives this joiner, and nobody has given yet."""
+    asked = [m for m in task.definition.materials if m["given_by"] != COMPANY]
+    given = {item.answers for item in task.shared}
+    from_manager = [m for m in asked if m["given_by"] == TaskParty.MANAGER.value]
+    if None in given and len(from_manager) == 1:
+        # The manager shared something without naming it, and only one thing was asked of them.
+        given.add(from_manager[0]["title"])
+    return [m for m in asked if m["title"] not in given]
+
+
+def asked_givers(task: TaskInstance) -> list[TaskParty]:
+    """Everyone who has been asked for something for this step and has not given it."""
+    if task.link_requested_at is None or not _is_open(task):
+        return []
+    if missing := to_give(task):
+        return list(dict.fromkeys(TaskParty(m["given_by"]) for m in missing))
+    planned = any(m["given_by"] != COMPANY for m in task.definition.materials)
+    # The joiner asked for something the plan did not foresee. That goes to their manager.
+    return [] if task.shared or planned else [TaskParty.MANAGER]
+
+
+def _held_up_by_session(task: TaskInstance) -> bool:
+    """No time has been set, or it was set for after the due date and has not come yet."""
+    if not _joiner_attends(task) or not _is_open(task):
+        return False
+    day = session_day(task)
+    return day is None or (day > task.due_date and session_is_ahead(task))
+
+
 def waiting_on(task: TaskInstance) -> TaskParty | None:
     """Who has to act next. Keeps joiners from being blamed for other people's delays."""
     if task.status == TaskStatus.COMPLETED:
         return None
     if task.status == TaskStatus.SUBMITTED:
         return task.definition.accountable
-    if task.link_requested_at is not None and task.external_link is None:
-        return TaskParty.MANAGER
+    if givers := asked_givers(task):
+        return givers[0]
     if task.definition.responsible == TaskParty.BUDDY and task.assignment.buddy_id is None:
         return TaskParty.MANAGER
+    if _held_up_by_session(task) or to_confirm(task):
+        return task.definition.accountable
     return task.definition.responsible
 
 

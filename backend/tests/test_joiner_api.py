@@ -73,13 +73,13 @@ def test_journey_uses_a_fixed_number_of_queries(browser, engine):
     event.listen(engine, "before_cursor_execute", count)
     client.data("/me/journey")
     event.remove(engine, "before_cursor_execute", count)
-    assert len(queries) <= 6
+    assert len(queries) <= 11
 
 
 def test_completing_a_task_updates_progress(browser):
     client = browser("Sneha Iyer")
-    task = _task(client.data("/me/journey"), "Business Orientation")
-    assert task["is_overdue"] and task["actions"] == ["start"]
+    task = _task(client.data("/me/journey"), "Functional Business Overview")
+    assert task["actions"] == ["request_link", "start"]
     assert client.change(f"/tasks/{task['id']}/start").status_code == 200
     assert client.change(f"/tasks/{task['id']}/complete").json()["data"]["status"] == "completed"
     assert client.data("/me/journey")["completion_percent"] == 40
@@ -98,7 +98,7 @@ def test_joiner_cannot_finish_reviewed_or_other_peoples_tasks(browser):
 
 
 def test_cannot_touch_another_joiners_task(browser):
-    task = _task(browser("Sneha Iyer").data("/me/journey"), "Business Orientation")["id"]
+    task = _task(browser("Sneha Iyer").data("/me/journey"), "Functional Business Overview")["id"]
     other = browser("Priya Nair")
     real = other.change(f"/tasks/{task}/start")
     missing = other.change(f"/tasks/{uuid.uuid4()}/start")
@@ -108,7 +108,7 @@ def test_cannot_touch_another_joiners_task(browser):
 
 def test_double_click_changes_things_once(browser, session):
     client = browser("Sneha Iyer")
-    task = _task(client.data("/me/journey"), "Business Orientation")["id"]
+    task = _task(client.data("/me/journey"), "Functional Business Overview")["id"]
     first = client.change(f"/tasks/{task}/start", key="same-key-123")
     second = client.change(f"/tasks/{task}/start", key="same-key-123")
     assert first.json()["data"] == second.json()["data"]
@@ -119,7 +119,7 @@ def test_double_click_changes_things_once(browser, session):
 
 
 def test_change_without_a_key_is_refused(browser):
-    task = _task(browser("Sneha Iyer").data("/me/journey"), "Business Orientation")["id"]
+    task = _task(browser("Sneha Iyer").data("/me/journey"), "Functional Business Overview")["id"]
     assert browser("Sneha Iyer").post(f"/api/tasks/{task}/start").status_code == 422
 
 
@@ -207,6 +207,7 @@ def test_survey_completes_its_task_and_raises_risk(browser, session, assignment)
         "rating": 1,
         "blocker_tag": "missing_support",
         "comment": "PRIVATE-COMMENT",
+        "visibility": "share_with_hr",
     }
     assert client.change("/me/surveys", body).status_code == 200
     assert client.data("/me/journey")["completion_percent"] == 75

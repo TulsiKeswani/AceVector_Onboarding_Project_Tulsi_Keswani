@@ -8,12 +8,14 @@ from app.ai.manager_assistant import (
     gather_support,
     gather_team,
 )
+from app.api import template_routes
 from app.api.assistant import Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
 from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
+from app.schemas.hr import DeclineTemplateIn, ReturnTemplateIn
 from app.schemas.manager import (
     ActionItemOut,
     AlertOut,
@@ -24,11 +26,13 @@ from app.schemas.manager import (
     JoinerCardOut,
     JoinerDetailOut,
     ManagerNoteOut,
+    OneOnOneIn,
     ResolveIn,
     SupportDraftOut,
     TeamAnswerOut,
+    TeamFiguresOut,
 )
-from app.services import coaching, team
+from app.services import coaching, team, template_drafts
 from app.services.readiness import refresh_readiness
 
 
@@ -57,6 +61,13 @@ def joiners(
     return ok(*team.list_joiners(session, actor, settings, limit, offset))
 
 
+@router.get("/overview")
+def overview(
+    session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[TeamFiguresOut]:
+    return ok(team.figures(session, actor, settings))
+
+
 @router.get("/actions")
 def actions(
     session: DbSession,
@@ -65,7 +76,8 @@ def actions(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[ActionItemOut]]:
-    return ok(*page(team.list_actions(session, actor, settings.today()), limit, offset))
+    team.refresh_alerts(session, team.team(session, actor), settings)
+    return ok(*page(team.list_actions(session, actor, settings), limit, offset))
 
 
 @router.get("/joiners/{assignment_id}")
@@ -129,6 +141,15 @@ def finish_support(item_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     )
 
 
+@router.post("/support/{item_id}")
+def change_one_on_one(item_id: uuid.UUID, body: OneOnOneIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: coaching.change_one_on_one(change.session, change.actor, item_id, body)
+        )
+    )
+
+
 @router.get("/alerts")
 def alerts(
     session: DbSession,
@@ -161,6 +182,28 @@ def notes(
 @router.post("/notes/{note_id}/read")
 def read_note(note_id: uuid.UUID, change: Change) -> Envelope[Saved]:
     return ok(change.run(None, lambda: coaching.read_note(change.session, change.actor, note_id)))
+
+
+router.include_router(template_routes.router)
+
+
+@router.post("/templates/{key}/send-back")
+def send_template_back(key: str, body: ReturnTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: template_drafts.send_back(change.session, change.actor, key, body.note),
+        )
+    )
+
+
+@router.post("/templates/{key}/decline")
+def decline_template(key: str, body: DeclineTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: template_drafts.decline(change.session, change.actor, key, body.note)
+        )
+    )
 
 
 @router.post("/ask")

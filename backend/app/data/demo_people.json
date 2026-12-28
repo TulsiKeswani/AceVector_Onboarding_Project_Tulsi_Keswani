@@ -77,6 +77,10 @@
       "role": "employee"
     }
   ],
+  "sessions": {
+    "time": "11:00",
+    "place": "Training room, first floor"
+  },
   "joiners": [
     {
       "full_name": "Aarav Mehta",
@@ -103,11 +107,14 @@
         "business_overview",
         "survey_30"
       ],
-      "submitted": [
-        "role_shadowing"
-      ],
+      "submitted": {
+        "role_shadowing": "I followed a full code review with the team, wrote down the points raised and why, and suggested one naming fix that was accepted."
+      },
       "links": {
-        "role_shadowing": "https://example.com/sample-code-review"
+        "role_shadowing": {
+          "title": "Sample code review",
+          "url": "https://example.com/sample-code-review"
+        }
       },
       "surveys": [
         {
@@ -118,7 +125,8 @@
           "day": 30,
           "rating": 3,
           "blocker": "unclear_expectations",
-          "comment": "I would like feedback on my shadowing work."
+          "comment": "I would like feedback on my shadowing work.",
+          "visibility": "share_with_hr"
         }
       ]
     },
@@ -130,6 +138,7 @@
       "manager": "neha.kapoor@example.com",
       "buddy": "isha.menon@example.com",
       "current_day": 5,
+      "no_time": ["posh_pii_training"],
       "completed": [
         "joining_documentation",
         "welcome_email",
@@ -181,7 +190,10 @@
         "skip_level"
       ],
       "links": {
-        "role_shadowing": "https://example.com/sample-interview-panel"
+        "role_shadowing": {
+          "title": "Interview panel guide",
+          "url": "https://example.com/sample-interview-panel"
+        }
       },
       "surveys": [
         {

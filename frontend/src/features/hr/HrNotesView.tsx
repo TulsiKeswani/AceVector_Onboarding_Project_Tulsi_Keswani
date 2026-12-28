@@ -98,7 +98,7 @@ function WriteNote({ onDone }: { onDone: () => void }) {
             <div className="space-y-3">
               <Field
                 label="Manager"
-                hint="To write about one joiner, open the joiner and write the note there."
+                hint="To write about one joiner, open the candidate and write the note there."
               >
                 <select
                   value={managerId}

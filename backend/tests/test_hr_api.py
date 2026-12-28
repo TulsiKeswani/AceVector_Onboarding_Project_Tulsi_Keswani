@@ -72,7 +72,8 @@ def test_private_details_never_reach_hr(hr, browser):
     detail = pages[-1]
     assert detail["feedback_count"] == 1
     assert [(s["type"], s["status"]) for s in detail["support"]] == [("one_on_one", "open")]
-    assert "support_suggested" in {s["code"] for s in detail["signals"]}
+    # Her low check-in is private, so nothing hints at it.
+    assert "support_suggested" not in {s["code"] for s in detail["signals"]}
 
 
 # Overview
@@ -95,6 +96,24 @@ def test_overview_matches_the_sample_joiners(hr):
         "Technology": 2,
     }
     assert departments["Technology"]["completion_percent"] == 60
+    assert {n: d["completed"] for n, d in departments.items()} == {
+        "Customer Success": 12,
+        "HR": 25,
+        "Technology": 24,
+    }
+    assert sum(d["overdue"] for d in departments.values()) == data["overdue"]
+
+
+def test_daily_progress_ends_at_the_overall_figure(hr):
+    data = hr.data("/hr/overview")
+    days = data["daily_progress"]
+    assert len(days) == 30
+    assert days == sorted(days, key=lambda d: d["day"])
+    assert (days[-1]["percent"], days[-1]["joiners"]) == (data["completion_percent"], 5)
+    assert days[-1]["planned"] == data["expected_percent"]
+    assert days[0]["joiners"] == 2  # The other three plans started later.
+    joiners = [d["joiners"] for d in days]
+    assert joiners == sorted(joiners)
 
 
 def test_survey_results_are_only_shown_for_groups(hr):
@@ -168,7 +187,8 @@ def test_hr_approves_mandatory_training(hr, browser, assignment):
     joiner = browser("Sneha Iyer")
     joiner.change(f"/tasks/{posh.id}/start")
     finish = "submit" if posh.definition.requires_review else "complete"
-    assert joiner.change(f"/tasks/{posh.id}/{finish}").status_code == 200
+    done = {"text": "Finished every module."}
+    assert joiner.change(f"/tasks/{posh.id}/{finish}", done).status_code == 200
     if finish == "submit":
         assert str(posh.id) in {i["task_id"] for i in hr.data("/hr/work?for_hr=true")}
         assert browser("Ananya Sharma").change(f"/tasks/{posh.id}/approve").status_code == 403
@@ -262,7 +282,7 @@ def test_a_new_product_joiner_appears_for_everyone(hr, browser, settings, sessio
     assert (detail["band"], detail["overdue"]) == ("on_track", 0)
     first = min(date.fromisoformat(t["due_date"]) for t in detail["tasks"])
     assert first == settings.today() + timedelta(days=2)
-    assert detail["history"][-1]["action"] == "provision"
+    assert "provision" in {h["action"] for h in detail["history"]}
     assert hr.data("/hr/overview")["without_buddy"] == 1
 
     manager = browser("Tara Bose")

@@ -4,6 +4,8 @@
       "key": "joining_documentation",
       "title": "Joining Documentation",
       "summary": "Upload the documents HR needs before your first day.",
+      "documents": ["Identity proof", "Address proof", "Education certificates"],
+      "requires_review": true,
       "phase": "pre_joining",
       "responsible": "joiner",
       "accountable": "hr",
@@ -73,6 +75,7 @@
       "responsible": "joiner",
       "accountable": "hr",
       "due_day": 1,
+      "needs_session": true,
       "resource": "company_overview"
     },
     {
@@ -82,7 +85,8 @@
       "phase": "onboarding",
       "responsible": "it",
       "accountable": "hr",
-      "due_day": 1
+      "due_day": 1,
+      "needs_session": true
     },
     {
       "key": "meet_buddy_team",
@@ -91,7 +95,8 @@
       "phase": "onboarding",
       "responsible": "buddy",
       "accountable": "manager",
-      "due_day": 1
+      "due_day": 1,
+      "needs_session": true
     },
     {
       "key": "job_training",
@@ -101,6 +106,7 @@
       "responsible": "joiner",
       "accountable": "manager",
       "due_day": 5,
+      "needs_session": true,
       "requires_review": true
     },
     {
@@ -111,6 +117,7 @@
       "responsible": "joiner",
       "accountable": "hr",
       "due_day": 7,
+      "needs_session": true,
       "requires_review": true,
       "is_compliance": true,
       "resource": "posh_pii_guide"
@@ -133,7 +140,7 @@
       "accountable": "manager",
       "due_day": 28,
       "requires_review": true,
-      "is_dynamic_slot": true
+      "materials": [{ "title": "Link for this step", "given_by": "manager" }]
     },
     {
       "key": "business_overview",

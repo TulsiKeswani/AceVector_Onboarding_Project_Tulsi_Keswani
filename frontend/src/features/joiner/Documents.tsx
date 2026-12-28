@@ -1,9 +1,12 @@
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 
-import { PAGE_SIZE, useResources, useSupport } from "../../api/hooks";
+import { PAGE_SIZE, useJourney, useResources, useShared, useSupport } from "../../api/hooks";
 import type { Resource } from "../../api/types";
-import { Badge, Card, Empty, Loaded, Pager } from "../../components/ui";
+import { Card, Empty, Loaded, Pager } from "../../components/ui";
+import { OpenMaterial } from "../sharing/Materials";
+import { SentFiles } from "../sharing/SentFiles";
+import { MyFiles } from "./news";
 
 const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "learning", title: "Learning for your role" },
@@ -11,27 +14,64 @@ const groups: { kind: Resource["kind"]; title: string }[] = [
   { kind: "document", title: "Joining documents" },
 ];
 
-function FromManager() {
-  const support = useSupport();
-  const shared = support.data?.interventions.filter((item) => item.resource_url) ?? [];
-  if (shared.length === 0) return null;
+/** What came with the plan, what a person gave them, and links that came with an offer of help. */
+function GivenToMe() {
+  const planned = (useJourney().data?.tasks ?? []).flatMap((task) =>
+    task.materials
+      .filter((item) => item.given_by === "company")
+      .map((item) => ({ item, task: task.title })),
+  );
+  const shared = useShared();
+  const offered = useSupport().data?.interventions.filter((item) => item.resource_url) ?? [];
   return (
-    <Card title="Shared by your manager">
-      <ul className="space-y-3">
-        {shared.map((item) => (
-          <li key={item.id}>
-            <Badge tone="brand">For you</Badge>
-            <a
-              href={item.resource_url!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1 flex items-center gap-1 font-medium text-brand underline"
-            >
-              {item.message} <ExternalLink size={14} aria-hidden className="shrink-0" />
-            </a>
-          </li>
+    <Card title="Given to you">
+      <Loaded query={shared}>
+        {(items) =>
+          items.length + offered.length + planned.length === 0 ? (
+            <p className="text-muted">Files and links from your manager and HR appear here.</p>
+          ) : (
+            <div className="space-y-2">
+              <MyFiles items={items} showStep />
+              {planned.map(({ item, task }) => (
+                <div key={`${task}${item.title}`}>
+                  <OpenMaterial item={item} />
+                  <p className="pl-6 text-sm text-muted">For {task}</p>
+                </div>
+              ))}
+              {offered.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.resource_url!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-2 font-medium text-brand underline"
+                >
+                  <ExternalLink size={16} aria-hidden className="mt-1 shrink-0" />
+                  <span className="min-w-0 break-words">{item.message}</span>
+                </a>
+              ))}
+            </div>
+          )
+        }
+      </Loaded>
+    </Card>
+  );
+}
+
+/** Everything they uploaded themselves, so they can find it again. */
+function Uploaded() {
+  const tasks = (useJourney().data?.tasks ?? []).filter((task) => task.documents.length > 0);
+  if (tasks.length === 0) return null;
+  return (
+    <Card title="What you uploaded">
+      <div className="space-y-4">
+        {tasks.map((task) => (
+          <div key={task.id}>
+            <p className="mb-1 text-sm text-muted">For {task.title}</p>
+            <SentFiles items={task.documents} showName />
+          </div>
         ))}
-      </ul>
+      </div>
     </Card>
   );
 }
@@ -40,8 +80,9 @@ export function Documents() {
   const [offset, setOffset] = useState(0);
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Documents</h1>
-      <FromManager />
+      <h1 className="text-2xl font-bold">Resources</h1>
+      <GivenToMe />
+      <Uploaded />
       <Loaded query={useResources(offset)}>
         {({ items: resources, total }) =>
           total === 0 ? (

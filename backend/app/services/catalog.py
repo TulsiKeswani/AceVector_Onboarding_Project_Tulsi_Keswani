@@ -1,6 +1,7 @@
 """Loads templates and resources from data/onboarding_catalog.json."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
@@ -23,6 +24,11 @@ class ResourceSpec(_Strict):
     content: str
 
 
+class MaterialSpec(_Strict):
+    title: str
+    given_by: Literal["manager", "hr"]
+
+
 class TaskSpec(_Strict):
     key: str
     title: str
@@ -33,9 +39,12 @@ class TaskSpec(_Strict):
     due_day: int
     requires_review: bool = False
     is_compliance: bool = False
-    is_dynamic_slot: bool = False
+    # Named here with who gives it. Nothing is the same for everyone, so no file or link.
+    materials: list[MaterialSpec] = []
+    needs_session: bool = False
     survey_checkpoint: int | None = None
     resource: str | None = None
+    documents: list[str] = []
 
 
 class TaskOverride(_Strict):
@@ -59,11 +68,20 @@ class Catalog(_Strict):
     templates: list[TemplateSpec]
 
 
+def default_advice(responsible: TaskParty, accountable: TaskParty) -> dict[str, list[str]]:
+    """The C and I of a shared step. HR can change them for each template."""
+    if responsible != TaskParty.JOINER:
+        return {"consulted": [], "informed": [TaskParty.JOINER.value]}
+    if accountable == TaskParty.HR:
+        return {"consulted": [], "informed": [TaskParty.MANAGER.value]}
+    return {"consulted": [TaskParty.BUDDY.value], "informed": [TaskParty.HR.value]}
+
+
 def load_catalog(path: Path = CATALOG_FILE) -> Catalog:
     return Catalog.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def _tasks_for(template: TemplateSpec, shared: list[TaskSpec]) -> list[TaskSpec]:
+def tasks_for(template: TemplateSpec, shared: list[TaskSpec]) -> list[TaskSpec]:
     unknown = template.overrides.keys() - {t.key for t in shared}
     if unknown:
         raise ValueError(f"{template.key} overrides unknown tasks: {sorted(unknown)}")
@@ -100,10 +118,11 @@ def sync_catalog(session: Session, catalog: Catalog) -> None:
     session.flush()
 
     for spec in new_specs:
-        for position, task in enumerate(_tasks_for(spec, catalog.shared_tasks), start=1):
+        for position, task in enumerate(tasks_for(spec, catalog.shared_tasks), start=1):
             session.add(
                 TemplateTask(
                     **task.model_dump(exclude={"resource"}),
+                    **default_advice(task.responsible, task.accountable),
                     template_id=templates[spec.key].id,
                     resource_id=resources[task.resource].id if task.resource else None,
                     position=position,

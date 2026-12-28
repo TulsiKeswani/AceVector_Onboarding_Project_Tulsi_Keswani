@@ -38,3 +38,5 @@ class MeOut(BaseModel):
     is_buddy: bool
     # Whether HR may use the walkthrough controls on this server.
     demo_controls: bool
+    # A shared account that anyone can open, so nothing private belongs in it.
+    is_sample: bool

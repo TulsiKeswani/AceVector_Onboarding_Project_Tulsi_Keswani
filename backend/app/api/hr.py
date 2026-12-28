@@ -1,32 +1,102 @@
 import uuid
+from collections.abc import Iterator
+from datetime import timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+import httpx
+from fastapi import APIRouter, Depends, Query, Request, Response
 
-from app.ai.hr_assistant import HrFacts, answer_hr_question, gather, write_summary
-from app.api.assistant import Providers, count_ai_use
+from app.ai import escalation_writer
+from app.ai.daily_brief import BriefCache, BriefFacts, brief_by_rules, gather_brief, write_brief
+from app.ai.hr_assistant import HrFacts, answer_hr_question, gather
+from app.api import template_routes
+from app.api.assistant import AiOff, Providers, count_ai_use
 from app.api.deps import AppSettings, Change, CurrentActor, DbSession, Limit, Offset
-from app.core.errors import ForbiddenError
+from app.api.sharing import AppStorage
+from app.core.access import Actor
+from app.core.errors import ForbiddenError, RateLimitedError
+from app.core.rate_limit import check_rate
+from app.email.client import Mailer
 from app.models import OnboardingAssignment
-from app.models.enums import Phase, ReadinessBand, TaskParty, UserRole
+from app.models.enums import (
+    EscalationKind,
+    EscalationStatus,
+    HrCallStatus,
+    InviteStatus,
+    Phase,
+    ReadinessBand,
+    TaskParty,
+    UserRole,
+)
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
 from app.schemas.hr import (
+    BriefOut,
+    ConfidentialAnswerOut,
+    EscalationDraftOut,
+    EscalationIn,
+    EscalationOut,
+    HandOverIn,
+    HomeOut,
     HrAnswerOut,
+    HrCallIn,
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
-    HrSummaryOut,
+    InviteEmailOut,
     InviteOut,
+    MessageIn,
     NewJoinerIn,
+    NewTemplateIn,
     NoteIn,
     OptionsOut,
     OverviewOut,
+    OwnersIn,
+    PhotoIn,
+    PlanWriterOut,
+    PrivateMessageOut,
+    ResolutionIn,
+    Stage,
     SuggestedNoteOut,
+    SwitchTemplateIn,
+    TemplateRoleIn,
+    TodayOut,
     WorkItemOut,
 )
-from app.services import organisation, people_ops, samples
+from app.services import (
+    escalations,
+    hr_calls,
+    invites,
+    meetings,
+    organisation,
+    people_ops,
+    photos,
+    samples,
+    support,
+    template_drafts,
+    today,
+)
+from app.services.plan_writers import suggest_writers
+from app.services.readiness import refresh_readiness
 from app.services.team import refresh_alerts
+
+EMAILS_PER_HOUR, EMAILS_PER_JOINER = 30, 5
+
+
+def get_mailer(settings: AppSettings) -> Iterator[Mailer]:
+    with httpx.Client(timeout=settings.email_timeout_seconds) as http:
+        yield Mailer(http, settings)
+
+
+AppMailer = Annotated[Mailer, Depends(get_mailer)]
+
+
+def _count_email(actor: Actor, assignment_id: uuid.UUID) -> None:
+    hour = timedelta(hours=1)
+    check_rate("invite-email-joiner", str(assignment_id), EMAILS_PER_JOINER, hour)
+    # Visitors on the sample account share it, so they must not use up the real HR person's emails.
+    kind = "invite-email-sender" if actor.with_password else "invite-email-sample"
+    check_rate(kind, str(actor.id), EMAILS_PER_HOUR, hour)
 
 
 def require_hr(actor: CurrentActor) -> None:
@@ -42,7 +112,8 @@ def _joiners(
 ) -> list[OnboardingAssignment]:
     """Every active joiner, with their alerts brought up to date."""
     found = organisation.everyone(session, actor)
-    if refresh_alerts(session, found, settings):
+    changed = refresh_alerts(session, found, settings)
+    if escalations.sync(session, found, settings) or changed:
         found = organisation.everyone(session, actor)
     return list(found)
 
@@ -52,7 +123,8 @@ Joiners = Annotated[list[OnboardingAssignment], Depends(_joiners)]
 
 @router.get("/overview")
 def overview(session: DbSession, joiners: Joiners, settings: AppSettings) -> Envelope[OverviewOut]:
-    return ok(organisation.overview(session, joiners, settings))
+    pending, pulse = escalations.count_open(session, joiners)
+    return ok(organisation.overview(session, joiners, settings, pending, pulse))
 
 
 @router.get("/joiners")
@@ -64,20 +136,36 @@ def joiners(
     department: Annotated[str | None, Query(max_length=100)] = None,
     phase: Phase | None = None,
     band: ReadinessBand | None = None,
+    role: Annotated[str | None, Query(max_length=120)] = None,
+    stage: Stage | None = None,
+    overdue: bool | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[HrJoinerOut]]:
     rows = organisation.joiner_rows(session, joiners, settings)
-    chosen = organisation.filter_rows(rows, search, department, phase, band)
+    chosen = organisation.filter_rows(rows, search, department, phase, band, role, stage, overdue)
     return ok(*page(chosen, limit, offset))
 
 
 @router.post("/joiners")
-def add_joiner(body: NewJoinerIn, change: Change, settings: AppSettings) -> Envelope[Saved]:
-    today = settings.today()
-    return ok(
-        change.run(body, lambda: people_ops.add_joiner(change.session, change.actor, body, today))
-    )
+def add_joiner(
+    body: NewJoinerIn, change: Change, settings: AppSettings, mailer: AppMailer
+) -> Envelope[Saved]:
+    """Saves the joiner and their whole plan first, so a problem with email never loses them."""
+    session, actor = change.session, change.actor
+    saved = change.run(body, lambda: people_ops.add_joiner(session, actor, body, settings.today()))
+    if not body.send_invite:
+        return ok(saved)
+    joiner = organisation.one_joiner(session, actor, saved.id)
+    status = joiner.employee.invite_status
+    # A repeat of the same request finds the status already set, so it never sends twice.
+    if status == InviteStatus.NOT_SENT:
+        try:
+            _count_email(actor, saved.id)
+            status = invites.email_link(session, actor, saved.id, mailer, settings).status
+        except RateLimitedError:
+            status = InviteStatus.NOT_SENT
+    return ok(Saved(id=saved.id, status=f"invite_{status.value}"))
 
 
 @router.get("/joiners/{assignment_id}")
@@ -85,7 +173,10 @@ def joiner(
     assignment_id: uuid.UUID, session: DbSession, actor: CurrentActor, settings: AppSettings
 ) -> Envelope[HrJoinerDetailOut]:
     assignment = organisation.one_joiner(session, actor, assignment_id)
-    return ok(organisation.joiner_detail(session, actor, assignment, settings))
+    if escalations.sync(session, [assignment], settings):
+        assignment = organisation.one_joiner(session, actor, assignment_id)
+    found = escalations.for_joiner(session, assignment)
+    return ok(organisation.joiner_detail(session, actor, assignment, settings, found))
 
 
 @router.post("/joiners/{assignment_id}/invite")
@@ -96,7 +187,259 @@ def invite(
 
     It has no Idempotency-Key, because the stored reply would then contain the secret link.
     """
-    return ok(people_ops.create_invite(session, actor, assignment_id))
+    return ok(invites.create_link(session, actor, assignment_id))
+
+
+@router.post("/joiners/{assignment_id}/invite-email")
+def email_invite(
+    assignment_id: uuid.UUID,
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    mailer: AppMailer,
+) -> Envelope[InviteEmailOut]:
+    """Emails a new sign-up link. The earlier link stops working."""
+    organisation.one_joiner(session, actor, assignment_id)
+    _count_email(actor, assignment_id)
+    return ok(invites.email_link(session, actor, assignment_id, mailer, settings))
+
+
+@router.post("/joiners/{assignment_id}/photo")
+def add_photo(assignment_id: uuid.UUID, body: PhotoIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: photos.set_photo(change.session, change.actor, assignment_id, body.image),
+        )
+    )
+
+
+@router.delete("/joiners/{assignment_id}/photo")
+def remove_photo(assignment_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: photos.remove_photo(change.session, change.actor, assignment_id))
+    )
+
+
+@router.get("/photos/{photo_id}")
+def photo(photo_id: uuid.UUID, session: DbSession) -> Response:
+    """Only for HR, like everything here."""
+    found = photos.get_photo(session, photo_id)
+    return Response(found.content, media_type=found.kind)
+
+
+@router.post("/joiners/{assignment_id}/owners")
+def reassign(
+    assignment_id: uuid.UUID, body: OwnersIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    def apply() -> Saved:
+        saved = people_ops.reassign(change.session, change.actor, assignment_id, body)
+        # Buddy steps may stop waiting on the manager, which can change the signals.
+        joiner = organisation.one_joiner(change.session, change.actor, assignment_id)
+        refresh_readiness(change.session, joiner, settings)
+        return saved
+
+    return ok(change.run(body, apply))
+
+
+@router.post("/joiners/{assignment_id}/template")
+def switch_template(
+    assignment_id: uuid.UUID, body: SwitchTemplateIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    def apply() -> Saved:
+        saved = people_ops.switch_template(
+            change.session, change.actor, assignment_id, body, settings.today()
+        )
+        joiner = organisation.one_joiner(change.session, change.actor, assignment_id)
+        refresh_readiness(change.session, joiner, settings)
+        return saved
+
+    return ok(change.run(body, apply))
+
+
+@router.post("/joiners/{assignment_id}/check-ins/{survey_id}/open")
+def open_confidential_check_in(
+    assignment_id: uuid.UUID, survey_id: uuid.UUID, session: DbSession, actor: CurrentActor
+) -> Envelope[ConfidentialAnswerOut]:
+    """Shows a confidential answer and records who opened it.
+
+    It has no Idempotency-Key, because the stored reply would then contain the answer.
+    """
+    return ok(escalations.open_confidential(session, actor, assignment_id, survey_id))
+
+
+@router.post("/joiners/{assignment_id}/escalation-draft")
+def draft_escalation(
+    assignment_id: uuid.UUID,
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    providers: Providers,
+) -> Envelope[EscalationDraftOut]:
+    """Only a suggestion: nothing is saved or sent."""
+    count_ai_use(actor)
+    assignment = organisation.one_joiner(session, actor, assignment_id)
+    known = escalation_writer.gather(assignment, settings.today())
+    session.close()  # Do not hold a database connection while waiting for the AI.
+    return ok(escalation_writer.write(known, providers))
+
+
+@router.post("/joiners/{assignment_id}/escalations")
+def raise_escalation(
+    assignment_id: uuid.UUID, body: EscalationIn, change: Change
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: escalations.raise_item(change.session, change.actor, assignment_id, body),
+        )
+    )
+
+
+@router.post("/joiners/{assignment_id}/calls")
+def plan_call(
+    assignment_id: uuid.UUID, body: HrCallIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: hr_calls.plan(change.session, change.actor, assignment_id, body, settings),
+        )
+    )
+
+
+@router.post("/calls/{call_id}")
+def change_call(
+    call_id: uuid.UUID, body: HrCallIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: hr_calls.change(change.session, change.actor, call_id, body, settings)
+        )
+    )
+
+
+@router.post("/calls/{call_id}/complete")
+def complete_call(call_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    done = HrCallStatus.DONE
+    return ok(change.run(None, lambda: hr_calls.close(change.session, change.actor, call_id, done)))
+
+
+@router.post("/calls/{call_id}/cancel")
+def cancel_call(call_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    off = HrCallStatus.CANCELLED
+    return ok(change.run(None, lambda: hr_calls.close(change.session, change.actor, call_id, off)))
+
+
+@router.get("/escalations")
+def escalation_queue(
+    session: DbSession,
+    actor: CurrentActor,
+    joiners: Joiners,
+    status: EscalationStatus = EscalationStatus.PENDING,
+    kind: EscalationKind | None = None,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> Envelope[list[EscalationOut]]:
+    return ok(*escalations.list_queue(session, actor, status, kind, limit, offset))
+
+
+@router.post("/escalations/{item_id}/open")
+def open_private_message(
+    item_id: uuid.UUID, session: DbSession, actor: CurrentActor
+) -> Envelope[PrivateMessageOut]:
+    """Shows what a joiner wrote and records who opened it.
+
+    It has no Idempotency-Key, because the stored reply would then contain the message.
+    """
+    return ok(escalations.open_message(session, actor, item_id))
+
+
+@router.post("/escalations/{item_id}/message")
+def edit_escalation(item_id: uuid.UUID, body: MessageIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: escalations.edit(change.session, change.actor, item_id, body.message)
+        )
+    )
+
+
+@router.post("/escalations/{item_id}/approve")
+def approve_escalation(item_id: uuid.UUID, body: MessageIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: escalations.approve(change.session, change.actor, item_id, body.message)
+        )
+    )
+
+
+@router.post("/escalations/{item_id}/resolve")
+def resolve_escalation(item_id: uuid.UUID, body: ResolutionIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: escalations.resolve(change.session, change.actor, item_id, body.note)
+        )
+    )
+
+
+@router.post("/escalations/{item_id}/dismiss")
+def dismiss_escalation(item_id: uuid.UUID, body: ResolutionIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: escalations.dismiss(change.session, change.actor, item_id, body.note)
+        )
+    )
+
+
+router.include_router(template_routes.router)
+
+
+@router.post("/templates")
+def create_template(body: NewTemplateIn, change: Change) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: template_drafts.create(change.session, change.actor, body)))
+
+
+@router.post("/templates/{key}/role")
+def change_template_role(key: str, body: TemplateRoleIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body, lambda: template_drafts.change_role(change.session, change.actor, key, body)
+        )
+    )
+
+
+@router.post("/templates/{key}/hand-over")
+def hand_over_template(key: str, body: HandOverIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(body, lambda: template_drafts.hand_over(change.session, change.actor, key, body))
+    )
+
+
+@router.post("/templates/{key}/take-back")
+def take_back_template(key: str, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: template_drafts.take_back(change.session, change.actor, key))
+    )
+
+
+@router.post("/templates/{key}/publish")
+def publish_template(key: str, change: Change) -> Envelope[Saved]:
+    return ok(change.run(None, lambda: template_drafts.publish(change.session, change.actor, key)))
+
+
+@router.delete("/templates/{key}")
+def discard_template(key: str, change: Change, storage: AppStorage) -> Envelope[Saved]:
+    files: list[str] = []
+
+    def apply() -> Saved:
+        saved, keys = template_drafts.discard(change.session, change.actor, key)
+        files.extend(keys)
+        return saved
+
+    saved = change.run(None, apply)
+    for file in files:
+        storage.delete(file)
+    return ok(saved)
 
 
 @router.get("/work")
@@ -153,6 +496,18 @@ def options(session: DbSession, settings: AppSettings) -> Envelope[OptionsOut]:
     return ok(choices)
 
 
+@router.get("/plan-writers")
+def plan_writers(
+    session: DbSession,
+    actor: CurrentActor,
+    department_id: uuid.UUID,
+    role: Annotated[str, Query(max_length=120)] = "",
+    template: Annotated[str | None, Query(max_length=64)] = None,
+) -> Envelope[list[PlanWriterOut]]:
+    """Which manager to ask for a new role's plan, most suitable first."""
+    return ok(suggest_writers(session, actor, department_id, role, template))
+
+
 def _ai_facts(
     session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
 ) -> HrFacts:
@@ -170,11 +525,61 @@ def _ai_facts(
 AiFacts = Annotated[HrFacts, Depends(_ai_facts)]
 
 
+@router.post("/support/{item_id}/complete")
+def close_help_request(item_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: support.close_help_request(change.session, change.actor, item_id))
+    )
+
+
 @router.post("/ask")
 def ask(body: QuestionIn, known: AiFacts, providers: Providers) -> Envelope[HrAnswerOut]:
     return ok(answer_hr_question(body.question, known, providers))
 
 
-@router.post("/summary")
-def summary(known: AiFacts, providers: Providers) -> Envelope[HrSummaryOut]:
-    return ok(write_summary(known, providers))
+def _today(
+    session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
+) -> tuple[TodayOut, BriefFacts]:
+    rows = organisation.joiner_rows(session, joiners, settings)
+    unanswered = organisation.unanswered_alerts(session, joiners)
+    queue = escalations.everything(session, actor)
+    asked = support.help_requests(session, joiners)
+    calls = meetings.planned_hr_calls(session, [a.id for a in joiners])
+    found = today.build(joiners, rows, queue, unanswered, asked, calls, settings)
+    overview = organisation.overview(session, joiners, settings)
+    return found, gather_brief(overview, joiners, found, queue)
+
+
+Today = Annotated[tuple[TodayOut, BriefFacts], Depends(_today)]
+
+
+def _brief_cache(request: Request) -> BriefCache:
+    if not hasattr(request.app.state, "briefs"):
+        request.app.state.briefs = BriefCache()
+    cache: BriefCache = request.app.state.briefs
+    return cache
+
+
+Briefs = Annotated[BriefCache, Depends(_brief_cache)]
+
+
+@router.get("/today")
+def home(found: Today, briefs: Briefs, ai_off: AiOff) -> Envelope[HomeOut]:
+    """Everything HR's first page needs. Its brief is ready at once: rules write it from live data,
+    unless the AI has already written one for these same facts."""
+    data, known = found
+    version = known.version()
+    written = None if ai_off else briefs.get(version)
+    return ok(HomeOut(**dict(data), brief=written or brief_by_rules(known), version=version))
+
+
+@router.post("/today/brief")
+def brief(
+    found: Today, briefs: Briefs, session: DbSession, actor: CurrentActor, providers: Providers
+) -> Envelope[BriefOut]:
+    _, known = found
+    if providers and (written := briefs.get(known.version())):
+        return ok(written)
+    count_ai_use(actor)
+    session.close()  # Do not hold a database connection while waiting for the AI.
+    return ok(write_brief(known, providers, briefs))

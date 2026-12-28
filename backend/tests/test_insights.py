@@ -5,11 +5,11 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.settings import Settings
-from app.models.enums import AlertStatus, ReadinessBand, TaskParty
+from app.models.enums import AlertStatus, ReadinessBand, SurveyVisibility, TaskParty
 from app.services.alerts import sync_alert
 from app.services.progress import current_day, due_date_for, is_overdue, waiting_on
 from app.services.risk import Readiness, Signal, SignalCode, assess, for_hr
-from app.services.survey_insights import summarise
+from app.services.survey_insights import Answer, summarise
 
 NOW = datetime.now(UTC)
 
@@ -35,8 +35,20 @@ def _codes(readiness):
     return {s.code for s in readiness.signals}
 
 
-def test_sneha_signals_are_explained(assignment, settings):
+def _with_shared_answer(assignment):
     a = assignment("Sneha Iyer")
+    a.surveys[0].visibility = SurveyVisibility.SHARE_WITH_HR
+    return a
+
+
+def test_a_private_check_in_never_counts(assignment, settings):
+    a = assignment("Sneha Iyer")
+    result = assess(a.tasks, a.surveys, NOW, settings.app_timezone)
+    assert result == assess(a.tasks, [], NOW, settings.app_timezone)
+
+
+def test_sneha_signals_are_explained(assignment, settings):
+    a = _with_shared_answer(assignment)
     result = assess(a.tasks, a.surveys, NOW, settings.app_timezone)
     assert _codes(result) == {
         SignalCode.COMPLIANCE_OVERDUE,
@@ -44,12 +56,12 @@ def test_sneha_signals_are_explained(assignment, settings):
         SignalCode.OTHERS_OVERDUE,
         SignalCode.PULSE_LOW,
     }
-    assert result.score == 100 - 25 - 16 - 10 - 25
+    assert result.score == 100 - 25 - 8 - 15 - 25
     assert all(s.evidence_ids for s in result.signals)
 
 
 def test_hr_view_hides_score_and_survey(assignment, settings):
-    a = assignment("Sneha Iyer")
+    a = _with_shared_answer(assignment)
     view = for_hr(assess(a.tasks, a.surveys, NOW, settings.app_timezone))
     assert SignalCode.SUPPORT_SUGGESTED in _codes(view)
     exposed = str(asdict(view))
@@ -64,15 +76,26 @@ def test_negative_day_30_feedback_raises_risk(assignment, settings):
     assert (result.score, result.band) == (65, ReadinessBand.AT_RISK)
 
 
+def _answers(**groups):
+    return {name: [Answer(r) for r in ratings] for name, ratings in groups.items()}
+
+
 def test_small_groups_are_hidden():
-    result = summarise({"A": [5, 4, 3], "B": [2, 2, 2], "C": [1, 1, 4]}, 3)
+    result = summarise(_answers(A=[5, 4, 3], B=[2, 2, 2], C=[1, 1, 4]), 3)
     assert result.by_department == {"A": 4.0, "B": 2.0, "C": 2.0}
     # B could be found by subtracting A from the overall average.
-    result = summarise({"A": [5, 4, 3], "B": [1]}, 3)
+    result = summarise(_answers(A=[5, 4, 3], B=[1]), 3)
     assert result.overall == 3.2
     assert result.by_department == {"A": None, "B": None}
-    assert summarise({"A": [5, 4, 3], "B": [1, 2], "C": [3]}, 3).by_department["A"] == 4.0
-    assert summarise({"A": [5, 1]}, 3).overall is None
+    assert summarise(_answers(A=[5, 4, 3], B=[1, 2], C=[3]), 3).by_department["A"] == 4.0
+    assert summarise(_answers(A=[5, 1]), 3).overall is None
+
+
+def test_an_average_cannot_give_away_the_last_private_answer():
+    known = [Answer(5, private=False), Answer(4, private=False)]
+    assert summarise({"A": [*known, Answer(1)]}, 3).overall is None
+    assert summarise({"A": [*known, Answer(3, private=False)]}, 3).overall == 4.0
+    assert summarise({"A": [*known, Answer(1), Answer(1), Answer(1)]}, 3).overall == 2.4
 
 
 def _risk(*codes):

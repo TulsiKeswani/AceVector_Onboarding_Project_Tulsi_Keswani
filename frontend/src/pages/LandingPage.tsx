@@ -159,7 +159,7 @@ export function LandingPage() {
       </a>
       <Header />
       <main id="main">
-        <section className="bg-linear-to-br from-ace-navy to-ace-petrol text-white">
+        <section className="bg-ace-petrol text-white">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:py-14">
             <div>
               <h1 className="font-display text-4xl leading-[1.12] font-semibold text-balance sm:text-[3.4rem]">

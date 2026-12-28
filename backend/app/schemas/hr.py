@@ -1,24 +1,54 @@
-"""What HR sees and sends. Survey answers and coaching details never appear here."""
+"""What HR sees and sends.
+
+Coaching details and private survey answers never appear here. An answer appears only when the
+joiner chose to share it with HR.
+"""
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.models.enums import (
     AlertStatus,
     BlockerTag,
+    EscalationKind,
+    EscalationStatus,
     InterventionStatus,
     InterventionType,
+    InviteStatus,
     Phase,
     ReadinessBand,
+    SurveyVisibility,
     TaskParty,
+    TemplateStatus,
 )
 from app.schemas.assistant import Source
-from app.schemas.common import Email, LongText, RequestModel
-from app.schemas.joiner import PhaseProgressOut, TaskOut
+from app.schemas.common import Email, GivenBy, LongText, RequestModel, ShortText
+from app.schemas.joiner import PhaseProgressOut, SharedItemOut, TaskOut
 from app.schemas.manager import HistoryOut, SignalOut
+
+
+class Stage(StrEnum):
+    PRE_JOINING = "pre_joining"
+    DAY_1_15 = "day_1_15"
+    DAY_16_30 = "day_16_30"
+    DAY_31_60 = "day_31_60"
+    DAY_61_90 = "day_61_90"
+    AFTER_90 = "after_90"
+
+
+class Reason(RequestModel):
+    reason: ShortText
 
 
 class OwnerCountOut(BaseModel):
@@ -35,6 +65,7 @@ class DepartmentOut(BaseModel):
     joiners: int
     completion_percent: int
     expected_percent: int
+    completed: int
     overdue: int
     bands: dict[ReadinessBand, int]
     # The phase holding the most overdue work.
@@ -61,6 +92,15 @@ class FeedbackInsightOut(BaseModel):
     joiners_without: int
 
 
+class DayProgressOut(BaseModel):
+    """How much of everyone's plan was done at the end of one day."""
+
+    day: date
+    percent: int
+    planned: int
+    joiners: int
+
+
 class OverviewOut(BaseModel):
     active_joiners: int
     completion_percent: int
@@ -73,11 +113,19 @@ class OverviewOut(BaseModel):
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
+    stages: dict[Stage, int]
+    # Oldest first.
+    daily_progress: list[DayProgressOut]
+    # Open items about low check-ins that joiners chose to show HR.
+    pulse_alerts: int
+    pending_escalations: int
 
 
 class HrJoinerOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
+    photo_id: uuid.UUID | None
+    email: str
     designation: str
     department: str
     manager_id: uuid.UUID
@@ -86,6 +134,7 @@ class HrJoinerOut(BaseModel):
     joining_date: date
     current_day: int
     phase: Phase
+    stage: Stage
     completion_percent: int
     expected_percent: int
     band: ReadinessBand
@@ -96,12 +145,15 @@ class HrJoinerOut(BaseModel):
 
 
 class SupportStatusOut(BaseModel):
-    """That support happened, without what was said."""
+    """That support happened, without what was said, unless it was a request for HR's help."""
 
     id: uuid.UUID
     type: InterventionType
     status: InterventionStatus
+    scheduled_at: datetime | None
     created_at: datetime
+    # Only for a request to IT or HR.
+    message: str | None
 
 
 class HrNoteSentOut(BaseModel):
@@ -115,9 +167,118 @@ class HrNoteSentOut(BaseModel):
     read: bool
 
 
+class HrCheckInOut(BaseModel):
+    """The answer is empty unless the joiner shared it with HR.
+
+    A confidential one is also empty: opening it is a separate, recorded step.
+    """
+
+    id: uuid.UUID | None
+    checkpoint_day: int
+    state: Literal["submitted", "waiting", "upcoming"]
+    visibility: SurveyVisibility | None
+    submitted_at: datetime | None
+    rating: int | None = None
+    blocker_tag: BlockerTag | None = None
+    comment: str | None = None
+
+
+class ConfidentialAnswerOut(BaseModel):
+    checkpoint_day: int
+    rating: int
+    blocker_tag: BlockerTag
+    comment: str | None
+
+
+class PrivateMessageOut(BaseModel):
+    body: str
+
+
+class HrCallIn(RequestModel):
+    topic: ShortText
+    starts_at: AwareDatetime
+    # A room, or a link to join.
+    place: ShortText
+
+
+class HrCallOut(BaseModel):
+    """The call that is planned now. Only HR and the joiner see it."""
+
+    id: uuid.UUID
+    topic: str
+    starts_at: datetime
+    place: str
+    planned_by: str
+
+
+class EscalationOut(BaseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    joiner_name: str
+    department: str
+    manager_name: str
+    kind: EscalationKind
+    status: EscalationStatus
+    severity: Literal["high", "medium"]
+    # The manager must not hear about a confidential item, so its message goes to the joiner.
+    confidential: bool
+    send_to: Literal["manager", "joiner"]
+    reason: str
+    message: str
+    tasks: list[str]
+    survey_id: uuid.UUID | None
+    source: str
+    created_at: datetime
+    updated_at: datetime
+    sent_at: datetime | None
+    sent_by: str | None
+    decided_by: str | None
+    decided_at: datetime | None
+    resolution: str | None
+    # A call planned with this joiner, whatever it is about.
+    call: HrCallOut | None = None
+    requires_human_approval: Literal[True] = True
+
+
+class EscalationDraftOut(BaseModel):
+    """A suggestion. Nothing is saved or sent until HR does it."""
+
+    reason: str
+    message: str
+    evidence: list[str]
+    source: Source
+    degraded: bool
+    generated_at: datetime
+    requires_human_approval: Literal[True] = True
+
+
+class EscalationIn(RequestModel):
+    reason: ShortText
+    message: LongText
+
+
+class MessageIn(RequestModel):
+    message: LongText
+
+
+class ResolutionIn(RequestModel):
+    note: LongText
+
+
 class HrJoinerDetailOut(HrJoinerOut):
-    email: str
+    phone: str | None
+    buddy_id: uuid.UUID | None
+    template_key: str
+    # "activated" once the joiner has set a password.
+    invite_status: InviteStatus | Literal["activated"]
+    invite_sent_at: datetime | None
     can_sign_in: bool
+    # What the manager and HR gave them, newest first.
+    can_share_files: bool
+    shared: list[SharedItemOut]
+    call: HrCallOut | None
+    check_ins: list[HrCheckInOut]
+    escalations: list[EscalationOut]
     tasks: list[TaskOut]
     feedback_count: int
     support: list[SupportStatusOut]
@@ -136,6 +297,8 @@ class WorkItemOut(BaseModel):
     is_compliance: bool
     due_date: date
     is_overdue: bool
+    # When the manager last asked for this to move.
+    reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.
     for_hr: bool
 
@@ -162,6 +325,222 @@ class ManagerChoiceOut(ChoiceOut):
     department_id: uuid.UUID
 
 
+class BuddyChoiceOut(ChoiceOut):
+    department_id: uuid.UUID
+    designation: str
+    # How many joiners they already support.
+    supporting: int
+
+
+DocumentName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)
+]
+
+
+class Material(RequestModel):
+    """Something the joiner gets for a step. Decided once, in the plan.
+
+    The company gives the same link or file to everyone, so it is added here. A manager or HR
+    gives each joiner their own, so here it only has a name.
+    """
+
+    title: DocumentName
+    given_by: GivenBy
+    url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048)] | None = None
+    file_id: uuid.UUID | None = None
+    # Filled in by the server.
+    file_name: str | None = Field(default=None, max_length=200)
+    size_bytes: int | None = None
+
+    @model_validator(mode="after")
+    def _has_what_it_needs(self) -> Self:
+        added = (self.url is not None) + (self.file_id is not None)
+        if self.given_by == "company" and added != 1:
+            raise ValueError(f"Add the link or the file for “{self.title}”")
+        if self.given_by != "company" and added:
+            raise ValueError(f"“{self.title}” is given to each joiner, so add it for them later")
+        return self
+
+
+class TemplateTaskOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    summary: str
+    steps: list[str]
+    phase: Phase
+    due_day: int
+    responsible: TaskParty
+    accountable: TaskParty
+    consulted: list[TaskParty]
+    informed: list[TaskParty]
+    requires_review: bool
+    is_compliance: bool
+    materials: list[Material]
+    needs_session: bool
+    documents: list[str]
+    survey_checkpoint: int | None
+    guide: str | None
+    # Written for this role, not one of the steps every new joiner gets.
+    for_role: bool
+    # What the person asking may do with this step.
+    can_edit: bool
+    can_remove: bool
+
+
+class TemplateSummaryOut(BaseModel):
+    id: uuid.UUID
+    key: str
+    designation: str
+    status: TemplateStatus
+    department_name: str | None
+    manager_name: str | None
+    steps: int
+    joiners: int
+
+
+class TemplateDeclineOut(BaseModel):
+    manager_name: str
+    note: str
+    created_at: datetime
+
+
+class PlanWriterOut(BaseModel):
+    """A manager HR could ask, with the facts the suggested order is based on."""
+
+    id: uuid.UUID
+    name: str
+    department_name: str
+    in_department: bool
+    # Drafts HR has already asked them for.
+    plans_to_write: int
+    joiners: int
+    # A role they have guided or written a plan for that is close to this one.
+    similar_role: str | None
+    # They already said they cannot write this plan.
+    declined: bool
+
+
+class TemplateOut(TemplateSummaryOut):
+    department_id: uuid.UUID | None
+    manager_id: uuid.UUID | None
+    brief: str | None
+    note: str | None
+    # Managers who could not write it, latest first. Only for HR.
+    declines: list[TemplateDeclineOut]
+    # Steps written for this role, not counting the ones every new joiner gets.
+    role_steps: int
+    can_edit: bool
+    # Whether file storage is set up, so a file can be added for everyone.
+    can_add_files: bool
+    tasks: list[TemplateTaskOut]
+
+
+RoleName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=120, pattern=r"^[^<>\r\n]+$"),
+    AfterValidator(lambda name: " ".join(name.split())),
+]
+
+
+class TemplateRoleIn(RequestModel):
+    designation: RoleName
+    department_id: uuid.UUID
+    brief: ShortText | None = None
+
+
+class HandOverIn(RequestModel):
+    manager_id: uuid.UUID
+    note: ShortText | None = None
+
+
+class NewTemplateIn(TemplateRoleIn):
+    # Empty when HR fills in the plan.
+    hand_over: HandOverIn | None = None
+
+
+class DeclineTemplateIn(RequestModel):
+    note: ShortText
+
+
+class ReturnTemplateIn(RequestModel):
+    note: ShortText | None = None
+
+
+MAX_SMALL_STEPS = 8
+SmallStep = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+
+
+class TemplateTaskIn(RequestModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+    summary: ShortText
+    steps: list[SmallStep] = Field(default=[], max_length=MAX_SMALL_STEPS)
+    due_day: int = Field(ge=-60, le=90)
+    responsible: TaskParty
+    accountable: Literal[TaskParty.MANAGER, TaskParty.HR]
+    consulted: list[TaskParty] = Field(default=[], max_length=5)
+    informed: list[TaskParty] = Field(default=[], max_length=5)
+    is_compliance: bool = False
+    requires_review: bool = False
+    # What the joiner gets. A person who gives something is asked a few days before it is due.
+    materials: list[Material] = Field(default=[], max_length=10)
+    # Held at a set time. Whoever is accountable is asked to set it a few days before.
+    needs_session: bool = False
+    # Papers the joiner uploads. Whoever is accountable checks them.
+    documents: list[DocumentName] = Field(default=[], max_length=10)
+
+    @model_validator(mode="after")
+    def _makes_sense(self) -> Self:
+        if self.due_day == 0:
+            raise ValueError("Day 1 is the first day, so there is no day 0")
+        if self.requires_review and self.responsible == self.accountable:
+            raise ValueError("Someone else must check the work, so choose a different owner")
+        if self.documents:
+            if self.responsible != TaskParty.JOINER or not self.requires_review:
+                raise ValueError("Documents come from the new joiner, and someone must check them")
+            if len({d.casefold() for d in self.documents}) < len(self.documents):
+                raise ValueError("Name each document once")
+        if len({m.title.casefold() for m in self.materials}) < len(self.materials):
+            raise ValueError("Give each thing the joiner gets its own name")
+        told = [*self.consulted, *self.informed]
+        if len(set(told)) < len(told) or self.responsible in told:
+            raise ValueError("Give each person one part only: responsible, consulted or informed")
+        return self
+
+
+class SeveralTasksIn(RequestModel):
+    """The suggestions a person chose, as they left them."""
+
+    tasks: list[TemplateTaskIn] = Field(min_length=1, max_length=10)
+
+
+class IdeasIn(RequestModel):
+    # Ideas already on the screen, so new ones are different.
+    seen: list[Annotated[str, StringConstraints(max_length=200)]] = Field(default=[], max_length=40)
+
+
+class IdeaOut(BaseModel):
+    title: str
+    summary: str
+    steps: list[str]
+    due_day: int
+    responsible: TaskParty
+    accountable: TaskParty
+    consulted: list[TaskParty]
+    informed: list[TaskParty]
+    materials: list[Material] = []
+    needs_session: bool = False
+    requires_review: bool = False
+    documents: list[str] = []
+    # The role whose plan this step is from. Empty when the AI wrote it.
+    from_role: str | None
+
+
+class IdeasOut(BaseModel):
+    ideas: list[IdeaOut]
+    source: Source
+    degraded: bool
+
+
 class TemplateChoiceOut(BaseModel):
     key: str
     designation: str
@@ -178,6 +557,7 @@ class SampleJoinerOut(BaseModel):
 class OptionsOut(BaseModel):
     departments: list[ChoiceOut]
     managers: list[ManagerChoiceOut]
+    buddies: list[BuddyChoiceOut]
     templates: list[TemplateChoiceOut]
     # Made-up details for trying the form. Only where sample sign-in is on.
     sample: SampleJoinerOut | None = None
@@ -190,6 +570,16 @@ class InviteOut(BaseModel):
     expires_at: datetime
 
 
+class InviteEmailOut(BaseModel):
+    status: InviteStatus
+    message: str
+
+
+Phone = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^\+?[0-9][0-9 ()-]{5,17}[0-9]$")
+]
+
+
 class NewJoinerIn(RequestModel):
     full_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)
@@ -199,6 +589,18 @@ class NewJoinerIn(RequestModel):
     template_key: Annotated[str, StringConstraints(min_length=1, max_length=64)]
     manager_id: uuid.UUID
     joining_date: date
+    buddy_id: uuid.UUID | None = None
+    phone: Phone | None = None
+    send_invite: bool = True
+
+
+class OwnersIn(Reason):
+    manager_id: uuid.UUID | None = None
+    buddy_id: uuid.UUID | None = None
+
+
+class SwitchTemplateIn(Reason):
+    template_key: Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class NoteIn(RequestModel):
@@ -223,9 +625,126 @@ class HrAnswerOut(BaseModel):
     requires_human_approval: Literal[True] = True
 
 
-class HrSummaryOut(HrAnswerOut):
-    actions: list[str]
+class BriefPointOut(BaseModel):
+    text: str
+    urgent: bool
+
+
+class BriefOut(BaseModel):
+    """The few things that matter most, most urgent first, without naming anyone."""
+
+    points: list[BriefPointOut]
+    citations: list[HrCitationOut]
+    source: Source
+    degraded: bool
     generated_at: datetime
+    requires_human_approval: Literal[True] = True
+
+
+class TodayFiguresOut(BaseModel):
+    joiners: int
+    on_track: int
+    at_risk: int
+    delayed: int
+    late_steps: int
+    # Joiners with mandatory training past its date.
+    training_late: int
+    # Late steps that a manager or buddy should have spent with a joiner.
+    sessions_missed: int
+    finished_today: int
+
+
+class NeedOut(BaseModel):
+    """Something only HR can move. A person always takes the action."""
+
+    kind: Literal[
+        "message",
+        "check_in",
+        "sign_up",
+        "approval",
+        "help",
+        "session",
+        "step",
+        "attach",
+        "follow_up",
+        "reminder",
+        "buddy",
+        "call",
+    ]
+    assignment_id: uuid.UUID
+    task_id: uuid.UUID | None = None
+    joiner_name: str
+    title: str
+    detail: str
+    confidential: bool = False
+    urgent: bool
+
+
+class StuckOut(BaseModel):
+    """A joiner who needs help: what is missing or wrong, and who has to act."""
+
+    assignment_id: uuid.UUID
+    joiner_name: str
+    band: ReadinessBand
+    late_steps: int
+    days_late: int
+    # Mandatory training first, then the oldest.
+    missing: list[str]
+    training: list[str]
+    training_days_late: int
+    sessions: list[str]
+    # Risks beside late steps, for people who may have no late step at all.
+    notes: list[str]
+    waiting_on: list[str]
+
+
+class ComingUpOut(BaseModel):
+    kind: Literal["joins", "review", "check_in", "training"]
+    day: date
+    assignment_id: uuid.UUID
+    joiner_name: str
+    title: str
+    detail: str
+    ready: bool
+
+
+class PersonProgressOut(BaseModel):
+    """One joiner's own steps. Steps waiting on other people are never held against them."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    photo_id: uuid.UUID | None
+    role: str
+    current_day: int
+    joining_date: date
+    steps: int
+    done: int
+    # Theirs to do by today, of which `late` are past their date.
+    due: int
+    late: int
+    # Out of 100. Empty in the first days, when there is too little to compare.
+    score: int | None
+
+
+class PhotoIn(RequestModel):
+    # The website shrinks the photo first. Base64 adds a third to the size.
+    image: Annotated[str, StringConstraints(min_length=16, max_length=44_000)]
+
+
+class TodayOut(BaseModel):
+    day: date
+    figures: TodayFiguresOut
+    needs: list[NeedOut]
+    stuck: list[StuckOut]
+    coming_up: list[ComingUpOut]
+    # Lowest score first.
+    progress: list[PersonProgressOut]
+
+
+class HomeOut(TodayOut):
+    brief: BriefOut
+    # Changes when the facts change, so the AI is asked again only then.
+    version: str
 
 
 class DemoPersonOut(BaseModel):

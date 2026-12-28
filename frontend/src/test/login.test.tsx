@@ -13,6 +13,7 @@ const person: Me = {
   has_onboarding: false,
   is_buddy: true,
   demo_controls: false,
+  is_sample: false,
 };
 
 const samples = [
@@ -68,7 +69,7 @@ test("the HR sign-in page explains the dashboard in order, and the other pages d
   const { user } = open("/sign-in/hr", { ...signedOut, "GET /auth/samples": samples });
   const guide = screen.getByRole("region", { name: "How to use the HR dashboard" });
   expect(within(guide).getAllByRole("listitem")).toHaveLength(8);
-  const add = within(guide).getByRole("button", { name: /Add a new joiner/ });
+  const add = within(guide).getByRole("button", { name: /Add a candidate/ });
   // Only headings show until someone points at a step, or reaches it with the keyboard.
   expect(screen.queryByRole("tooltip")).toBeNull();
   await user.hover(add);

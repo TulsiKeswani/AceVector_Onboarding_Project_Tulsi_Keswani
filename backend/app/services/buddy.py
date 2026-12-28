@@ -203,7 +203,7 @@ def respond_to_call(
     if status not in CALL_CHANGES.get(call.status, set()):
         raise ConflictError("This call has already been answered.")
     before = {"status": call.status.value}
-    call.status = status
+    call.status, call.responded_at = status, datetime.now(UTC)
     after = {"status": status.value}
     audit.record(session, actor, "buddy_call", call.id, "respond", before=before, after=after)
     return Saved(id=call.id, status=status)

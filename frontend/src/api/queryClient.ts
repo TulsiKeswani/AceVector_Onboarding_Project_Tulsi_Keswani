@@ -14,7 +14,7 @@ export function createQueryClient(): QueryClient {
       queries: {
         retry: (count, error) => error instanceof NetworkError && count < 2,
         // Picks up changes made by managers, buddies and HR.
-        refetchInterval: 60_000,
+        refetchInterval: 20_000,
       },
     },
   });

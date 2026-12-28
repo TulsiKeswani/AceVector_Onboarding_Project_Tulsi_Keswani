@@ -5,9 +5,12 @@ import { ApiError, NetworkError, api } from "./client";
 import type {
   ActionItem,
   Alert,
+  Brief,
   BuddyOption,
   BuddyThread,
   DemoOptions,
+  Escalation,
+  Guide,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
@@ -17,19 +20,26 @@ import type {
   ManagerNote,
   Me,
   Mentoring,
+  NewItem,
   Overview,
+  PlanWriter,
   Resource,
   SampleAccount,
   Saved,
   SentNote,
+  SharedItem,
   SuggestedNote,
   Support,
+  TeamFigures,
   Survey,
+  Template,
+  TemplateSummary,
+  Today,
   WorkItem,
 } from "./types";
 
-function useData<T>(path: string) {
-  return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path) });
+function useData<T>(path: string, enabled = true) {
+  return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path), enabled });
 }
 
 /** The signed-in person, or null when signed out. */
@@ -50,12 +60,24 @@ export function useMe() {
 
 export const useSampleAccounts = () => useData<SampleAccount[]>("/auth/samples");
 export const useJourney = () => useData<Journey>("/me/journey");
-export const useSupport = () => useData<Support>("/me/support");
-export const useSurveys = () => useData<Survey[]>("/me/surveys");
+export const useSupport = (on = true) => useData<Support>("/me/support", on);
+export const useShared = () => useData<SharedItem[]>("/me/shared");
+export const useNews = (on = true) => useData<NewItem[]>("/me/new", on);
+/** How to do a task. It rarely changes, so it is asked for once. */
+export const useGuide = (taskId: string) =>
+  useQuery({
+    queryKey: ["guide", taskId],
+    queryFn: () => api.post<Guide>(`/assistant/tasks/${taskId}/explain`),
+    staleTime: Infinity,
+    refetchInterval: false,
+  });
+export const useSurveys = (on = true) => useData<Survey[]>("/me/surveys", on);
 export const useBuddyThread = () => useData<BuddyThread>("/me/buddy");
 export const useMentoring = () => useData<Mentoring>("/mentoring");
 
 export const useTeam = () => useData<JoinerCard[]>("/manager/joiners?limit=100");
+export const useTeamFigures = () => useData<TeamFigures>("/manager/overview");
+export const useActions = () => useData<ActionItem[]>("/manager/actions?limit=100");
 export const useAlerts = () => useData<Alert[]>("/manager/alerts?limit=50");
 export const useNotes = () => useData<ManagerNote[]>("/manager/notes?limit=50");
 export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners/${id}`);
@@ -78,7 +100,6 @@ function usePage<T>(path: string, filters: Record<string, string>, offset = 0) {
 }
 
 export const useResources = (offset: number) => usePage<Resource>("/me/resources", {}, offset);
-export const useActions = (offset: number) => usePage<ActionItem>("/manager/actions", {}, offset);
 export const useOverview = () => useData<Overview>("/hr/overview");
 export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
@@ -89,6 +110,30 @@ export const useWork = (filters: Record<string, string>, offset = 0) =>
 export const useSuggestedNotes = (offset = 0) =>
   usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
 export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+export const useToday = () => useData<Today>("/hr/today");
+/** The AI's brief for these facts. Asked for once, and again only when the facts change. */
+export const useBrief = (today: Today) =>
+  useQuery({
+    queryKey: ["/hr/today/brief", today.version],
+    queryFn: () => api.post<Brief>("/hr/today/brief"),
+    enabled: today.brief.degraded && today.figures.joiners > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+export const useEscalations = (filters: Record<string, string>, offset = 0) =>
+  usePage<Escalation>("/hr/escalations", filters, offset);
+/** Where the signed-in person works on templates. */
+export type TemplateHome = "/hr/templates" | "/manager/templates";
+export const useTemplates = (home: TemplateHome = "/hr/templates") =>
+  useData<TemplateSummary[]>(home);
+export const useTemplate = (key: string, home: TemplateHome = "/hr/templates") => {
+  const path = `${home}/${encodeURIComponent(key)}`;
+  return useQuery({ queryKey: [path], queryFn: () => api.get<Template>(path), enabled: !!key });
+};
+export const usePlanWriters = (departmentId: string, role: string, template = "") =>
+  useData<PlanWriter[]>(
+    `/hr/plan-writers?${new URLSearchParams({ department_id: departmentId, role, ...(template && { template }) })}`,
+  );
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
 
 interface ChangeRequest {
@@ -96,7 +141,7 @@ interface ChangeRequest {
   body?: unknown;
   method?: "POST" | "DELETE";
   /** Shown when the change is saved. */
-  success: string;
+  success: string | ((saved: Saved) => string);
 }
 
 /**
@@ -110,10 +155,12 @@ export function useChange() {
     mutationFn: ({ method = "POST", path, body, key }: ChangeRequest & { key: string }) =>
       api.change<Saved>(method, path, key, body),
     retry: (count, error) => error instanceof NetworkError && count < 2,
-    onSuccess: (_, { success }) => toast(success),
+    onSuccess: (saved, { success }) =>
+      toast(typeof success === "string" ? success : success(saved)),
     onError: (error) => toast(error.message, "error"),
     // Reload after errors too, because the screen may be out of date.
-    onSettled: () => queries.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "me" }),
+    onSettled: () =>
+      queries.invalidateQueries({ predicate: ({ queryKey: [name] }) => name !== "me" && name !== "guide" }),
   });
   return {
     isPending: mutation.isPending,

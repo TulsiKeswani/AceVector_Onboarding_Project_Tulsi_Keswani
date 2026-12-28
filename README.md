@@ -46,7 +46,7 @@ For a public demo, set `DEMO_SIGN_IN=true`. The first page explains the product 
 
 To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
 
-Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates and resources without demo people.
+Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates, resources and task guides without demo people.
 
 ## Check your changes
 
@@ -97,21 +97,37 @@ Policy and resource text in `backend/app/data/` is sample wording. Replace it wi
 
 ## New joiners and sign-up links
 
-HR adds a joiner and gets a sign-up link that works once, for 7 days. HR sends the link themselves, because no email service is connected. Only a hash of the link is stored.
+When HR adds a candidate, a welcome email goes out through [Brevo](https://www.brevo.com) with a sign-up link that works once, for 48 hours. Passwords are never emailed, and only a hash of the link is stored.
+
+Email needs these settings, explained in [.env.example](.env.example): `BREVO_API_KEY`, `BREVO_BASE_URL`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `WEBSITE_URL`. Without them, candidates are still added. The invite shows "Email failed" and HR can copy the link.
+
+While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so it emails only `EMAIL_ALLOWED_RECIPIENTS`. HR signed in with a password can email anyone.
 
 ## Deploying
 
 The website and the API run on Render, and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs. [render.yaml](render.yaml) holds the settings for both.
 
-1. In Render, choose **New > Blueprint** and pick this repository. Render asks for `DATABASE_URL`, `CORS_ORIGINS` and the two AI keys. The database tables are updated each time the API starts.
+1. In Render, choose **New > Blueprint** and pick this repository. Render asks for `DATABASE_URL`, `CORS_ORIGINS`, the two AI keys and the email settings. The database tables are updated each time the API starts.
 2. Set `CORS_ORIGINS` on the API to the website's address.
-3. If your API's address differs from the one under `routes` in `render.yaml`, change it there.
+3. If your API's address differs from the one under `routes` in `render.yaml`, change it there. Set `WEBSITE_URL` to your website's address.
 
 New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
 
 The live site has `DEMO_SIGN_IN` on in [render.yaml](render.yaml), so visitors can try every role. Set it to `false` there before adding real people.
 
 Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `npm run seed` on your own computer with `DATABASE_URL` set to the Neon database. Choose a `DEMO_PASSWORD` you are happy to share.
+
+## Files and links from the manager
+
+On a joiner's page a manager can share several files and links at once, for one step or for the whole plan. The joiner finds them on Home, on the step and under **Resources**. Only that joiner, their manager and HR can open them; a buddy cannot.
+
+Files (PDF, Word, PowerPoint, Excel, PNG and JPG, up to 10 MB) stay in a private S3-style bucket such as Backblaze B2 and are handed out only by the API. Set `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_KEY_ID` and `STORAGE_SECRET_KEY`, explained in [.env.example](.env.example). Without them, links still work and the file button is hidden.
+
+## Documents from the joiner
+
+Some steps ask the joiner for papers. *Joining Documentation* asks for identity proof, address proof and education certificates, and HR or a manager can name documents on any step that is checked. The joiner uploads them on the step and sends them. Only the joiner and whoever checks the step can open them, so joining papers go to HR and never to the manager or buddy. Each time HR opens one, that is recorded. Files use the same private storage as above; without it, the joiner sends a note instead.
+
+Sample accounts are shared, so do not upload real documents with them.
 
 ## Design documents
 

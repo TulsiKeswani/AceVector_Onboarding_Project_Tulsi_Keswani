@@ -4,6 +4,7 @@ import uuid
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, func, select
@@ -15,8 +16,10 @@ from app.core.settings import Settings
 from app.models import (
     Department,
     Feedback,
+    HrCall,
     HrManagerNote,
     OnboardingAssignment,
+    PulseSurvey,
     RaciTemplate,
     RiskAlert,
     SupportIntervention,
@@ -27,17 +30,25 @@ from app.models.enums import (
     AlertStatus,
     AssignmentStatus,
     BlockerTag,
+    EscalationKind,
+    InterventionType,
     Phase,
     ReadinessBand,
+    SurveyVisibility,
     TaskParty,
     TaskStatus,
+    TemplateStatus,
     UserRole,
 )
 from app.schemas.common import Pagination
 from app.schemas.hr import (
+    BuddyChoiceOut,
     ChoiceOut,
+    DayProgressOut,
     DepartmentOut,
+    EscalationOut,
     FeedbackInsightOut,
+    HrCheckInOut,
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
@@ -45,6 +56,7 @@ from app.schemas.hr import (
     OptionsOut,
     OverviewOut,
     OwnerCountOut,
+    Stage,
     SuggestedNoteOut,
     SupportStatusOut,
     SurveyInsightOut,
@@ -53,7 +65,8 @@ from app.schemas.hr import (
 )
 from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
-from app.services.journey import assignment_details, phase_for, task_out
+from app.services.journey import assignment_details, phase_for, survey_is_open, task_out
+from app.services.meetings import planned_hr_calls
 from app.services.progress import (
     completion_percent,
     current_day,
@@ -61,11 +74,15 @@ from app.services.progress import (
     is_overdue,
     waiting_on,
 )
-from app.services.risk import HrReadiness, for_hr
-from app.services.survey_insights import summarise
-from app.services.team import COMING_UP, active_alerts, history, readiness_of
+from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
+from app.services.shared import items_of
+from app.services.survey_insights import Answer, summarise
+from app.services.surveys import CHECKPOINTS
+from app.services.team import COMING_UP, active_alerts, buddy_candidates, history
 
+HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
+PROGRESS_DAYS = 30
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
@@ -96,12 +113,44 @@ def one_joiner(session: Session, actor: Actor, assignment_id: uuid.UUID) -> Onbo
     return found
 
 
+def _shared(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+    return [s for s in assignment.surveys if s.visibility == SurveyVisibility.SHARE_WITH_HR]
+
+
 def hr_readiness(assignment: OnboardingAssignment, settings: Settings) -> HrReadiness:
-    return for_hr(readiness_of(assignment, settings))
+    """Uses only the check-ins shared with HR, so a private one cannot be guessed from it."""
+    now = datetime.now(UTC)
+    return for_hr(assess(assignment.tasks, _shared(assignment), now, settings.app_timezone))
+
+
+def _known(alert: RiskAlert, assignment: OnboardingAssignment) -> bool:
+    return known_to_hr(alert.band, alert.signals, {str(s.id) for s in _shared(assignment)})
+
+
+def _alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, RiskAlert]:
+    found = active_alerts(session, [a.id for a in joiners])
+    return {a.id: found[a.id] for a in joiners if a.id in found and _known(found[a.id], a)}
 
 
 def _all_tasks(joiners: Joiners) -> list[TaskInstance]:
     return [t for a in joiners for t in a.tasks]
+
+
+def stage_for(day: int) -> Stage:
+    for last, stage in (
+        (0, Stage.PRE_JOINING),
+        (15, Stage.DAY_1_15),
+        (30, Stage.DAY_16_30),
+        (60, Stage.DAY_31_60),
+        (90, Stage.DAY_61_90),
+    ):
+        if day <= last:
+            return stage
+    return Stage.AFTER_90
+
+
+def _answer(survey: PulseSurvey) -> Answer:
+    return Answer(survey.rating, survey.visibility == SurveyVisibility.PRIVATE)
 
 
 def _bands(joiners: Joiners, settings: Settings) -> dict[ReadinessBand, int]:
@@ -147,12 +196,51 @@ def _completed_between(tasks: Iterable[TaskInstance], start: datetime, end: date
     return sum(t.completed_at is not None and start <= t.completed_at < end for t in tasks)
 
 
+def _end_of_today(settings: Settings) -> datetime:
+    """Whole days, ending tonight, so the figures do not shift during the day."""
+    tomorrow = settings.today() + timedelta(days=1)
+    return datetime.combine(tomorrow, time(), ZoneInfo(settings.app_timezone))
+
+
+def _daily_progress(joiners: Joiners, settings: Settings) -> list[DayProgressOut]:
+    """Someone counts from the day their plan existed, so the line can dip when they start."""
+    zone, today = ZoneInfo(settings.app_timezone), settings.today()
+    plans = [
+        (
+            min(a.created_at.astimezone(zone).date(), *(t.due_date for t in a.tasks)),
+            [
+                t.completed_at.astimezone(zone).date()
+                for t in a.tasks
+                if t.status == TaskStatus.COMPLETED and t.completed_at is not None
+            ],
+            [t.due_date for t in a.tasks],
+        )
+        for a in joiners
+        if a.tasks
+    ]
+    days = []
+    for day in (today - timedelta(days=n) for n in range(PROGRESS_DAYS - 1, -1, -1)):
+        running = [(done, due) for start, done, due in plans if start <= day]
+        if running:
+            total = sum(len(due) for _, due in running)
+            finished = sum(d <= day for done, _ in running for d in done)
+            planned = sum(d < day for _, due in running for d in due)
+            days.append(
+                DayProgressOut(
+                    day=day,
+                    percent=round(100 * finished / total),
+                    planned=round(100 * planned / total),
+                    joiners=len(running),
+                )
+            )
+    return days
+
+
 def _department(group: Joiners, survey_average: float | None, settings: Settings) -> DepartmentOut:
     today, tasks = settings.today(), _all_tasks(group)
     late = Counter(t.definition.phase for t in tasks if is_overdue(t, today))
     department = group[0].employee.department
-    # Whole days, ending tonight, so the figures do not shift during the day.
-    end = datetime.combine(today + timedelta(days=1), time(), ZoneInfo(settings.app_timezone))
+    end = _end_of_today(settings)
     week = timedelta(days=7)
     return DepartmentOut(
         id=department.id,
@@ -160,6 +248,7 @@ def _department(group: Joiners, survey_average: float | None, settings: Settings
         joiners=len(group),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
+        completed=sum(t.status == TaskStatus.COMPLETED for t in tasks),
         overdue=late.total(),
         bands=_bands(group, settings),
         slowest_phase=late.most_common(1)[0][0] if late else None,
@@ -173,7 +262,10 @@ def _surveys(
     groups: dict[str, list[OnboardingAssignment]], minimum: int
 ) -> tuple[SurveyInsightOut, dict[str, float | None]]:
     latest = {name: [a.surveys[-1] for a in group if a.surveys] for name, group in groups.items()}
-    result = summarise({name: [s.rating for s in found] for name, found in latest.items()}, minimum)
+    result = summarise(
+        {name: [_answer(s) for s in found] for name, found in latest.items()},
+        minimum,
+    )
     answers = [s for found in latest.values() for s in found]
     named = Counter(s.blocker_tag for s in answers if s.blocker_tag != BlockerTag.NONE)
     insight = SurveyInsightOut(
@@ -185,7 +277,9 @@ def _surveys(
     return insight, result.by_department
 
 
-def overview(session: Session, joiners: Joiners, settings: Settings) -> OverviewOut:
+def overview(
+    session: Session, joiners: Joiners, settings: Settings, pending: int = 0, pulse_alerts: int = 0
+) -> OverviewOut:
     today, tasks, groups = settings.today(), _all_tasks(joiners), _by_department(joiners)
     surveys, averages = _surveys(groups, settings.survey_min_cohort)
     given = [
@@ -197,6 +291,7 @@ def overview(session: Session, joiners: Joiners, settings: Settings) -> Overview
         )
     ]
     owners = overdue_by_owner(joiners, today)
+    stages = Counter(stage_for(current_day(a.joining_date, today)) for a in joiners)
     return OverviewOut(
         active_joiners=len(joiners),
         completion_percent=completion_percent(tasks),
@@ -213,6 +308,10 @@ def overview(session: Session, joiners: Joiners, settings: Settings) -> Overview
         feedback=FeedbackInsightOut(
             given=sum(given), joiners=len(given), joiners_without=len(joiners) - len(given)
         ),
+        stages={stage: stages[stage] for stage in Stage},
+        daily_progress=_daily_progress(joiners, settings),
+        pulse_alerts=pulse_alerts,
+        pending_escalations=pending,
     )
 
 
@@ -235,6 +334,8 @@ def joiner_row(
     return HrJoinerOut(
         assignment_id=assignment.id,
         full_name=assignment.employee.full_name,
+        photo_id=assignment.employee.photo_id,
+        email=assignment.employee.email,
         designation=assignment.employee.designation,
         department=assignment.employee.department.name,
         manager_id=assignment.manager_id,
@@ -243,6 +344,7 @@ def joiner_row(
         joining_date=assignment.joining_date,
         current_day=day,
         phase=phase_for(day),
+        stage=stage_for(day),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
         band=readiness.band,
@@ -255,7 +357,7 @@ def joiner_row(
 
 def joiner_rows(session: Session, joiners: Joiners, settings: Settings) -> list[HrJoinerOut]:
     """Those who most need attention come first."""
-    alerts = active_alerts(session, [a.id for a in joiners])
+    alerts = _alerts(session, joiners)
     rows = [joiner_row(a, alerts.get(a.id), settings) for a in joiners]
     return sorted(rows, key=lambda r: (_BAND_ORDER[r.band], -r.overdue, r.full_name))
 
@@ -266,15 +368,26 @@ def filter_rows(
     department: str | None,
     phase: Phase | None,
     band: ReadinessBand | None,
+    role: str | None = None,
+    stage: Stage | None = None,
+    overdue: bool | None = None,
 ) -> list[HrJoinerOut]:
     words = (search or "").casefold().split()
+
+    def matches(r: HrJoinerOut) -> bool:
+        text = f"{r.full_name} {r.email} {r.designation} {r.manager_name}".casefold()
+        return all(w in text for w in words)
+
     return [
         r
         for r in rows
-        if all(w in f"{r.full_name} {r.designation} {r.manager_name}".casefold() for w in words)
+        if matches(r)
         and department in (None, r.department)
         and phase in (None, r.phase)
         and band in (None, r.band)
+        and role in (None, r.designation)
+        and stage in (None, r.stage)
+        and overdue in (None, r.overdue > 0)
     ]
 
 
@@ -312,46 +425,105 @@ def list_notes(session: Session, limit: int, offset: int) -> tuple[list[HrNoteSe
     return notes, Pagination(limit=limit, offset=offset, total=total)
 
 
+def _check_ins(assignment: OnboardingAssignment, today: date) -> list[HrCheckInOut]:
+    """Which check-ins were sent. The answer is included only when it was shared with HR."""
+    sent = {s.checkpoint_day: s for s in assignment.surveys}
+    found = []
+    for day in CHECKPOINTS:
+        survey = sent.get(day)
+        if survey is None:
+            state: Literal["waiting", "upcoming"] = "upcoming"
+            if survey_is_open(assignment, day, today):
+                state = "waiting"
+            found.append(
+                HrCheckInOut(
+                    id=None, checkpoint_day=day, state=state, visibility=None, submitted_at=None
+                )
+            )
+            continue
+        shared = survey.visibility == SurveyVisibility.SHARE_WITH_HR
+        found.append(
+            HrCheckInOut(
+                id=survey.id,
+                checkpoint_day=day,
+                state="submitted",
+                visibility=survey.visibility,
+                submitted_at=survey.created_at,
+                rating=survey.rating if shared else None,
+                blocker_tag=survey.blocker_tag if shared else None,
+                comment=survey.comment if shared else None,
+            )
+        )
+    return found
+
+
 def joiner_detail(
-    session: Session, actor: Actor, assignment: OnboardingAssignment, settings: Settings
+    session: Session,
+    actor: Actor,
+    assignment: OnboardingAssignment,
+    settings: Settings,
+    escalations: list[EscalationOut],
 ) -> HrJoinerDetailOut:
-    alert = active_alerts(session, [assignment.id]).get(assignment.id)
+    alert = _alerts(session, [assignment]).get(assignment.id)
     support = session.scalars(
         select(SupportIntervention)
         .where(SupportIntervention.assignment_id == assignment.id)
         .order_by(SupportIntervention.created_at.desc())
     ).all()
     notes = _notes(session, notes_query().where(HrManagerNote.assignment_id == assignment.id))
-    alert_ids = session.scalars(
-        select(RiskAlert.id).where(RiskAlert.assignment_id == assignment.id)
-    )
+    alerts = session.scalars(select(RiskAlert).where(RiskAlert.assignment_id == assignment.id))
+    alert_ids = [a.id for a in alerts if _known(a, assignment)]
+    calls = session.scalars(select(HrCall.id).where(HrCall.assignment_id == assignment.id)).all()
     titles = (
         {t.id: t.definition.title for t in assignment.tasks}
         | {assignment.id: "Onboarding plan"}
         | dict.fromkeys(alert_ids, "Alert")
         | {s.id: "Support" for s in support}
         | {n.id: "Note to manager" for n in notes}
+        | dict.fromkeys(calls, "Call with HR")
+        | {
+            e.id: "Message to HR" if e.kind == EscalationKind.JOINER_MESSAGE else "Escalation"
+            for e in escalations
+        }
+        | {s.id: f"Day {s.checkpoint_day} check-in" for s in assignment.surveys}
     )
     tasks = sorted(assignment.tasks, key=lambda t: t.definition.position)
+    employee = assignment.employee
     return HrJoinerDetailOut(
         **joiner_row(assignment, alert, settings).model_dump(),
-        email=assignment.employee.email,
-        can_sign_in=assignment.employee.password_hash is not None,
+        phone=employee.phone,
+        buddy_id=assignment.buddy_id,
+        template_key=assignment.template.key,
+        invite_status="activated" if employee.password_hash else employee.invite_status,
+        invite_sent_at=employee.invite_sent_at,
+        can_sign_in=employee.password_hash is not None,
+        shared=items_of(session, actor, assignment),
+        can_share_files=settings.can_store_files,
+        call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
+        check_ins=_check_ins(assignment, settings.today()),
+        escalations=escalations,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
         feedback_count=session.scalar(
             select(func.count()).where(Feedback.assignment_id == assignment.id)
         )
         or 0,
         support=[
-            SupportStatusOut(id=s.id, type=s.type, status=s.status, created_at=s.created_at)
+            SupportStatusOut(
+                id=s.id,
+                type=s.type,
+                status=s.status,
+                scheduled_at=s.scheduled_at,
+                created_at=s.created_at,
+                message=s.message if s.type == InterventionType.ESCALATION else None,
+            )
             for s in support
         ],
         notes=notes,
-        history=history(session, titles),
+        history=history(session, titles, HISTORY_ROWS),
     )
 
 
-def _owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
+def owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
     if owner == TaskParty.JOINER:
         return assignment.employee.full_name
     if owner == TaskParty.MANAGER:
@@ -379,10 +551,11 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     department=assignment.employee.department.name,
                     title=task.definition.title,
                     owner=owner,
-                    owner_name=_owner_name(owner, assignment),
+                    owner_name=owner_name(owner, assignment),
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),
+                    reminded_at=task.reminded_at,
                     for_hr=owner in HR_PARTIES,
                 )
             )
@@ -393,11 +566,20 @@ def _join(titles: Sequence[str]) -> str:
     return " and ".join(filter(None, [", ".join(titles[:-1]), titles[-1]]))
 
 
+def unanswered_alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, int]:
+    """How many days each alert has waited for its manager, once that is too long."""
+    now = datetime.now(UTC)
+    return {
+        assignment_id: (now - alert.created_at).days
+        for assignment_id, alert in _alerts(session, joiners).items()
+        if alert.status == AlertStatus.OPEN and now - alert.created_at > UNATTENDED_AFTER
+    }
+
+
 def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[SuggestedNoteOut]:
     """Finds what is stuck, who owns it and what to say. One suggestion per joiner."""
-    now = datetime.now(UTC)
     ids = [a.id for a in joiners]
-    alerts = active_alerts(session, ids)
+    unanswered = unanswered_alerts(session, joiners)
     last_note: dict[uuid.UUID, datetime] = {}
     for assignment_id, sent in session.execute(
         select(HrManagerNote.assignment_id, func.max(HrManagerNote.created_at))
@@ -413,7 +595,6 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
         late = sorted((t for t in a.tasks if is_overdue(t, today)), key=lambda t: t.due_date)
         training = [t.definition.title for t in late if t.definition.is_compliance]
         yours = [t.definition.title for t in late if waiting_on(t) == TaskParty.MANAGER]
-        alert = alerts.get(a.id)
         reasons, draft = [], []
         if training:
             reasons.append(f"Mandatory training is overdue: {_join(training)}")
@@ -425,12 +606,7 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
         if a.buddy_id is None:
             reasons.append("No buddy has been chosen")
             draft.append(f"{name} does not have a buddy yet. Please choose one.")
-        if (
-            alert is not None
-            and alert.status == AlertStatus.OPEN
-            and now - alert.created_at > UNATTENDED_AFTER
-        ):
-            days = (now - alert.created_at).days
+        if days := unanswered.get(a.id):
             reasons.append(f"An alert has had no response for {days} days")
             draft.append(f"There is an open alert for {name}. A short check-in may help.")
         if reasons:
@@ -451,6 +627,12 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
 
 def options(session: Session) -> OptionsOut:
     managers = select(User).where(User.role == UserRole.MANAGER, User.is_active)
+    counts = session.execute(
+        select(OnboardingAssignment.buddy_id, func.count())
+        .where(OnboardingAssignment.status == AssignmentStatus.ACTIVE)
+        .group_by(OnboardingAssignment.buddy_id)
+    )
+    supporting = {buddy_id: count for buddy_id, count in counts}
     return OptionsOut(
         departments=[
             ChoiceOut(id=d.id, name=d.name)
@@ -460,8 +642,22 @@ def options(session: Session) -> OptionsOut:
             ManagerChoiceOut(id=m.id, name=m.full_name, department_id=m.department_id)
             for m in session.scalars(managers.order_by(User.full_name))
         ],
+        buddies=[
+            BuddyChoiceOut(
+                id=b.id,
+                name=b.full_name,
+                department_id=b.department_id,
+                designation=b.designation,
+                supporting=supporting.get(b.id, 0),
+            )
+            for b in session.scalars(buddy_candidates().order_by(User.full_name))
+        ],
         templates=[
             TemplateChoiceOut(key=t.key, designation=t.designation)
-            for t in session.scalars(select(RaciTemplate).order_by(RaciTemplate.designation))
+            for t in session.scalars(
+                select(RaciTemplate)
+                .where(RaciTemplate.status == TemplateStatus.PUBLISHED)
+                .order_by(RaciTemplate.designation)
+            )
         ],
     )

@@ -1,6 +1,6 @@
 """Explainable readiness rules (architecture.md section 9.4). AI may explain, not decide."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -8,8 +8,14 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.models import PulseSurvey, TaskInstance
-from app.models.enums import ReadinessBand, TaskParty, TaskStatus
-from app.services.progress import completion_percent, expected_percent, is_overdue, waiting_on
+from app.models.enums import ReadinessBand, SurveyVisibility, TaskParty, TaskStatus
+from app.services.progress import (
+    asked_givers,
+    completion_percent,
+    expected_percent,
+    is_overdue,
+    waiting_on,
+)
 
 LINK_WAIT_LIMIT = timedelta(days=2)
 DELAYED_GAP = 20
@@ -83,7 +89,14 @@ def _ids(tasks: Sequence[TaskInstance]) -> tuple[str, ...]:
 def assess(
     tasks: Sequence[TaskInstance], surveys: Sequence[PulseSurvey], now: datetime, timezone: str
 ) -> Readiness:
+    """Only check-ins the joiner shared are used, so this never hints at any other answer.
+
+    A check-in step that has not been sent is ignored as well. If it were not, its warning would
+    disappear when a confidential answer arrives, and that would give it away.
+    """
     today = now.astimezone(ZoneInfo(timezone)).date()
+    tasks = [t for t in tasks if t.definition.survey_checkpoint is None]
+    surveys = [s for s in surveys if s.visibility == SurveyVisibility.SHARE_WITH_HR]
     overdue = [t for t in tasks if is_overdue(t, today)]
     compliance = [t for t in overdue if t.definition.is_compliance]
     ordinary = [t for t in overdue if not t.definition.is_compliance]
@@ -94,8 +107,8 @@ def assess(
         t
         for t in tasks
         if t.status != TaskStatus.COMPLETED
-        and t.external_link is None
         and t.link_requested_at is not None
+        and TaskParty.MANAGER in asked_givers(t)
         and now - t.link_requested_at > LINK_WAIT_LIMIT
     ]
 
@@ -133,6 +146,26 @@ def assess(
     else:
         band = ReadinessBand.ON_TRACK
     return Readiness(band, score, tuple(signals))
+
+
+def known_to_hr(
+    band: ReadinessBand, signals: Sequence[dict[str, Any]], shared: Collection[str]
+) -> bool:
+    """Whether an alert would exist without check-ins that HR may not read.
+
+    Alerts no longer use those, but resolved ones from before still may. Seeing such an alert
+    would tell HR that a private answer was low.
+    """
+    left = [
+        s
+        for s in signals
+        if s["code"] != SignalCode.PULSE_LOW or set(s["evidence_ids"]) <= set(shared)
+    ]
+    if len(left) == len(signals) or band == ReadinessBand.DELAYED:
+        return True
+    codes = {s["code"] for s in left}
+    score = 100 - sum(s["penalty"] for s in left)
+    return score < AT_RISK_BELOW or bool(codes & {SignalCode.COMPLIANCE_OVERDUE, SignalCode.REWORK})
 
 
 def for_hr(readiness: Readiness) -> HrReadiness:

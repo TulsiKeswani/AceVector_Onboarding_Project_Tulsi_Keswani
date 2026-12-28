@@ -1,12 +1,20 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { LoaderCircle, RefreshCw, X } from "lucide-react";
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+
+import { photoUrl } from "../api/client";
 
 const buttonStyles = {
   primary: "bg-brand text-white hover:bg-brand-dark",
   secondary: "border border-line bg-white text-ink hover:bg-canvas",
   quiet: "text-brand hover:bg-brand-soft",
+  /** The one main action of a page in AceVector's look. */
+  accent: "bg-ace-red-dark text-white hover:bg-ace-red-deep",
 };
+
+const buttonShape =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-button px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   look?: keyof typeof buttonStyles;
@@ -19,11 +27,26 @@ export function Button({ look = "primary", busy, className = "", children, ...re
       type="button"
       {...rest}
       disabled={busy || rest.disabled}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${buttonStyles[look]} ${className}`}
+      className={`${buttonShape} ${buttonStyles[look]} ${className}`}
     >
       {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}
       {children}
     </button>
+  );
+}
+
+/** A link that looks like a button, for moving to another page. */
+export function ButtonLink({ to, look = "primary", label, children }: {
+  to: string;
+  /** Says more than the words on the button, for people who cannot see what it is next to. */
+  label?: string;
+  look?: keyof typeof buttonStyles;
+  children: ReactNode;
+}) {
+  return (
+    <Link to={to} aria-label={label} className={`${buttonShape} ${buttonStyles[look]}`}>
+      {children}
+    </Link>
   );
 }
 
@@ -37,6 +60,36 @@ export function Card({ title, children, className = "" }: {
       {title && <h2 className="mb-3 text-lg font-semibold">{title}</h2>}
       {children}
     </section>
+  );
+}
+
+/** Someone's photo, or their initials when there is none or it cannot be loaded. */
+export function Avatar({ name, photoId, large }: {
+  name: string;
+  photoId?: string | null;
+  large?: boolean;
+}) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (photoId && broken !== photoId) {
+    return (
+      <img
+        src={photoUrl(photoId)}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(photoId)}
+        className={`shrink-0 rounded-full object-cover ${large ? "size-16" : "size-10"}`}
+      />
+    );
+  }
+  const words = name.split(" ").filter(Boolean);
+  const initials = [words[0], words.length > 1 ? words.at(-1) : ""].map((w) => w?.[0] ?? "");
+  return (
+    <span
+      aria-hidden
+      className={`grid shrink-0 place-items-center rounded-full font-bold ${large ? "size-16 bg-white text-xl text-ace-petrol" : "size-10 bg-brand-soft text-sm text-brand"}`}
+    >
+      {initials}
+    </span>
   );
 }
 
@@ -121,14 +174,15 @@ export function Loaded<T>({ query, children }: {
   );
 }
 
-/** A side panel. The browser's own dialog keeps keyboard focus inside and closes on Escape. */
-export function Drawer({ title, onClose, children, footer, wide }: {
+interface PanelProps {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  wide?: boolean;
-}) {
+}
+
+/** The browser's own dialog keeps keyboard focus inside and closes on Escape. */
+function Panel({ title, onClose, children, footer, shape }: PanelProps & { shape: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -146,7 +200,7 @@ export function Drawer({ title, onClose, children, footer, wide }: {
         onClose();
       }}
       onClick={(event) => event.target === ref.current && onClose()}
-      className={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full bg-white text-ink shadow-xl ${wide ? "max-w-2xl" : "max-w-lg"}`}
+      className={`bg-white text-ink shadow-xl ${shape}`}
     >
       <div className="flex h-full flex-col">
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
@@ -168,6 +222,22 @@ export function Drawer({ title, onClose, children, footer, wide }: {
     </dialog>
   );
 }
+
+/** A panel at the side of the screen, for acting on one thing. */
+export const Drawer = ({ wide, ...rest }: PanelProps & { wide?: boolean }) => (
+  <Panel
+    {...rest}
+    shape={`fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full ${wide ? "max-w-2xl" : "max-w-lg"}`}
+  />
+);
+
+/** A window over the page, for a long list. Its height stays the same from page to page. */
+export const Popup = (props: PanelProps) => (
+  <Panel
+    {...props}
+    shape="m-auto h-[min(46rem,calc(100dvh-2rem))] max-h-none w-[calc(100%-1.5rem)] max-w-3xl rounded-xl"
+  />
+);
 
 /** Moves through a long list one page at a time. Hidden when everything fits. */
 export function Pager({ total, size, offset, onChange }: {

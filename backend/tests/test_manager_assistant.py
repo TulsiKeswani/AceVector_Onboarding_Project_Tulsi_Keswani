@@ -110,7 +110,10 @@ def test_support_is_drafted_but_never_sent(ai, session):
     manager, _ = ai("Ananya Sharma", lambda r: _groq(_draft()))
     draft = _suggest(manager)
     assert (draft["type"], draft["reason"]) == ("escalation", "Work is blocked by IT.")
-    assert draft["evidence"] == ["Mandatory training is overdue"]
+    (evidence,) = draft["evidence"]
+    assert evidence["detail"] == "Mandatory training is overdue"
+    assert evidence["tasks"] == ["POSH & PII Training"] and len(evidence["task_ids"]) == 1
+    assert draft["generated_at"]
     assert draft["requires_human_approval"] is True
     assert session.scalars(select(SupportIntervention)).all() == []
 

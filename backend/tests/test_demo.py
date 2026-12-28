@@ -54,7 +54,7 @@ def test_missed_training_raises_an_alert_and_a_suggested_note(browser, demo_on, 
     assert len(logs) == 1 and logs[0].reason
 
 
-def test_low_day_30_answer_reaches_the_manager_but_not_hr(browser, demo_on):
+def test_low_day_30_answer_is_shared_with_the_manager_and_hr(browser, demo_on):
     hr, manager = demo_on(browser("Meera Nair")), browser("Rahul Verma")
     options = hr.data("/hr/demo")
     assert [p["full_name"] for p in options["low_day_30"]] == ["Aarav Mehta"]
@@ -63,8 +63,10 @@ def test_low_day_30_answer_reaches_the_manager_but_not_hr(browser, demo_on):
     detail = manager.data(f"/manager/joiners/{joiner}")
     assert (detail["surveys"][0]["checkpoint_day"], detail["surveys"][0]["rating"]) == (30, 2)
     assert detail["alert"] is not None
-    row = hr.get(f"/api/hr/joiners/{joiner}").text
-    assert "support_suggested" in row and "need more support" not in row
+    queue = hr.data("/hr/escalations?kind=low_check_in")
+    assert [(i["joiner_name"], i["reason"]) for i in queue] == [
+        ("Aarav Mehta", "Day 30 check-in score: 2/5")
+    ]
     assert hr.data("/hr/overview")["surveys"]["average"] == 3.2
     wrong = _id(hr, "Kabir Malhotra")
     assert hr.change(f"/hr/demo/{wrong}/low-day-30").status_code == 422
@@ -74,7 +76,7 @@ def test_ai_can_be_switched_off_and_on(browser, demo_on):
     hr = demo_on(browser("Meera Nair"))
     assert hr.post("/api/hr/demo/ai", json={"off": True}).status_code == 204
     assert hr.data("/hr/demo")["ai_off"] is True
-    summary = hr.post("/api/hr/summary").json()["data"]
-    assert summary["degraded"] is True and summary["answer"]
+    brief = hr.post("/api/hr/today/brief").json()["data"]
+    assert brief["degraded"] is True and brief["points"]
     assert hr.post("/api/hr/demo/ai", json={"off": False}).status_code == 204
     assert hr.data("/hr/demo")["ai_off"] is False

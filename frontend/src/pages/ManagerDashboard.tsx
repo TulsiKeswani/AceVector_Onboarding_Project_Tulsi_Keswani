@@ -1,66 +1,81 @@
-import { Bell, MessageSquareText, Users } from "lucide-react";
+import { Bell, FileStack, House, MessageSquareText } from "lucide-react";
 import { useState } from "react";
-import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useAlerts, useNotes } from "../api/hooks";
+import { useAlerts, useNotes, useTemplates } from "../api/hooks";
 import type { Me, TeamAnswer } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
-import { Shell } from "../components/Shell";
+import { SideShell } from "../components/SideShell";
 import { Button } from "../components/ui";
 import { AlertsView } from "../features/manager/AlertsView";
-import { JoinerDrawer } from "../features/manager/JoinerDrawer";
+import { JoinerView } from "../features/manager/JoinerView";
 import { NotesView } from "../features/manager/NotesView";
-import { TeamView } from "../features/manager/TeamView";
-
-export type OpenJoiner = (assignmentId: string, taskId?: string | null) => void;
+import { Overview } from "../features/manager/Overview";
+import { PlansView } from "../features/manager/PlansView";
 
 const examples = ["Who needs attention?", "What is waiting on me?", "Who is waiting on IT?"];
 
+/** Addresses from before these pages moved, so saved links still work. */
+function OldAddress() {
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const joiner = params.get("joiner");
+  if (joiner) {
+    const task = params.get("task");
+    return <Navigate to={`/manager/joiners/${joiner}${task ? `?task=${task}` : ""}`} replace />;
+  }
+  const moved: Record<string, string> = {
+    "/alerts": "/manager/escalations",
+    "/notes": "/manager/notes",
+    "/plans": "/manager/plans",
+  };
+  return <Navigate to={moved[pathname] ?? "/manager"} replace />;
+}
+
 export function ManagerDashboard({ me }: { me: Me }) {
   const [asking, setAsking] = useState(false);
-  const [params, setParams] = useSearchParams();
-  const { search } = useLocation();
+  const navigate = useNavigate();
   const alerts = useAlerts();
   const notes = useNotes();
-  const joinerId = params.get("joiner");
-
-  const openJoiner: OpenJoiner = (assignmentId, taskId) => {
-    setAsking(false);
-    setParams({ joiner: assignmentId, ...(taskId ? { task: taskId } : {}) });
-  };
+  const plans = useTemplates("/manager/templates");
   const tabs = [
-    { to: "/team", label: "My team", icon: Users },
+    { to: "/manager", label: "Overview", icon: House, end: true },
     {
-      to: "/alerts",
+      to: "/manager/escalations",
       label: "Alerts",
       icon: Bell,
       count: alerts.data?.filter((a) => a.status === "open").length,
     },
     {
-      to: "/notes",
+      to: "/manager/notes",
       label: "HR notes",
       icon: MessageSquareText,
       count: notes.data?.filter((n) => !n.read).length,
     },
+    // Only managers whom HR has asked to write a plan need this page.
+    ...(plans.data?.length
+      ? [
+          {
+            to: "/manager/plans",
+            label: "Role plans",
+            icon: FileStack,
+            count: plans.data.filter((t) => t.status === "with_manager").length,
+          },
+        ]
+      : []),
   ];
 
   return (
-    <Shell me={me} tabs={tabs} onAsk={() => setAsking(true)}>
+    <SideShell me={me} tabs={tabs} onAsk={() => setAsking(true)}>
       <Routes>
-        <Route path="/team" element={<TeamView onOpen={openJoiner} />} />
-        <Route path="/alerts" element={<AlertsView onOpen={openJoiner} />} />
-        <Route path="/notes" element={<NotesView />} />
-        <Route path="*" element={<Navigate to={{ pathname: "/team", search }} replace />} />
+        <Route path="/manager" element={<Overview />} />
+        <Route path="/manager/joiners/:id" element={<JoinerView />} />
+        <Route path="/manager/escalations" element={<AlertsView />} />
+        <Route path="/manager/notes" element={<NotesView />} />
+        <Route path="/manager/plans" element={<PlansView />} />
+        <Route path="*" element={<OldAddress />} />
       </Routes>
 
-      {joinerId && (
-        <JoinerDrawer
-          key={joinerId}
-          assignmentId={joinerId}
-          taskId={params.get("task")}
-          onClose={() => setParams({})}
-        />
-      )}
       {asking && (
         <AskDrawer<TeamAnswer>
           title="Ask about your team"
@@ -76,7 +91,10 @@ export function ManagerDashboard({ me }: { me: Me }) {
                   <Button
                     key={person.assignment_id}
                     look="secondary"
-                    onClick={() => openJoiner(person.assignment_id)}
+                    onClick={() => {
+                      setAsking(false);
+                      navigate(`/manager/joiners/${person.assignment_id}`);
+                    }}
                   >
                     Open {person.name}
                   </Button>
@@ -86,6 +104,6 @@ export function ManagerDashboard({ me }: { me: Me }) {
           }
         </AskDrawer>
       )}
-    </Shell>
+    </SideShell>
   );
 }

@@ -24,13 +24,22 @@ from app.models import (
     Feedback,
     OnboardingAssignment,
     PulseSurvey,
+    SharedItem,
     TaskInstance,
     User,
 )
-from app.models.enums import BlockerTag, TaskParty, TaskStatus, UserRole
+from app.models.enums import (
+    BlockerTag,
+    SharedKind,
+    SurveyVisibility,
+    TaskParty,
+    TaskStatus,
+    UserRole,
+)
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
-from app.services.progress import due_date_for
+from app.services.guides import sync_guides
+from app.services.progress import SET_TIME_BEFORE, due_date_for
 from app.services.provisioning import NewJoiner, provision
 from app.services.risk import assess
 
@@ -55,12 +64,18 @@ class SurveySpec(_Strict):
     rating: int
     blocker: BlockerTag = BlockerTag.NONE
     comment: str | None = None
+    visibility: SurveyVisibility = SurveyVisibility.PRIVATE
 
 
 class FeedbackSpec(_Strict):
     body: str
     rating: int | None = None
     shared: bool = False
+
+
+class LinkSpec(_Strict):
+    title: str
+    url: str
 
 
 class JoinerSpec(_Strict):
@@ -71,14 +86,24 @@ class JoinerSpec(_Strict):
     manager: str
     buddy: str
     current_day: int = Field(ge=1)
+    # Sessions nobody has given a time yet.
+    no_time: list[str] = []
     completed: list[str]
     in_progress: list[str] = []
-    submitted: list[str] = []
-    links: dict[str, str] = {}
+    # Steps waiting for approval, each with what the joiner says they did.
+    submitted: dict[str, str] = {}
+    links: dict[str, LinkSpec] = {}
     link_requested_days_ago: dict[str, int] = {}
     surveys: list[SurveySpec] = []
     feedback: list[FeedbackSpec] = []
     questions: list[str] = []
+
+
+class SessionSpec(_Strict):
+    """When and where the sample sessions are held."""
+
+    time: time
+    place: str
 
 
 class SlotSpec(_Strict):
@@ -91,7 +116,28 @@ class DemoData(_Strict):
     departments: list[str]
     people: list[PersonSpec]
     joiners: list[JoinerSpec]
+    sessions: SessionSpec
     buddy_slots: list[SlotSpec] = []
+
+
+def _set_sessions(
+    assignment: OnboardingAssignment, spec: JoinerSpec, sessions: SessionSpec, settings: Settings
+) -> None:
+    """Everything due by now, or in the next few days, was given a time on its due date."""
+    zone, soon = ZoneInfo(settings.app_timezone), settings.today() + SET_TIME_BEFORE
+    # Someone who has started has been to the session, whatever the time is now.
+    been = {*spec.completed, *spec.in_progress, *spec.submitted}
+    for task in assignment.tasks:
+        definition = task.definition
+        if (
+            definition.needs_session
+            and definition.key not in spec.no_time
+            and task.due_date <= soon
+        ):
+            yesterday = settings.today() - timedelta(days=1)
+            day = min(task.due_date, yesterday) if definition.key in been else task.due_date
+            task.session_at = datetime.combine(day, sessions.time, zone)
+            task.session_place = sessions.place
 
 
 def _finisher(task: TaskInstance, assignment: OnboardingAssignment, hr: User) -> User:
@@ -124,11 +170,20 @@ def _apply_history(
             task.submitted_at = task.completed_at
     for key in spec.in_progress:
         tasks[key].status = TaskStatus.IN_PROGRESS
-    for key in spec.submitted:
+    for key, note in spec.submitted.items():
         tasks[key].status = TaskStatus.SUBMITTED
+        tasks[key].submission_note = note
         tasks[key].submitted_at = noon(tasks[key].due_date)
     for key, link in spec.links.items():
-        tasks[key].external_link = link
+        tasks[key].shared.append(
+            SharedItem(
+                assignment_id=assignment.id,
+                shared_by=assignment.manager_id,
+                kind=SharedKind.LINK,
+                title=link.title,
+                url=link.url,
+            )
+        )
     for key, days in spec.link_requested_days_ago.items():
         tasks[key].link_requested_at = now - timedelta(days=days)
 
@@ -138,6 +193,7 @@ def _apply_history(
             rating=s.rating,
             blocker_tag=s.blocker,
             comment=s.comment,
+            visibility=s.visibility,
             created_at=noon(due_date_for(assignment.joining_date, s.day)),
         )
         for s in spec.surveys
@@ -213,6 +269,7 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
                 joining_date=settings.today() - timedelta(days=spec.current_day - 1),
             ),
         )
+        _set_sessions(assignment, spec, data.sessions, settings)
         _apply_history(session, assignment, spec, hr, now)
         readiness = assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
         sync_alert(session, assignment, readiness, now)
@@ -232,6 +289,7 @@ def seed(session: Session, settings: Settings, *, catalog_only: bool = False) ->
     # Two seed runs at the same time wait for each other.
     session.execute(select(func.pg_advisory_xact_lock(SEED_LOCK)))
     sync_catalog(session, load_catalog())
+    sync_guides(session)
     if not catalog_only:
         data = DemoData.model_validate_json(DEMO_FILE.read_text(encoding="utf-8"))
         seed_demo(session, settings, data)

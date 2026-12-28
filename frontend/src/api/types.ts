@@ -11,6 +11,8 @@ export type TaskAction =
   | "request_changes"
   | "request_link"
   | "attach_link"
+  | "set_session"
+  | "remind"
   | "extend"
   | "override";
 export type Blocker =
@@ -19,6 +21,8 @@ export type Blocker =
   | "unclear_expectations"
   | "workload"
   | "missing_support";
+/** Who may read a check-in answer besides the group average. */
+export type Visibility = "private" | "share_with_hr" | "hr_confidential_skip_manager";
 export type CallStatus = "pending" | "confirmed" | "rescheduled" | "declined";
 export type Source = "groq" | "gemini" | "fallback";
 
@@ -30,6 +34,8 @@ export interface Me {
   has_onboarding: boolean;
   is_buddy: boolean;
   demo_controls: boolean;
+  /** A shared account that anyone can open. */
+  is_sample: boolean;
 }
 
 export interface SampleAccount {
@@ -56,27 +62,100 @@ export interface Feedback {
   created_at: string;
 }
 
+/** A file the joiner uploaded. `name` is the paper it was asked for as, if any. */
+export interface SentFile {
+  id: string;
+  name: string | null;
+  file_name: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+/** A file or link given to one joiner. */
+export interface SharedItem {
+  id: string;
+  kind: "link" | "file";
+  title: string;
+  url: string | null;
+  file_name: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  /** Empty when it is for the whole plan. */
+  task_id: string | null;
+  task_title: string | null;
+}
+
+export type GivenBy = "company" | "manager" | "hr";
+
+/** Something the joiner gets for a step. Only the company's own has a link or a file here. */
+export interface Material {
+  title: string;
+  given_by: GivenBy;
+  url: string | null;
+  file_id: string | null;
+  file_name: string | null;
+  size_bytes: number | null;
+}
+
+export interface TaskMaterial extends Material {
+  given: boolean;
+  /** Whether the person looking is the one who gives it. */
+  can_give: boolean;
+}
+
 export interface Task {
   id: string;
   title: string;
   summary: string;
+  steps: string[];
   phase: Phase;
   status: TaskStatus;
   due_date: string;
   due_day: number;
+  completed_at: string | null;
   is_overdue: boolean;
   is_compliance: boolean;
   requires_review: boolean;
   survey_checkpoint: number | null;
   responsible: Party;
   waiting_on: Party | null;
-  needs_link: boolean;
-  external_link: string | null;
+  materials: TaskMaterial[];
+  shared: SharedItem[];
   link_requested: boolean;
+  /** Held at a set time. `session` is empty until someone sets it. */
+  needs_session: boolean;
+  session: { starts_at: string; place: string } | null;
+  /** Who marks a session as done once it was held. Empty when the joiner finishes the step. */
+  confirmed_by: Party | null;
+  /** When the manager last reminded whoever this waits on. Always empty for the joiner. */
+  reminded_at: string | null;
+  /** What was sent for review. Only for whoever did the work and whoever approves it. */
+  submission: { note: string | null; link: string | null; submitted_at: string | null } | null;
+  /** Papers this step asks the joiner for, and what they uploaded so far. */
+  documents_needed: string[];
+  documents: SentFile[];
+  can_add_files: boolean;
   contacts: { relation: "manager" | "buddy" | "hr" | "it"; name: string }[];
   resource: Resource | null;
   feedback: Feedback[];
   actions: TaskAction[];
+}
+
+/** Something the joiner has to be at, whoever planned it. */
+export interface Meeting {
+  id: string;
+  kind: "session" | "one_on_one" | "buddy_call" | "hr_call";
+  /** The step it belongs to, if any. */
+  task_id: string | null;
+  title: string;
+  about: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  place: string | null;
+  planned_by: string;
+  planned_by_role: Party;
+  /** Whose yes is still missing. */
+  waiting_for: string | null;
 }
 
 export interface Journey {
@@ -84,6 +163,8 @@ export interface Journey {
   designation: string;
   department: string;
   joining_date: string;
+  manager: PersonCard;
+  buddy: PersonCard | null;
   current_day: number;
   phase: Phase;
   completion_percent: number;
@@ -91,6 +172,8 @@ export interface Journey {
   pace: "on_pace" | "catch_up" | "waiting";
   phases: { phase: Phase; completed: number; total: number }[];
   focus: { title: string; message: string; task_id: string | null };
+  /** Soonest first. */
+  meetings: Meeting[];
   tasks: Task[];
 }
 
@@ -110,12 +193,30 @@ export interface Intervention {
   created_at: string;
 }
 
+/** What the joiner wrote to HR in private, and the answer. */
+export interface HrMessage {
+  id: string;
+  body: string;
+  created_at: string;
+  reply: string | null;
+  replied_by: string | null;
+  replied_at: string | null;
+  closed: boolean;
+}
+
 export interface Support {
   manager: PersonCard;
   buddy: PersonCard | null;
   interventions: Intervention[];
   feedback: Feedback[];
-  hr_notes: { id: string; body: string; created_at: string; acknowledged: boolean }[];
+  hr_messages: HrMessage[];
+  hr_notes: {
+    id: string;
+    body: string;
+    created_at: string;
+    acknowledged: boolean;
+    confidential: boolean;
+  }[];
 }
 
 export interface Question {
@@ -148,6 +249,7 @@ export interface Survey {
   rating: number | null;
   blocker_tag: Blocker | null;
   comment: string | null;
+  visibility: Visibility | null;
 }
 
 export interface MentoredJoiner {
@@ -174,10 +276,29 @@ export interface Answer {
   degraded: boolean;
 }
 
-export interface Explanation {
-  steps: string[];
-  source: Source;
+/** Everything a beginner needs to do one task. */
+export interface Guide {
+  about: string;
+  steps: { do: string; how: string }[];
+  words: { word: string; meaning: string }[];
+  /** Ready to copy. Both are empty when the task needs none. */
+  example_title: string;
+  example_text: string;
+  done: string;
+  /** "company" was written by a person, not by AI. */
+  source: Source | "company";
   degraded: boolean;
+}
+
+/** Something that arrived and was not looked at yet. */
+export interface NewItem {
+  id: string;
+  section: "files" | "manager" | "buddy" | "hr";
+  title: string;
+  detail: string;
+  created_at: string;
+  task_id: string | null;
+  shared: SharedItem | null;
 }
 
 export interface Saved {
@@ -194,6 +315,8 @@ export interface Signal {
   code: string;
   detail: string;
   tasks: string[];
+  /** The same tasks, in the same order. */
+  task_ids: string[];
 }
 
 export interface JoinerCard {
@@ -214,13 +337,32 @@ export interface JoinerCard {
 }
 
 export interface ActionItem {
-  kind: "review" | "link" | "task" | "assign_buddy";
+  kind:
+    | "review"
+    | "link"
+    | "session"
+    | "held"
+    | "task"
+    | "assign_buddy"
+    | "plan_one_on_one"
+    | "finish_one_on_one";
   assignment_id: string;
   joiner_name: string;
   task_id: string | null;
   title: string;
+  /** What the plan says the manager gives for this step, by name. */
+  missing: string[];
   due_date: string | null;
   is_overdue: boolean;
+  support_id: string | null;
+}
+
+export interface TeamFigures {
+  joiners: number;
+  average_progress: number | null;
+  overdue: number;
+  upcoming_one_on_ones: number;
+  next_one_on_one: { assignment_id: string; joiner_name: string; scheduled_at: string } | null;
 }
 
 export interface Alert {
@@ -239,27 +381,33 @@ export interface HistoryEvent {
   id: string;
   at: string;
   who: string;
+  role: string | null;
   action: string;
   task_title: string;
-  status_before: TaskStatus | null;
-  status_after: TaskStatus | null;
+  /** A task's status, or that of an alert, support item or escalation. */
+  status_before: string | null;
+  status_after: string | null;
   reason: string | null;
 }
 
 export interface JoinerDetail extends JoinerCard {
+  /** What the manager and HR gave them, newest first. */
+  shared: SharedItem[];
+  can_share_files: boolean;
   email: string;
   department: string;
   tasks: Task[];
   alert: Alert | null;
+  /** The answer is empty when the joiner kept it private. */
   surveys: {
     checkpoint_day: number;
-    rating: number;
-    blocker_tag: Blocker;
+    rating: number | null;
+    blocker_tag: Blocker | null;
     comment: string | null;
     created_at: string;
   }[];
   feedback: (Feedback & { shared_with_joiner: boolean })[];
-  interventions: Intervention[];
+  interventions: (Intervention & { private_note: string | null; can_write_note: boolean })[];
   history: HistoryEvent[];
 }
 
@@ -292,12 +440,180 @@ export interface SupportDraft {
   type: Intervention["type"];
   message: string;
   reason: string;
-  evidence: string[];
+  evidence: Signal[];
+  generated_at: string;
   source: Source;
   degraded: boolean;
 }
 
 // HR dashboard
+
+export type Stage =
+  | "pre_joining"
+  | "day_1_15"
+  | "day_16_30"
+  | "day_31_60"
+  | "day_61_90"
+  | "after_90";
+
+export type EscalationKind =
+  | "compliance_overdue"
+  | "work_overdue"
+  | "low_check_in"
+  | "raised_by_hr"
+  | "joiner_message";
+export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
+
+/** The call HR has planned with a joiner. Managers never get this. */
+export interface HrCall {
+  id: string;
+  topic: string;
+  starts_at: string;
+  place: string;
+  planned_by: string;
+}
+
+export interface Escalation {
+  id: string;
+  assignment_id: string;
+  joiner_name: string;
+  department: string;
+  manager_name: string;
+  kind: EscalationKind;
+  status: EscalationStatus;
+  severity: "high" | "medium";
+  /** The manager must not hear about it, so its message goes to the joiner. */
+  confidential: boolean;
+  send_to: "manager" | "joiner";
+  reason: string;
+  message: string;
+  tasks: string[];
+  survey_id: string | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+  sent_at: string | null;
+  sent_by: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  resolution: string | null;
+  /** Planned with this joiner, whatever it is about. */
+  call: HrCall | null;
+}
+
+export interface EscalationDraft {
+  reason: string;
+  message: string;
+  evidence: string[];
+  source: Source;
+  degraded: boolean;
+  generated_at: string;
+}
+
+export interface HrCheckIn {
+  id: string | null;
+  checkpoint_day: number;
+  state: "submitted" | "waiting" | "upcoming";
+  visibility: Visibility | null;
+  submitted_at: string | null;
+  rating: number | null;
+  blocker_tag: Blocker | null;
+  comment: string | null;
+}
+
+export interface ConfidentialAnswer {
+  checkpoint_day: number;
+  rating: number;
+  blocker_tag: Blocker;
+  comment: string | null;
+}
+
+export type TemplateStatus = "draft" | "with_manager" | "returned" | "declined" | "published";
+
+export interface TemplateSummary {
+  id: string;
+  key: string;
+  designation: string;
+  status: TemplateStatus;
+  department_name: string | null;
+  manager_name: string | null;
+  steps: number;
+  joiners: number;
+}
+
+export interface TemplateTask {
+  id: string;
+  title: string;
+  summary: string;
+  steps: string[];
+  phase: Phase;
+  due_day: number;
+  responsible: Party;
+  accountable: Party;
+  consulted: Party[];
+  informed: Party[];
+  requires_review: boolean;
+  is_compliance: boolean;
+  materials: Material[];
+  needs_session: boolean;
+  documents: string[];
+  survey_checkpoint: number | null;
+  guide: string | null;
+  /** Written for this role, not one of the steps every new joiner gets. */
+  for_role: boolean;
+  can_edit: boolean;
+  can_remove: boolean;
+}
+
+/** A step someone may choose to add. It is not saved until they do. */
+export interface Idea {
+  title: string;
+  summary: string;
+  steps: string[];
+  due_day: number;
+  responsible: Party;
+  accountable: Party;
+  consulted: Party[];
+  informed: Party[];
+  materials: Material[];
+  needs_session: boolean;
+  requires_review: boolean;
+  documents: string[];
+  /** The role whose plan it is from, or null when AI wrote it. */
+  from_role: string | null;
+}
+
+export interface Ideas {
+  ideas: Idea[];
+  source: string;
+  degraded: boolean;
+}
+
+/** A manager HR could ask for a plan, most suitable first. */
+export interface PlanWriter {
+  id: string;
+  name: string;
+  department_name: string;
+  in_department: boolean;
+  plans_to_write: number;
+  joiners: number;
+  similar_role: string | null;
+  declined: boolean;
+}
+
+export interface Template extends TemplateSummary {
+  department_id: string | null;
+  manager_id: string | null;
+  brief: string | null;
+  note: string | null;
+  /** Managers who could not write it, latest first. Only for HR. */
+  declines: { manager_name: string; note: string; created_at: string }[];
+  role_steps: number;
+  can_edit: boolean;
+  /** Whether a file can be added for everyone. */
+  can_add_files: boolean;
+  tasks: TemplateTask[];
+}
 
 export interface PhaseProgress {
   phase: Phase;
@@ -320,6 +636,7 @@ export interface Overview {
     joiners: number;
     completion_percent: number;
     expected_percent: number;
+    completed: number;
     overdue: number;
     bands: Record<Band, number>;
     slowest_phase: Phase | null;
@@ -329,11 +646,18 @@ export interface Overview {
   }[];
   surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
   feedback: { given: number; joiners: number; joiners_without: number };
+  stages: Record<Stage, number>;
+  /** Share of all running plans done at the end of each day, oldest first. */
+  daily_progress: { day: string; percent: number; planned: number; joiners: number }[];
+  pulse_alerts: number;
+  pending_escalations: number;
 }
 
 export interface HrJoiner {
   assignment_id: string;
   full_name: string;
+  photo_id: string | null;
+  email: string;
   designation: string;
   department: string;
   manager_id: string;
@@ -342,6 +666,7 @@ export interface HrJoiner {
   joining_date: string;
   current_day: number;
   phase: Phase;
+  stage: Stage;
   completion_percent: number;
   expected_percent: number;
   band: Band;
@@ -363,11 +688,24 @@ export interface SentNote {
 }
 
 export interface HrJoinerDetail extends HrJoiner {
-  email: string;
+  /** What the manager gave them, newest first. */
+  can_share_files: boolean;
+  shared: SharedItem[];
+  phone: string | null;
+  buddy_id: string | null;
+  template_key: string;
+  invite_status: "not_sent" | "sent" | "failed" | "activated";
+  invite_sent_at: string | null;
   can_sign_in: boolean;
+  call: HrCall | null;
+  check_ins: HrCheckIn[];
+  escalations: Escalation[];
   tasks: Task[];
   feedback_count: number;
-  support: Pick<Intervention, "id" | "type" | "status" | "created_at">[];
+  support: (Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at"> & {
+    /** Only for a request to IT or HR. */
+    message: string | null;
+  })[];
   notes: SentNote[];
   history: HistoryEvent[];
 }
@@ -383,6 +721,7 @@ export interface WorkItem {
   is_compliance: boolean;
   due_date: string;
   is_overdue: boolean;
+  reminded_at: string | null;
   for_hr: boolean;
 }
 
@@ -399,6 +738,13 @@ export interface SuggestedNote {
 export interface HrOptions {
   departments: { id: string; name: string }[];
   managers: { id: string; name: string; department_id: string }[];
+  buddies: {
+    id: string;
+    name: string;
+    department_id: string;
+    designation: string;
+    supporting: number;
+  }[];
   templates: { key: string; designation: string }[];
   sample: {
     full_name: string;
@@ -414,6 +760,11 @@ export interface Invite {
   expires_at: string;
 }
 
+export interface InviteEmail {
+  status: "sent" | "failed";
+  message: string;
+}
+
 export interface HrAnswer {
   answer: string;
   citations: { text: string; assignment_id: string | null }[];
@@ -421,9 +772,101 @@ export interface HrAnswer {
   degraded: boolean;
 }
 
-export interface HrSummary extends HrAnswer {
-  actions: string[];
+/** The few things that matter most, most urgent first. */
+export interface Brief {
+  points: { text: string; urgent: boolean }[];
+  citations: HrAnswer["citations"];
+  source: HrAnswer["source"];
+  degraded: boolean;
   generated_at: string;
+}
+
+/** Something only HR can move. */
+export interface Need {
+  kind:
+    | "message"
+    | "check_in"
+    | "sign_up"
+    | "approval"
+    | "help"
+    | "session"
+    | "step"
+    | "attach"
+    | "follow_up"
+    | "reminder"
+    | "buddy"
+    | "call";
+  assignment_id: string;
+  task_id: string | null;
+  joiner_name: string;
+  title: string;
+  detail: string;
+  confidential: boolean;
+  urgent: boolean;
+}
+
+/** A joiner who needs help: what is missing or wrong, and who has to act. */
+export interface Stuck {
+  assignment_id: string;
+  joiner_name: string;
+  band: Band;
+  late_steps: number;
+  days_late: number;
+  missing: string[];
+  training: string[];
+  training_days_late: number;
+  sessions: string[];
+  notes: string[];
+  waiting_on: string[];
+}
+
+export interface ComingUp {
+  kind: "joins" | "review" | "check_in" | "training";
+  day: string;
+  assignment_id: string;
+  joiner_name: string;
+  title: string;
+  detail: string;
+  ready: boolean;
+}
+
+/** HR's first page. */
+/** A joiner's own steps. Steps waiting on other people are never held against them. */
+export interface PersonProgress {
+  assignment_id: string;
+  full_name: string;
+  photo_id: string | null;
+  role: string;
+  current_day: number;
+  joining_date: string;
+  steps: number;
+  done: number;
+  /** Theirs to do by today, of which `late` are past their date. */
+  due: number;
+  late: number;
+  /** Out of 100, or null in the first days. */
+  score: number | null;
+}
+
+export interface Today {
+  day: string;
+  figures: {
+    joiners: number;
+    on_track: number;
+    at_risk: number;
+    delayed: number;
+    late_steps: number;
+    training_late: number;
+    sessions_missed: number;
+    finished_today: number;
+  };
+  needs: Need[];
+  stuck: Stuck[];
+  coming_up: ComingUp[];
+  /** Lowest score first. */
+  progress: PersonProgress[];
+  brief: Brief;
+  version: string;
 }
 
 export interface DemoOptions {

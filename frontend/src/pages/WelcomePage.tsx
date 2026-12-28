@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { endSession } from "../api/session";
 import type { Me } from "../api/types";
 import { Button, Field, inputStyle } from "../components/ui";
+import { Brand } from "../features/landing/parts";
 
 const MIN_LENGTH = 12;
 
@@ -27,11 +28,11 @@ export function WelcomePage() {
   const differs = again.length > 0 && again !== password;
 
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
-      <div className="w-full max-w-sm">
-        <p className="mb-6 text-center text-xl font-bold">
-          AceVector <span className="text-brand">Onboarding</span>
-        </p>
+    <div className="ace-look min-h-dvh bg-canvas">
+      <header className="bg-ace-petrol px-5 py-4">
+        <Brand />
+      </header>
+      <main className="mx-auto w-full max-w-md px-4 py-10">
         {token ? (
           <form
             onSubmit={(event) => {
@@ -40,8 +41,8 @@ export function WelcomePage() {
             }}
             className="space-y-4 rounded-xl border border-line bg-white p-6"
           >
-            <h1 className="text-2xl font-semibold">Welcome to AceVector</h1>
-            <p className="text-muted">Choose a password to open your 90-day plan.</p>
+            <h1 className="text-2xl font-bold">Welcome to AceVector</h1>
+            <p className="text-muted">Choose a password. You will use it with your work email each time you sign in.</p>
             <Field label="New password" hint={`At least ${MIN_LENGTH} characters.`}>
               <input
                 type="password"
@@ -75,14 +76,14 @@ export function WelcomePage() {
           </form>
         ) : (
           <div className="rounded-xl border border-line bg-white p-6">
-            <h1 className="text-2xl font-semibold">This link is not complete</h1>
+            <h1 className="text-2xl font-bold">This link is not complete</h1>
             <p className="mt-2 text-muted">Open the full link from HR, or ask them for a new one.</p>
             <Link to="/sign-in" className="mt-3 inline-block font-medium text-brand underline">
               Go to sign in
             </Link>
           </div>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

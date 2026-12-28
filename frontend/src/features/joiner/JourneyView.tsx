@@ -1,15 +1,28 @@
-import { ArrowRight, Check, ChevronDown, Circle, CircleDashed, Clock } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Circle,
+  CircleDashed,
+  CircleHelp,
+  Clock,
+} from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { useJourney } from "../../api/hooks";
-import type { Journey, Task } from "../../api/types";
-import { firstName, partyName, phaseName, shortDate, statusName } from "../../components/format";
-import { Badge, Button, Card, Loaded, type Tone } from "../../components/ui";
-
-const paceText: Record<Journey["pace"], { label: string; tone: Tone }> = {
-  on_pace: { label: "On pace", tone: "good" },
-  catch_up: { label: "A little to catch up on", tone: "warn" },
-  waiting: { label: "Waiting on others", tone: "brand" },
-};
+import type { Journey, Me, PersonCard, Task } from "../../api/types";
+import {
+  byMilestone,
+  dateAndTime,
+  firstName,
+  partyName,
+  shortDate,
+  statusName,
+} from "../../components/format";
+import { Avatar, Badge, Card, Loaded } from "../../components/ui";
+import { Meetings, isToday } from "./Meetings";
+import { Overdue, Today } from "./TaskLists";
+import { Tour, useTour } from "./Tour";
+import { NewForYou } from "./news";
 
 const statusIcon = {
   not_started: <Circle size={20} className="text-muted" aria-hidden />,
@@ -22,8 +35,16 @@ const statusIcon = {
   ),
 };
 
+/** Who does it, and who is holding it up if that is someone else. */
+function whoText({ responsible, waiting_on: waiting }: Task): string {
+  if (waiting && waiting !== "joiner") return `Waiting on ${partyName[waiting]}`;
+  if (responsible === "joiner") return "Your step";
+  const name = partyName[responsible];
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} does this`;
+}
+
 function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
-  const others = task.waiting_on && task.waiting_on !== "joiner" ? task.waiting_on : null;
+  const done = task.status === "completed";
   return (
     <li>
       <button
@@ -33,52 +54,48 @@ function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void })
       >
         <span className="shrink-0">{statusIcon[task.status]}</span>
         <span className="min-w-0 flex-1">
-          <span className={`block font-medium ${task.status === "completed" ? "text-muted" : ""}`}>
-            {task.title}
-          </span>
+          <span className={`block font-medium ${done ? "text-muted" : ""}`}>{task.title}</span>
           <span className="block text-sm text-muted">
-            {statusName[task.status]} · Due {shortDate(task.due_date)}
-            {others && ` · Waiting on ${partyName[others]}`}
+            {statusName[task.status]} · Due {shortDate(task.due_date)} · {whoText(task)}
           </span>
+          {task.session && (task.status === "not_started" || task.status === "in_progress") && (
+            <span className="block text-sm font-medium">{dateAndTime(task.session.starts_at)}</span>
+          )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
-          {task.is_compliance && task.status !== "completed" && (
-            <Badge tone="warn">Mandatory</Badge>
-          )}
-          {task.is_overdue && <Badge tone={others ? "neutral" : "bad"}>Overdue</Badge>}
+          {task.is_compliance && !done && <Badge tone="brand">Mandatory</Badge>}
+          {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
         </span>
       </button>
     </li>
   );
 }
 
-function TaskList({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
-  return (
-    <ul className="-mx-2 divide-y divide-line">
-      {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} onOpen={onOpen} />
-      ))}
-    </ul>
-  );
-}
-
-function Progress({ journey }: { journey: Journey }) {
-  const { current_day: day, completion_percent: percent } = journey;
-  const pace = paceText[journey.pace];
+function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
+  const { current_day: day, completion_percent: percent, tasks } = journey;
+  const done = tasks.filter((t) => t.status === "completed").length;
   const when =
     day < 1 ? `You join on ${shortDate(journey.joining_date)}` : `Day ${Math.min(day, 90)} of 90`;
   return (
-    <section className="rounded-xl bg-ink p-6 text-white">
+    <section className="rounded-xl bg-ace-petrol p-6 text-white">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Hi {firstName(journey.full_name)}</h1>
-          <p className="mt-1 text-white/80">
+          <p className="mt-1 text-white/85">
             {when} · {journey.designation}
           </p>
         </div>
-        <Badge tone={pace.tone}>{pace.label}</Badge>
+          <button
+            type="button"
+            onClick={onHelp}
+            className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold underline focus-visible:outline-white"
+          >
+            <CircleHelp size={16} aria-hidden /> Show me around
+          </button>
       </div>
-      <p className="mt-6 mb-2 font-semibold">{percent}% complete</p>
+      <p className="mt-5 mb-2 font-semibold">
+        {done} of {tasks.length} steps done ({percent}%)
+      </p>
       <div
         role="progressbar"
         aria-label="Onboarding progress"
@@ -89,72 +106,114 @@ function Progress({ journey }: { journey: Journey }) {
       >
         <div className="h-full rounded-full bg-white" style={{ width: `${percent}%` }} />
       </div>
-      <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
-        {journey.phases.map(({ phase, completed, total }) => (
-          <li key={phase} className={phase === journey.phase ? "font-semibold" : "text-white/75"}>
-            {phaseName[phase]}: {completed} of {total}
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
 
-export function JourneyView({ onOpenTask }: { onOpenTask: (id: string) => void }) {
+/** Every step in day order. Closed at first, so nobody has to read 90 days to begin. */
+function Plan({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
+  const parts = byMilestone(tasks);
+  const current = parts.find(({ steps }) => steps.some((s) => s.status !== "completed"));
+  const finished = tasks.filter((t) => t.status === "completed").length;
+  return (
+    <details data-tour="plan" className="group/plan rounded-xl border border-line bg-white p-5">
+      <summary className="flex cursor-pointer list-none items-center gap-3">
+        <span className="mr-auto">
+          <h2 className="text-lg font-semibold">Your 90-day plan</h2>
+          <span className="text-sm text-muted">
+            {finished} of {tasks.length} steps done. Open it to see what comes later.
+          </span>
+        </span>
+        <ChevronDown size={20} aria-hidden className="text-muted group-open/plan:rotate-180" />
+      </summary>
+      <div className="mt-3 divide-y divide-line">
+        {parts.map(({ title, steps }) => {
+          const done = steps.filter((s) => s.status === "completed").length;
+          const late = steps.filter((s) => s.is_overdue).length;
+          return (
+            <details
+              key={title}
+              open={title === current?.title}
+              className="group py-1"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
+                <h3 className="mr-auto font-semibold">{title}</h3>
+                {late > 0 && <span className="text-sm font-semibold text-bad">{late} overdue</span>}
+                <span className="text-sm text-muted">
+                  {done} of {steps.length} done
+                </span>
+                <ChevronDown size={18} aria-hidden className="text-muted group-open:rotate-180" />
+              </summary>
+              <ul className="-mx-2 divide-y divide-line">
+                {steps.map((task) => (
+                  <TaskRow key={task.id} task={task} onOpen={onOpen} />
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+function Person({ label, person }: { label: string; person: PersonCard }) {
+  return (
+    <li className="flex items-center gap-3">
+      <Avatar name={person.full_name} />
+      <div className="min-w-0">
+        <p className="text-sm text-muted">{label}</p>
+        <p className="font-semibold">{person.full_name}</p>
+        <a href={`mailto:${person.email}`} className="text-sm font-medium text-brand underline">
+          Send an email
+        </a>
+      </div>
+    </li>
+  );
+}
+
+function People({ journey }: { journey: Journey }) {
+  return (
+    <Card title="Your people">
+      <ul className="grid gap-4 sm:grid-cols-2">
+        <Person label="Your manager" person={journey.manager} />
+        {journey.buddy ? (
+          <Person label="Your buddy" person={journey.buddy} />
+        ) : (
+          <li className="text-muted">Your manager will choose a buddy for you soon.</li>
+        )}
+      </ul>
+      <Link to="/my-buddy" className="mt-4 inline-block font-medium text-brand underline">
+        Ask your buddy or book a call
+      </Link>
+    </Card>
+  );
+}
+
+export function JourneyView({ me, onOpenTask, busy }: {
+  me: Me;
+  onOpenTask: (id: string) => void;
+  /** Something else is open over the page, so the tour waits. */
+  busy: boolean;
+}) {
+  const [tour, setTour] = useTour(me.id);
   return (
     <Loaded query={useJourney()}>
       {(journey) => {
-        const { focus, tasks } = journey;
-        const overdue = tasks.filter((t) => t.is_overdue);
-        const mine = overdue.filter((t) => t.waiting_on === "joiner");
-        const others = overdue.filter((t) => t.waiting_on !== "joiner");
+        const meetings = <Meetings journey={journey} onOpen={onOpenTask} />;
+        // A meeting has a fixed time, so on the day itself it comes before the tasks.
+        const meetingToday = journey.meetings.some(isToday);
         return (
           <div className="space-y-5">
-            <Progress journey={journey} />
-
-            <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-brand bg-white p-5">
-              <div className="min-w-0">
-                {focus.task_id && (
-                  <p className="text-sm font-semibold text-brand">Do this next</p>
-                )}
-                <h2 className="text-xl font-semibold">{focus.title}</h2>
-                <p className="mt-1 text-muted">{focus.message}</p>
-              </div>
-              {focus.task_id && (
-                <Button onClick={() => onOpenTask(focus.task_id!)}>
-                  Open task <ArrowRight size={16} aria-hidden />
-                </Button>
-              )}
-            </section>
-
-            {mine.length > 0 && (
-              <Card title={`Overdue for you (${mine.length})`}>
-                <TaskList tasks={mine} onOpen={onOpenTask} />
-              </Card>
-            )}
-            {others.length > 0 && (
-              <Card title={`Overdue, waiting on others (${others.length})`}>
-                <p className="mb-1 text-sm text-muted">These delays do not count against you.</p>
-                <TaskList tasks={others} onOpen={onOpenTask} />
-              </Card>
-            )}
-
-            <Card title="Your 90-day plan">
-              <div className="divide-y divide-line">
-                {journey.phases.map(({ phase, completed, total }) => (
-                  <details key={phase} open={phase === journey.phase} className="group py-1">
-                    <summary className="flex cursor-pointer list-none items-center justify-between py-3">
-                      <h3 className="font-semibold">{phaseName[phase]}</h3>
-                      <span className="flex items-center gap-2 text-sm text-muted">
-                        {completed} of {total} done
-                        <ChevronDown size={18} aria-hidden className="group-open:rotate-180" />
-                      </span>
-                    </summary>
-                    <TaskList tasks={tasks.filter((t) => t.phase === phase)} onOpen={onOpenTask} />
-                  </details>
-                ))}
-              </div>
-            </Card>
+            <Hello journey={journey} onHelp={() => setTour(true)} />
+            {meetingToday && meetings}
+            <Today journey={journey} onOpen={onOpenTask} />
+            {!meetingToday && meetings}
+            <Overdue journey={journey} onOpen={onOpenTask} />
+            <NewForYou />
+            <Plan tasks={journey.tasks} onOpen={onOpenTask} />
+            <People journey={journey} />
+            {tour && !busy && <Tour onClose={() => setTour(false)} />}
           </div>
         );
       }}

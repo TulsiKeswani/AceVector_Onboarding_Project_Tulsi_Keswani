@@ -1,0 +1,1338 @@
+{
+  "shared": {
+    "joining_documentation": {
+      "about": "HR needs copies of a few papers to create your employee record. Without them they cannot set up things like your salary. You only do this once.",
+      "steps": [
+        {
+          "do": "Read the list of papers",
+          "how": "Open “Joining Document Checklist” under “Read this”. It usually asks for proof of who you are, proof of address, your education certificates and letters from earlier jobs."
+        },
+        {
+          "do": "Find each paper",
+          "how": "If this is your first job, you will not have letters from earlier jobs. That is fine. Just tell HR."
+        },
+        {
+          "do": "Take a clear photo or scan",
+          "how": "Put the paper flat in good light. All four corners and every word should be easy to read."
+        },
+        {
+          "do": "Give each file a simple name",
+          "how": "Use your name and what it is, for example “Asha Rao - address proof”."
+        },
+        {
+          "do": "Upload each file under its name",
+          "how": "Look under “Documents you need to send” above. Only you and HR can open them, so do not send personal papers in a chat or email."
+        },
+        {
+          "do": "Send them to HR",
+          "how": "Press “Send to HR” at the bottom. HR checks them and tells you if something is not clear."
+        }
+      ],
+      "words": [
+        {
+          "word": "Identity proof",
+          "meaning": "An official card with your name and photo."
+        },
+        {
+          "word": "Address proof",
+          "meaning": "An official paper that shows where you live, such as an electricity bill."
+        }
+      ],
+      "example_title": "If you do not have a paper, write this on the HR tab",
+      "example_text": "Hello, I have sent my joining documents. I do not have [name of the paper] because [reason]. Is there something else I can give instead?",
+      "done": "HR has checked your papers and approved this step."
+    },
+    "welcome_email": {
+      "about": "HR sends you an email that tells you what will happen on your first day. You do not have to prepare anything for this step.",
+      "steps": [
+        {
+          "do": "Look for the email",
+          "how": "Check your inbox. If it is not there, look in the spam or junk folder too."
+        },
+        {
+          "do": "Find four things in it",
+          "how": "What time to start, where to go, who to ask for, and what to bring."
+        },
+        {
+          "do": "Save the details",
+          "how": "Put the time and place in your phone calendar, so you can find them quickly on the day."
+        },
+        {
+          "do": "Ask if something is not clear",
+          "how": "Write to HR on the HR tab. It is normal to ask questions before you join."
+        }
+      ],
+      "words": [],
+      "example_title": "If the email has not arrived, you can send this",
+      "example_text": "Hello, I join on [date] and I have not received my first day details yet. Could you please send them again?",
+      "done": "You know when to start, where to go and who to ask for. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "manager_brief": {
+      "about": "Your manager is getting ready for you. They decide what you will work on first and tell the team that you are coming. This is their step, not yours.",
+      "steps": [
+        {
+          "do": "Just wait",
+          "how": "Your manager does this before you arrive."
+        },
+        {
+          "do": "Think about what you want to tell them",
+          "how": "For example what you enjoy, what you have done before, and what you would like to learn. You can share this when you first meet."
+        }
+      ],
+      "words": [],
+      "example_title": "",
+      "example_text": "",
+      "done": "Your manager has a plan for your first weeks. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "success_measures": {
+      "about": "Your manager writes down what doing well in your job looks like. This means you will never have to guess what is expected from you.",
+      "steps": [
+        {
+          "do": "Just wait",
+          "how": "Your manager writes this before you join."
+        },
+        {
+          "do": "Ask to see it in your first week",
+          "how": "You will talk about it together later, in the step about goals. Until then, you can ask your manager what matters most in your first month."
+        }
+      ],
+      "words": [],
+      "example_title": "A question you can ask in your first week",
+      "example_text": "What would make you say that my first month went well?",
+      "done": "Your manager has written it down. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "manager_buddy_calls": {
+      "about": "Your manager and your buddy call you before you join, just to say hello. It is a friendly chat. It is not an interview and nobody is testing you.",
+      "steps": [
+        {
+          "do": "Keep your phone near you",
+          "how": "Answer unknown numbers in the days before you join, or call back if you miss one."
+        },
+        {
+          "do": "Tell them a little about yourself",
+          "how": "Two or three sentences are enough: your name, what you did before, and what you are looking forward to."
+        },
+        {
+          "do": "Ask anything that worries you",
+          "how": "Good questions are what people wear, where they eat lunch, and what your first day will be like."
+        }
+      ],
+      "words": [
+        {
+          "word": "Buddy",
+          "meaning": "A friendly colleague who helps you settle in. You can ask them the small questions you may not want to ask your manager."
+        }
+      ],
+      "example_title": "If you do not know how to introduce yourself",
+      "example_text": "Hi, I am [name]. Before this I was [studying or working at]. I am joining as [your role] and I am looking forward to [something you want to learn].",
+      "done": "You have spoken to your manager or your buddy. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "joining_readiness": {
+      "about": "IT and Admin get your things ready: your laptop, your accounts, your seat and your joining kit. They do the work, so you can relax.",
+      "steps": [
+        {
+          "do": "Just wait",
+          "how": "They finish this before your first day."
+        },
+        {
+          "do": "Tell HR early if you need something special",
+          "how": "For example a screen reader, a different chair, or a delivery to your home address."
+        }
+      ],
+      "words": [
+        {
+          "word": "Access",
+          "meaning": "Permission to open a system, an app or a door."
+        }
+      ],
+      "example_title": "",
+      "example_text": "",
+      "done": "Everything is ready for your first day. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "joining_essentials": {
+      "about": "Finish the last bits of paperwork and learn who to ask when you need something. Knowing the right person saves you a lot of time later.",
+      "steps": [
+        {
+          "do": "Ask HR if any form is left",
+          "how": "If HR gave you a form, read it, fill it in and give it back. Ask about any line you do not understand before you sign."
+        },
+        {
+          "do": "Open “Employee Support Directory”",
+          "how": "It is under “Read this”. It tells you who helps with what."
+        },
+        {
+          "do": "Remember three simple rules",
+          "how": "Pay, leave and company rules: ask HR. Laptop, password and apps: ask IT. Seat, entry card and building: ask Admin."
+        },
+        {
+          "do": "Save their contacts",
+          "how": "Add them to your phone or email contacts now, so you have them when something goes wrong."
+        },
+        {
+          "do": "Mark this step as complete",
+          "how": "Press the button at the bottom."
+        }
+      ],
+      "words": [
+        {
+          "word": "Payroll",
+          "meaning": "The team or system that pays your salary."
+        },
+        {
+          "word": "Admin",
+          "meaning": "The team that looks after the building, seats and entry cards."
+        }
+      ],
+      "example_title": "When you ask IT for help, write it like this",
+      "example_text": "Hello, my [laptop or app] is not working. I was trying to [what you were doing]. It shows [the message on the screen]. It started [when].",
+      "done": "No forms are left, and you know who to ask about pay, your laptop and your seat."
+    },
+    "business_orientation": {
+      "about": "A session where HR tells you about the company: what it does, how people behave with each other, and the main rules. You mostly listen.",
+      "steps": [
+        {
+          "do": "Check the time and place",
+          "how": "Look under “When and where”. If there is no time yet, HR still has to set it, and that delay is not your fault."
+        },
+        {
+          "do": "Read “Company Overview & Code of Conduct” first",
+          "how": "It is under “Read this” and takes only a few minutes."
+        },
+        {
+          "do": "Join five minutes early",
+          "how": "Keep a notebook with you. If it is online, test your sound first."
+        },
+        {
+          "do": "Write down three things",
+          "how": "What the company sells, who buys it, and one rule that was new to you."
+        },
+        {
+          "do": "Ask about anything you did not understand",
+          "how": "You can ask in the session, or later on the HR tab."
+        },
+        {
+          "do": "HR marks this step as done",
+          "how": "They do it after the session. You do not need to press anything."
+        }
+      ],
+      "words": [
+        {
+          "word": "Orientation",
+          "meaning": "An introduction for people who are new."
+        },
+        {
+          "word": "Code of conduct",
+          "meaning": "The rules for how everyone should behave at work."
+        },
+        {
+          "word": "Conflict of interest",
+          "meaning": "When something in your private life could affect a fair decision at work, such as hiring a relative."
+        }
+      ],
+      "example_title": "Questions you can ask",
+      "example_text": "1. Who are our main customers?\n2. How does my team help them?\n3. Which rule do new people most often forget?",
+      "done": "You can tell a friend in two sentences what the company does, and you know the main rules."
+    },
+    "workspace_setup": {
+      "about": "IT gives you a working laptop and opens the accounts you need. They do the setup. You check that everything works.",
+      "steps": [
+        {
+          "do": "Check the time and place",
+          "how": "Look under “When and where”, and keep that time free."
+        },
+        {
+          "do": "Sign in while IT is with you",
+          "how": "Then they can fix a problem straight away."
+        },
+        {
+          "do": "Choose a strong password",
+          "how": "Use at least 12 characters and one you use nowhere else. Never share it, not even with IT."
+        },
+        {
+          "do": "Try the basics",
+          "how": "Open your email, join a test call, connect to the internet, and open the apps your team uses."
+        },
+        {
+          "do": "Tell IT what is missing",
+          "how": "Ask your buddy which apps the team uses every day, and check that you can open each one."
+        }
+      ],
+      "words": [
+        {
+          "word": "Access",
+          "meaning": "Permission to open a system or an app."
+        },
+        {
+          "word": "VPN",
+          "meaning": "A safe connection to company systems when you are not in the office."
+        }
+      ],
+      "example_title": "If an app does not open, send this to IT",
+      "example_text": "Hello, I cannot open [name of app]. I need it for [what your work is]. It shows [the message on the screen]. Could you please give me access?",
+      "done": "You can sign in to your laptop, your email and your team’s apps. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "meet_buddy_team": {
+      "about": "Your buddy takes you to meet the team, usually over lunch. The only goal is to get to know people. There is nothing to prepare.",
+      "steps": [
+        {
+          "do": "Check the time and place",
+          "how": "Look under “When and where”."
+        },
+        {
+          "do": "Tell your buddy what you cannot eat",
+          "how": "If you follow a special diet, tell them before the day."
+        },
+        {
+          "do": "Introduce yourself in one or two sentences",
+          "how": "Say your name, your role and something you enjoy outside work."
+        },
+        {
+          "do": "Learn a few names",
+          "how": "Afterwards, write down each name and what that person does. Nobody expects you to remember everyone."
+        },
+        {
+          "do": "Ask your buddy how you can reach them",
+          "how": "Agree on what is easiest, such as chat or a quick call."
+        }
+      ],
+      "words": [],
+      "example_title": "Easy questions to ask your teammates",
+      "example_text": "1. What do you work on?\n2. What helped you most when you were new?\n3. When should I come to you for help?",
+      "done": "You know your buddy and at least two people in your team by name. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "posh_pii_training": {
+      "about": "This training is about two things: treating each other with respect at work, and keeping people’s personal details safe. Everyone has to do it, whatever their job is.",
+      "steps": [
+        {
+          "do": "Check the time and place",
+          "how": "Look under “When and where”. If there is no time yet, HR still has to set it, and that delay is not your fault."
+        },
+        {
+          "do": "Read “POSH & PII Guide” first",
+          "how": "It is under “Read this” and takes only a few minutes."
+        },
+        {
+          "do": "Attend the whole session",
+          "how": "Listen for two things: what is not okay at work, and who you can tell if something happens."
+        },
+        {
+          "do": "Learn how to raise a concern",
+          "how": "If someone makes you uncomfortable, you can write to HR in private on the HR tab. Your manager is not told."
+        },
+        {
+          "do": "Learn three habits for personal details",
+          "how": "Open them only when your work needs them. Do not send them to people who do not need them. Lock your screen when you leave your desk."
+        },
+        {
+          "do": "Send it for review",
+          "how": "Press “Send for review” at the bottom and write in your own words what you learned. HR reads it and approves it."
+        }
+      ],
+      "words": [
+        {
+          "word": "POSH",
+          "meaning": "Prevention of Sexual Harassment. The rules that keep everyone safe and respected at work."
+        },
+        {
+          "word": "Harassment",
+          "meaning": "Words, messages or actions that are not wanted and make someone uncomfortable or afraid."
+        },
+        {
+          "word": "PII",
+          "meaning": "Personal information, such as a phone number, home address or ID number."
+        }
+      ],
+      "example_title": "What you can write when you send it for review",
+      "example_text": "I attended the training on [date]. I learned that [one example of what is not okay]. If something happens, I can tell [who]. With personal details, I will [one habit you will follow].",
+      "done": "HR has approved your answer. This training is mandatory, so please finish it on time."
+    },
+    "kra_alignment": {
+      "about": "You and your manager agree on your goals: what you should get done, and how both of you will know it is done well. Your manager arranges this talk.",
+      "steps": [
+        {
+          "do": "Wait for your manager to choose a time",
+          "how": "If day 15 is near and you have heard nothing, you can ask them politely."
+        },
+        {
+          "do": "Write down your questions before you meet",
+          "how": "Think about what is still unclear in your work and which help you need."
+        },
+        {
+          "do": "Ask for a clear example for each goal",
+          "how": "“Do good work” is hard to check. “Answer each request within one day” is easy to check."
+        },
+        {
+          "do": "Repeat the goals in your own words",
+          "how": "This is the best way to find out if you both mean the same thing."
+        },
+        {
+          "do": "Write the goals down after the talk",
+          "how": "Send them to your manager in a short message, so both of you have the same list."
+        }
+      ],
+      "words": [
+        {
+          "word": "KRA",
+          "meaning": "Key Result Area. One of the main things you are responsible for in your job."
+        }
+      ],
+      "example_title": "A message to send after the talk",
+      "example_text": "Thank you for your time today. These are the goals I understood:\n1. [goal], by [date]\n2. [goal], by [date]\nPlease tell me if I missed something.",
+      "done": "You can name your main goals and how each one is measured. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "go_live": {
+      "about": "After about a month, your manager looks back at your first weeks with you and confirms that you are ready to work more on your own. It is a talk, not an exam.",
+      "steps": [
+        {
+          "do": "Look at your plan on Home",
+          "how": "See which steps are done and finish any that are still open."
+        },
+        {
+          "do": "Write down three things",
+          "how": "Something that went well, something that was hard, and something you want to learn next."
+        },
+        {
+          "do": "Listen to the feedback",
+          "how": "Ask for an example if something is not clear. It is fine to take notes."
+        },
+        {
+          "do": "Agree on what comes next",
+          "how": "Ask which work you will now do on your own, and who checks it."
+        }
+      ],
+      "words": [
+        {
+          "word": "Go-live",
+          "meaning": "The moment you start doing your real work on your own."
+        },
+        {
+          "word": "Feedback",
+          "meaning": "What someone thinks went well, and what you could do better."
+        }
+      ],
+      "example_title": "Questions you can ask",
+      "example_text": "1. What did I do well?\n2. What should I do differently?\n3. Which work can I now do without asking first?",
+      "done": "Your manager has confirmed that you are ready to work more on your own. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "survey_30": {
+      "about": "A very short form that asks how your first 30 days felt. There are no right or wrong answers. It takes about two minutes.",
+      "steps": [
+        {
+          "do": "Open the check-in",
+          "how": "Use the link at the bottom of this step, or the Check-ins tab. It opens on day 30."
+        },
+        {
+          "do": "Choose a number from 1 to 5",
+          "how": "1 means it was very hard. 5 means it is going great."
+        },
+        {
+          "do": "Say what slowed you down, if anything",
+          "how": "You can add a comment, but you do not have to."
+        },
+        {
+          "do": "Choose who can read it",
+          "how": "You can keep it private, share it with your manager and HR, or send it to HR only."
+        },
+        {
+          "do": "Press “Send check-in”",
+          "how": "This step is then done by itself."
+        }
+      ],
+      "words": [],
+      "example_title": "",
+      "example_text": "",
+      "done": "You have sent the check-in."
+    },
+    "skip_level": {
+      "about": "A talk about your role and your future here. Often you also meet your manager’s manager. They want to hear how things are going. It is not a test.",
+      "steps": [
+        {
+          "do": "Wait for the invitation",
+          "how": "Your manager arranges the time."
+        },
+        {
+          "do": "Prepare two or three points",
+          "how": "For example what you enjoy, what would make your work easier, and what you want to learn."
+        },
+        {
+          "do": "Be honest and polite",
+          "how": "Talk about the work and the situation, not about blaming a person. If something is private, tell HR on the HR tab instead."
+        },
+        {
+          "do": "Write down what you agreed",
+          "how": "Note anything you or they promised to do."
+        }
+      ],
+      "words": [
+        {
+          "word": "Skip-level",
+          "meaning": "A talk with your manager’s manager. You “skip” one level."
+        }
+      ],
+      "example_title": "Questions you can ask",
+      "example_text": "1. What matters most for our team this year?\n2. How does my work help with that?\n3. What should I learn to grow here?",
+      "done": "The talk has happened and you know what comes next. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "milestone_90": {
+      "about": "Your first 90 days are done. Someone from HR talks with you about how it went, whether your role is clear, and what comes next.",
+      "steps": [
+        {
+          "do": "Wait for HR to choose a time",
+          "how": "They will contact you around day 90."
+        },
+        {
+          "do": "Look back at your plan on Home",
+          "how": "Pick two things you are proud of and one thing that was hard."
+        },
+        {
+          "do": "Think about what you still need",
+          "how": "This can be training, access to a tool, or more time with someone."
+        },
+        {
+          "do": "Ask what happens after day 90",
+          "how": "Ask about your goals, your next review and who to go to for help."
+        }
+      ],
+      "words": [
+        {
+          "word": "People Partner",
+          "meaning": "The person in HR who looks after your team."
+        }
+      ],
+      "example_title": "Notes you can take with you",
+      "example_text": "I am proud of: [two things]\nThis was hard: [one thing]\nI still need: [help, training or a tool]\nI want to learn: [one skill]",
+      "done": "You and HR have talked about your 90 days. You do not need to press anything. This step turns green when they have finished it."
+    },
+    "survey_90": {
+      "about": "The last short form of your plan. It asks how your first 90 days went, so the next new joiners have it easier. It takes about two minutes.",
+      "steps": [
+        {
+          "do": "Open the check-in",
+          "how": "Use the link at the bottom of this step, or the Check-ins tab. It opens on day 90."
+        },
+        {
+          "do": "Choose a number from 1 to 5",
+          "how": "1 means it was very hard. 5 means it is going great."
+        },
+        {
+          "do": "Say what should be better",
+          "how": "One honest sentence helps more than a long text."
+        },
+        {
+          "do": "Choose who can read it",
+          "how": "You can keep it private, share it with your manager and HR, or send it to HR only."
+        },
+        {
+          "do": "Press “Send check-in”",
+          "how": "This step is then done by itself."
+        }
+      ],
+      "words": [],
+      "example_title": "",
+      "example_text": "",
+      "done": "You have sent the check-in."
+    }
+  },
+  "roles": {
+    "software_engineer": {
+      "job_training": {
+        "about": "You learn how your team writes software and make one very small change yourself. The change can be tiny, such as fixing a spelling mistake. The point is to go through every stage once.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “Software Engineering Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Get the code onto your laptop",
+            "how": "Ask your buddy for the link to the code and the page that explains the setup. Follow it line by line. If a line fails, copy the exact message and ask."
+          },
+          {
+            "do": "Start the program on your laptop",
+            "how": "You should see it running before you change anything. Then you know that later problems come from your change."
+          },
+          {
+            "do": "Run the tests",
+            "how": "Ask which command runs them. They should all pass before you start."
+          },
+          {
+            "do": "Make one small change",
+            "how": "Ask your buddy for an easy first one. Change it, run the tests again, and ask a teammate to look at it before it is added."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Repository",
+            "meaning": "The folder where the team keeps all the code and its history. People also say “repo”."
+          },
+          {
+            "word": "Test",
+            "meaning": "A small program that checks that the code still works."
+          },
+          {
+            "word": "Pull request",
+            "meaning": "Asking the team to look at your change before it is added to the shared code."
+          }
+        ],
+        "example_title": "How to ask for help when you are stuck",
+        "example_text": "I am trying to [goal]. I ran [command]. I expected [this], but I got [exact message]. I already tried [what you did].",
+        "done": "The program runs on your laptop, one small change of yours is added, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "Before new code is used, another person reads it to find mistakes. This is called a code review. First you watch a teammate do one, then you try one with their help.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Read what the change is for",
+            "how": "Every change has a short description. Ask yourself: which problem does it solve?"
+          },
+          {
+            "do": "Watch your teammate review it",
+            "how": "Ask them to say out loud what they are looking at. Write down what they check first."
+          },
+          {
+            "do": "Look for three things yourself",
+            "how": "Is it correct? Can I understand it easily? Could it break something or show private data?"
+          },
+          {
+            "do": "Try one review with your teammate",
+            "how": "Write your comments, and let your teammate read them before you send them. Not understanding something is a useful comment too."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Code review",
+            "meaning": "Reading someone’s change before it is added, to check that it is correct, clear and safe."
+          },
+          {
+            "word": "Shadowing",
+            "meaning": "Learning by sitting next to someone and watching how they work."
+          }
+        ],
+        "example_title": "Kind and useful comments you can copy",
+        "example_text": "Question: I do not understand this part yet. Could you explain why it is needed?\nIdea: Would a clearer name help here, such as [name]?\nProblem: If this value is empty, I think this line fails. Could you check?",
+        "done": "You watched one review, wrote comments on another with help, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn how the company’s products fit together and which part your team looks after. It helps you see why your work matters.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "Try the product like a customer",
+            "how": "Ask your buddy for a test account. Click through the main screens and note what confuses you."
+          },
+          {
+            "do": "Ask for a simple drawing of the systems",
+            "how": "Ask a teammate to draw the main parts as boxes, and to mark the ones your team runs."
+          },
+          {
+            "do": "Find out who depends on your team",
+            "how": "Ask: if our part stops working, who notices first?"
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          },
+          {
+            "word": "System",
+            "meaning": "A program, or a group of programs, that does one job for the company."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You can name the main products and the systems your team runs."
+      }
+    },
+    "product_engineer": {
+      "job_training": {
+        "about": "You learn what the product does, how people use it, and how a new feature gets from an idea to the customer.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “Product Engineering Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Use the product like a customer",
+            "how": "Ask your buddy for a test account. Do the most common task from start to finish, and note every place where you had to stop and think."
+          },
+          {
+            "do": "Learn the main user journeys",
+            "how": "Ask your buddy for the three things people do most often, and try each one."
+          },
+          {
+            "do": "Ask how a feature is made here",
+            "how": "Go through one finished feature with a teammate: who had the idea, who built it, how was it tested, and how was it released?"
+          },
+          {
+            "do": "Draw the path on one page",
+            "how": "Write the stages from idea to release in order, with the name of who does each one."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "User journey",
+            "meaning": "The steps a person takes to get something done, such as finding and buying a product."
+          },
+          {
+            "word": "Feature",
+            "meaning": "One thing the product can do."
+          },
+          {
+            "word": "Release",
+            "meaning": "Making a new version available to customers."
+          }
+        ],
+        "example_title": "Fill this in while you learn",
+        "example_text": "The user wants to: [goal]\nThey do these steps: [1, 2, 3]\nIt gets confusing at: [step]\nWe know it works when: [what we measure]",
+        "done": "You can explain the main user journeys and how a feature reaches customers, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "You follow one feature from the first idea until customers can use it. Then you take care of one small part yourself.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Learn why the feature is being made",
+            "how": "Ask: which problem does it solve, and for whom? Write the answer in one sentence."
+          },
+          {
+            "do": "Join the team while they work on it",
+            "how": "Listen in their talks and note each decision and the reason for it."
+          },
+          {
+            "do": "Take one small part",
+            "how": "Ask for something small, such as the text on a button or a simple check. Ask a teammate to look at it before it is used."
+          },
+          {
+            "do": "Look at it after the release",
+            "how": "Ask what the team watches to know if it works, and what they saw."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Release",
+            "meaning": "Making a new version available to customers."
+          },
+          {
+            "word": "Shadowing",
+            "meaning": "Learning by watching how someone works."
+          }
+        ],
+        "example_title": "Notes to keep while you follow the feature",
+        "example_text": "Problem it solves: [one sentence]\nWho it is for: [users]\nMy small part: [what I did]\nAfter the release we saw: [result]",
+        "done": "One feature you followed is released, you did a small part of it, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn who buys the product and how the team knows if a feature is a success.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "Find out who the customers are",
+            "how": "Ask your manager for the two or three main kinds of customers and what each one needs."
+          },
+          {
+            "do": "Look at one real number",
+            "how": "Ask a teammate to show you one number they follow for a feature, and what it tells them."
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          },
+          {
+            "word": "Metric",
+            "meaning": "A number that shows how well something is going, such as how many people use a feature."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You can say who the customers are and name one number your team follows."
+      }
+    },
+    "talent_acquisition_associate": {
+      "job_training": {
+        "about": "You learn how the company finds and hires people, one stage at a time, from “we need someone” to “you have the job”.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “Hiring Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Write down the stages in order",
+            "how": "Usually: the team asks for a person, the job is advertised, applications are read, people are interviewed, and one person gets an offer. Ask your buddy what is different here."
+          },
+          {
+            "do": "Ask who decides at each stage",
+            "how": "Write one name or role next to each stage."
+          },
+          {
+            "do": "Look at one finished example",
+            "how": "Ask a teammate to walk you through a job that is already filled, without sharing private details you do not need."
+          },
+          {
+            "do": "Practise with one job description",
+            "how": "Read it and write down the three skills that matter most. Compare your list with a teammate’s."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Candidate",
+            "meaning": "A person who applies for a job."
+          },
+          {
+            "word": "Shortlist",
+            "meaning": "The few people who are invited to an interview."
+          },
+          {
+            "word": "Offer",
+            "meaning": "The letter that says: we would like to hire you, on these terms."
+          }
+        ],
+        "example_title": "A table to fill in",
+        "example_text": "Stage: [name]\nWhat happens: [one sentence]\nWho decides: [role]\nHow long it usually takes: [ask your buddy]",
+        "done": "You can explain every hiring stage in order, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "You sit quietly in a real interview to see how it is done. Later you help to run one. The candidate must agree that you are there.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Make sure the candidate has agreed",
+            "how": "Ask the interviewer to check this before the interview. If the candidate says no, choose another interview."
+          },
+          {
+            "do": "Read the questions before you go in",
+            "how": "Every candidate for the same job gets the same main questions, so that it is fair."
+          },
+          {
+            "do": "Listen and take notes",
+            "how": "Write what the person says, not what you feel about them. Do not speak unless you are asked to."
+          },
+          {
+            "do": "Talk about it afterwards",
+            "how": "Compare your notes with the interviewer’s. Ask why they gave their opinion."
+          },
+          {
+            "do": "Help to run one",
+            "how": "Ask to take one or two questions while the interviewer stays with you."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Interview panel",
+            "meaning": "The people who interview a candidate together."
+          },
+          {
+            "word": "Evidence",
+            "meaning": "Something the person said or did, not your feeling about them."
+          }
+        ],
+        "example_title": "How to write fair notes",
+        "example_text": "Question: [what was asked]\nThe person said: [their words]\nThis shows: [skill]\nNot like this: “Seemed nice” or “Not a good fit”",
+        "done": "You watched one interview, helped with another, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn what each department does and which people it hires. You need this to explain jobs to candidates.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "List the departments",
+            "how": "Ask your buddy for the list and write one simple sentence on what each one does."
+          },
+          {
+            "do": "Ask two teams who they hire",
+            "how": "Ask: which job do you hire for most often, and what makes someone good at it?"
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You can explain in one sentence what each department does and which jobs it hires for."
+      }
+    },
+    "people_operations_associate": {
+      "job_training": {
+        "about": "You learn how HR looks after employee records, answers requests and uses the company’s rules. You will see private details here, so careful habits matter from the first day.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “People Operations Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Learn where records are kept",
+            "how": "Ask your buddy which system holds employee details and which parts you may open. Open only what your task needs."
+          },
+          {
+            "do": "Learn the most common requests",
+            "how": "Ask for the five questions employees ask most often, such as leave, letters and salary slips, and where the right answer is written."
+          },
+          {
+            "do": "Learn when to pass something on",
+            "how": "Some topics, such as a complaint about a person, go straight to a senior colleague. Ask which ones."
+          },
+          {
+            "do": "Practise with one made-up request",
+            "how": "Ask your buddy to play an employee who wants a letter. Check who is asking, find the rule, and write the answer."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Employee record",
+            "meaning": "The company’s information about one person, such as their address, pay and leave."
+          },
+          {
+            "word": "Policy",
+            "meaning": "A written company rule."
+          },
+          {
+            "word": "Confidential",
+            "meaning": "Only for the people who need to know."
+          }
+        ],
+        "example_title": "How to answer a request",
+        "example_text": "Hello [name], thank you for your message. You asked for [request]. Our policy says [rule in simple words]. I will [what you do] by [day]. Please tell me if anything is not clear.",
+        "done": "You can answer a common request in the right way, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "Employees write to HR when they need something, such as a letter, a change of address or an answer about leave. First you watch how a teammate handles these requests. Then you handle a few while they check your work.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Agree on a time with that person",
+            "how": "Ask if you can sit with them for an hour or two while they answer requests. You can use the message in the example below."
+          },
+          {
+            "do": "Watch at least three requests",
+            "how": "For each one, write down what the person asked, how your teammate checked who was asking, where they found the answer, and what they replied."
+          },
+          {
+            "do": "Ask “why” after each one",
+            "how": "For example: why did you check that first? What would you do if the rule did not cover it?"
+          },
+          {
+            "do": "Handle two or three easy requests yourself",
+            "how": "Write the answer first and show it to your teammate. Send it only after they say it is fine."
+          },
+          {
+            "do": "Keep private details safe",
+            "how": "Do not copy names, pay or health details into your own notes. Write “an employee” instead."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Shadowing",
+            "meaning": "Learning by sitting next to someone and watching how they work."
+          },
+          {
+            "word": "Request",
+            "meaning": "A message from an employee who needs something from HR."
+          },
+          {
+            "word": "Policy",
+            "meaning": "A written company rule."
+          }
+        ],
+        "example_title": "A message to ask a teammate",
+        "example_text": "Hi [name], I am new and learning how we answer employee requests. May I sit with you for an hour this week and watch? After that I would like to try two easy ones, if you can check my answers.",
+        "done": "You watched at least three requests, answered two or three with help, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn what each department does and what it needs from HR. Then you will know who is asking, and why, when a request arrives.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "List the departments",
+            "how": "Ask your buddy for the list and write one simple sentence on what each one does."
+          },
+          {
+            "do": "Talk to two departments",
+            "how": "Ask each one: what do you need from HR most often, and what takes too long?"
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You can say what each department does and what it needs from HR."
+      }
+    },
+    "customer_success_associate": {
+      "job_training": {
+        "about": "You learn how the product works and how to help customers who have a question or a problem.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “Customer Success Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Use the product like a customer",
+            "how": "Ask your buddy for a test account and do the most common tasks yourself."
+          },
+          {
+            "do": "Learn the ten most common questions",
+            "how": "Ask a teammate for the list and for the place where the answers are written."
+          },
+          {
+            "do": "Learn when to pass a problem on",
+            "how": "Ask which problems you solve yourself, which go to another team, and how you hand them over."
+          },
+          {
+            "do": "Practise one conversation",
+            "how": "Ask your buddy to play a customer with a problem. Repeat the problem back, solve it, and agree on the next step."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Customer success",
+            "meaning": "Helping customers get what they need from the product, so that they stay happy with it."
+          },
+          {
+            "word": "Ticket",
+            "meaning": "One customer question or problem, saved in a system so it is not forgotten."
+          },
+          {
+            "word": "Escalate",
+            "meaning": "To pass a problem to someone who can solve it."
+          }
+        ],
+        "example_title": "What you can say to a customer",
+        "example_text": "Let me check that I understood: you want to [goal], but [problem]. Is that right?\nI will [next step] and write to you again by [day and time].",
+        "done": "You can answer the common questions, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "You listen to real calls with customers to learn how your teammates talk and solve problems. Then you lead one call while a teammate stays with you.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Learn about the customer before the call",
+            "how": "Ask your teammate who the customer is and what the call is about."
+          },
+          {
+            "do": "Listen to two or three calls",
+            "how": "Keep your microphone off. Note how the call starts, how the problem is explained, and how it ends."
+          },
+          {
+            "do": "Talk about each call afterwards",
+            "how": "Ask what went well and what your teammate would do differently."
+          },
+          {
+            "do": "Lead one easy call",
+            "how": "Write down your first sentence and your last sentence before you start. Your teammate can step in at any time."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Shadowing",
+            "meaning": "Learning by watching how someone works."
+          },
+          {
+            "word": "Next step",
+            "meaning": "What will happen after the call, who does it, and by when."
+          }
+        ],
+        "example_title": "A simple plan for your first call",
+        "example_text": "Start: Hello, this is [name] from [company]. How can I help you today?\nCheck: So the problem is [problem]. Is that right?\nEnd: I will [next step] by [day]. Is there anything else?",
+        "done": "You listened to at least two calls, led one with support, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn how the teams work together for customers, so you know who can help when a customer has a problem.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "Follow one customer from the start",
+            "how": "Ask a teammate: how did this customer find us, who set things up, and who helps them now?"
+          },
+          {
+            "do": "Make a list of who solves what",
+            "how": "Write down which team to ask about payments, technical problems and new wishes."
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You know which team to ask for each kind of customer problem."
+      }
+    },
+    "product_associate": {
+      "job_training": {
+        "about": "You learn what the products do, what the team plans to build next, and how it decides between many ideas.",
+        "steps": [
+          {
+            "do": "Check the time and place",
+            "how": "Look under “When and where”. If there is no time yet, your manager still has to set it, and that delay is not your fault."
+          },
+          {
+            "do": "Read “Product Starter Guide” first",
+            "how": "It is under “Read this” and takes only a few minutes."
+          },
+          {
+            "do": "Use the products like a customer",
+            "how": "Ask your buddy for a test account. Do the main tasks and note what is easy and what is confusing."
+          },
+          {
+            "do": "Look at the roadmap",
+            "how": "Ask a teammate to show you the plan for the next months and to explain why the first item is first."
+          },
+          {
+            "do": "Follow one decision",
+            "how": "Ask about an idea the team said no to, and why. This teaches you a lot about how they choose."
+          },
+          {
+            "do": "Write down one small idea",
+            "how": "Name the problem, who has it, and how you would know that your idea solved it. Show it to your buddy."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Roadmap",
+            "meaning": "The plan of what will be built and in which order."
+          },
+          {
+            "word": "Priority",
+            "meaning": "What comes first because it matters most."
+          },
+          {
+            "word": "User",
+            "meaning": "A person who uses the product."
+          }
+        ],
+        "example_title": "How to write an idea",
+        "example_text": "Problem: [who] cannot [do what] because [reason]\nHow I know: [what you saw or heard]\nIdea: [one sentence]\nIt works if: [number or change we would see]",
+        "done": "You can explain the products and the next items on the roadmap, and your manager has approved this step."
+      },
+      "role_shadowing": {
+        "about": "The team talks to customers or users to find out what they really need. You join one of these talks, listen, and then help to write down what was learned.",
+        "steps": [
+          {
+            "do": "Ask your manager who you will watch",
+            "how": "If they have shared a link or file for this step, it is under “What you get”."
+          },
+          {
+            "do": "Learn the goal of the session",
+            "how": "Ask: what do we want to find out? Read the questions before it starts."
+          },
+          {
+            "do": "Listen and take notes",
+            "how": "Write down the person’s own words. Do not explain the product or defend it."
+          },
+          {
+            "do": "Separate facts from opinions",
+            "how": "Make two lists: what the person said, and what you think it means."
+          },
+          {
+            "do": "Help to write the summary",
+            "how": "Write the three most important things you heard, and show them to the teammate who led the session."
+          },
+          {
+            "do": "Send it for review",
+            "how": "Press “Send for review” at the bottom and write two or three lines on what you did. Your manager reads it and either approves it or tells you what to add."
+          }
+        ],
+        "words": [
+          {
+            "word": "Discovery",
+            "meaning": "Finding out what people need before you build something."
+          },
+          {
+            "word": "Research session",
+            "meaning": "A talk with users where you ask questions and listen."
+          }
+        ],
+        "example_title": "How to write up what you learned",
+        "example_text": "We spoke to: [kind of user, no name]\nThey said: “[their words]”\nWe think this means: [your idea]\nWe still need to find out: [question]",
+        "done": "You joined one session, helped to write the summary, and your manager has approved this step."
+      },
+      "business_overview": {
+        "about": "You learn how the products earn money and which numbers the company watches. You need this to suggest good ideas later.",
+        "steps": [
+          {
+            "do": "Ask your manager when the leadership session is",
+            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
+          },
+          {
+            "do": "Ask how each product earns money",
+            "how": "For example: does the customer pay once, every month, or for each sale?"
+          },
+          {
+            "do": "Learn two important numbers",
+            "how": "Ask your manager which two numbers matter most for your product and where you can see them."
+          },
+          {
+            "do": "Write a short summary",
+            "how": "Five simple lines are enough. The example below shows you how."
+          },
+          {
+            "do": "Mark this step as complete",
+            "how": "Press the button at the bottom."
+          }
+        ],
+        "words": [
+          {
+            "word": "Leadership session",
+            "meaning": "A talk by the people who run the company."
+          },
+          {
+            "word": "Revenue",
+            "meaning": "The money the company gets from its customers."
+          },
+          {
+            "word": "Metric",
+            "meaning": "A number that shows how well something is going."
+          }
+        ],
+        "example_title": "Fill in these five lines",
+        "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
+        "done": "You can say how the products earn money and name two numbers that matter."
+      }
+    }
+  }
+}

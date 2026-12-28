@@ -43,21 +43,21 @@
 
 ### B. Hiring Manager
 * **RBAC-Scoped Joiners Roster:** Shows only assigned joiners (`manager_id`), phase, completion %, milestone status, and `Buddy Missing` alerts.
-* **Drill-Down Drawer:** Tasks, overdue backlog, JIT link requests, pulse history, intervention log, and audit timeline.
+* **Joiner Page:** Tasks by phase with their owner, shared check-ins, 1:1s with private notes, feedback, and audit timeline.
 * **Overdue & Manager-Owned (`R`/`A`) Queue:** Separates joiner delays from manager-owned milestones (*Day-15 1:1*, *Approve Starter Goal*).
 * **Review Queue & Status Controls:** `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback); exception overrides require `override_reason` + audit log.
-* **JIT Link Attachment & Explicit Extensions:** 1-click link attachment for `is_dynamic_slot` tasks; audit-logged extensions for non-compliance tasks.
+* **JIT Link Attachment & Explicit Extensions:** 1-click link attachment for tasks whose plan says the manager or HR gives something; audit-logged extensions for non-compliance tasks.
 * **Support / Intervention Modal:** Allocates `one_on_one`, `resource`, `buddy_pairing`, or `escalation` without altering the base RACI template.
 * **Deduplicated Risk Alerts Tab:** `Open` -> `Support Sent` -> `Resolved` lifecycle with `1-Click` actions and human-approved escalation proposals.
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
 
 ### C. HR Team
-* **Org-Wide KPI Strip:** Total active joiners, avg completion %, On Track / At Risk / Delayed counts, owner-wise overdue count, and Buddy coverage.
-* **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction (`Send Invite Email`).
+* **Home (one screen):** AI daily brief first, then what needs HR, who needs help and why, and the next 7 days. Long lists open in a paged pop-up. Below them, candidates by role with their photo, steps done and due, and a fair score that only HR sees.
+* **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
-* **Department Health & Funnel Charts:** Avg completion, overdue count, and bottleneck phases across departments.
-* **AI Executive Summary & `Share Note with Manager`:** Evidence-backed org/dept summaries, systemic intervention proposals, and direct note push to managers.
+* **Look deeper (lower on Home):** Done against planned, late steps by department and 90-day stages.
+* **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: escalations, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---
 
@@ -138,6 +138,6 @@ The prototype is considered demo-ready when:
 2. Hidden/Dev-only **Demo Controls** can trigger live change requests in seconds:
    * Flag a missed **POSH training** (overdue + proposed escalation).
    * Inject **negative Day-30 feedback** (Manager Risk Alert + HR dept rollup).
-   * Provision a **Product** employee (new joiner on the static `Product` template; an existing joiner's template is never switched).
+   * Provision a **Product** employee (new joiner on the static `Product` template; HR can also move an existing joiner to another role's template, which keeps finished work and due dates).
    * Simulate **AI outage/429** (proves deterministic rule-based fallback with zero blank screens).
 3. A fresh clone with `.env.example`, pinned dependencies, `docker-compose.yml`, and idempotent `seed.py` boots end-to-end without undocumented manual steps.

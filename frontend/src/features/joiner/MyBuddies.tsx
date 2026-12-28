@@ -3,7 +3,15 @@ import { useState } from "react";
 
 import { useChange, useMentoring } from "../../api/hooks";
 import type { Call, MentoredJoiner, Question, Slot, Task } from "../../api/types";
-import { callName, dateAndTime, firstName, shortDate, statusName } from "../../components/format";
+import {
+  callName,
+  dateAndTime,
+  dayOf,
+  firstName,
+  shortDate,
+  statusName,
+} from "../../components/format";
+import { SessionTime } from "../../components/Session";
 import { Badge, Button, Card, Empty, Loaded, inputStyle } from "../../components/ui";
 
 function QuestionItem({ item }: { item: Question }) {
@@ -94,6 +102,12 @@ function BuddyTask({ task }: { task: Task }) {
         <span className="block text-sm text-muted">
           {statusName[task.status]} · Due {shortDate(task.due_date)}
         </span>
+        {task.status !== "completed" && task.session && <SessionTime session={task.session} />}
+        {task.status !== "completed" && task.reminded_at && (
+          <span className="block text-sm font-medium">
+            The manager sent a reminder on {dayOf(task.reminded_at)}.
+          </span>
+        )}
       </span>
       <span className="flex items-center gap-2">
         {task.is_overdue && <Badge tone="bad">Overdue</Badge>}

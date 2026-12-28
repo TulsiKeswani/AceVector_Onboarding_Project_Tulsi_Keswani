@@ -2,9 +2,9 @@
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from app.models.enums import (
     AlertStatus,
@@ -15,15 +15,16 @@ from app.models.enums import (
 )
 from app.schemas.assistant import Source
 from app.schemas.common import LongText, RequestModel
-from app.schemas.joiner import InterventionOut, SharedFeedbackOut, TaskOut
+from app.schemas.joiner import InterventionOut, SharedFeedbackOut, SharedItemOut, TaskOut
 from app.services.risk import SignalCode
 
 
 class SignalOut(BaseModel):
     code: SignalCode
     detail: str
-    # Titles of the tasks behind this signal, so the reason can be checked.
+    # The tasks behind this signal, so the reason can be checked. Both lists have the same order.
     tasks: list[str]
+    task_ids: list[uuid.UUID] = []
 
 
 class JoinerCardOut(BaseModel):
@@ -43,16 +44,43 @@ class JoinerCardOut(BaseModel):
     alert_status: AlertStatus | None
 
 
+class NextMeetingOut(BaseModel):
+    assignment_id: uuid.UUID
+    joiner_name: str
+    scheduled_at: datetime
+
+
+class TeamFiguresOut(BaseModel):
+    joiners: int
+    # Empty when there are no joiners, because an average of nobody is not 0%.
+    average_progress: int | None
+    overdue: int
+    upcoming_one_on_ones: int
+    next_one_on_one: NextMeetingOut | None
+
+
 class ActionItemOut(BaseModel):
     """Something only the manager can move forward."""
 
-    kind: Literal["review", "link", "task", "assign_buddy"]
+    kind: Literal[
+        "review",
+        "link",
+        "session",
+        "held",
+        "task",
+        "assign_buddy",
+        "plan_one_on_one",
+        "finish_one_on_one",
+    ]
     assignment_id: uuid.UUID
     joiner_name: str
     task_id: uuid.UUID | None
     title: str
+    # What the plan says the manager gives for this step, by name.
+    missing: list[str] = []
     due_date: date | None
     is_overdue: bool
+    support_id: uuid.UUID | None = None
 
 
 class AlertOut(BaseModel):
@@ -68,21 +96,31 @@ class AlertOut(BaseModel):
 
 
 class SurveyAnswerOut(BaseModel):
+    """A private one says only that it was sent. A confidential one is never in the list."""
+
     checkpoint_day: int
-    rating: int
-    blocker_tag: BlockerTag
-    comment: str | None
     created_at: datetime
+    rating: int | None = None
+    blocker_tag: BlockerTag | None = None
+    comment: str | None = None
 
 
 class ManagerFeedbackOut(SharedFeedbackOut):
     shared_with_joiner: bool
 
 
+class ManagerInterventionOut(InterventionOut):
+    private_note: str | None
+    # Notes belong to the manager who planned the 1:1, even after the joiner moves teams.
+    can_write_note: bool
+
+
 class HistoryOut(BaseModel):
     id: uuid.UUID
     at: datetime
     who: str
+    # "joiner" and "buddy" both sign in as "employee"; the system acts by itself.
+    role: str
     action: str
     task_title: str
     status_before: str | None
@@ -90,14 +128,44 @@ class HistoryOut(BaseModel):
     reason: str | None
 
 
+class LinkIn(RequestModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+
+
+class MaterialLinkIn(RequestModel):
+    """One thing the plan asks for, by its name there."""
+
+    title: Annotated[str, StringConstraints(min_length=2, max_length=100)]
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+
+
+class LinksIn(RequestModel):
+    links: list[LinkIn] = Field(min_length=1, max_length=10)
+    # Empty when they are for the whole plan.
+    task_id: uuid.UUID | None = None
+
+
+class FileDetails(BaseModel):
+    """What makes two uploads the same request. The key covers the content."""
+
+    task_id: uuid.UUID | None
+    name: str
+    title: str
+    key: str
+
+
 class JoinerDetailOut(JoinerCardOut):
     email: str
     department: str
     tasks: list[TaskOut]
+    # Everything they were given, newest first.
+    shared: list[SharedItemOut]
+    can_share_files: bool
     alert: AlertOut | None
     surveys: list[SurveyAnswerOut]
     feedback: list[ManagerFeedbackOut]
-    interventions: list[InterventionOut]
+    interventions: list[ManagerInterventionOut]
     history: list[HistoryOut]
 
 
@@ -138,6 +206,19 @@ class InterventionIn(RequestModel):
     scheduled_at: AwareDatetime | None = None
 
 
+class OneOnOneIn(RequestModel):
+    """Only what is sent changes. A note can be cleared, but a time can only be moved."""
+
+    scheduled_at: AwareDatetime | None = None
+    private_note: LongText | None = None
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> Self:
+        if self.scheduled_at is None and "private_note" not in self.model_fields_set:
+            raise ValueError("Choose a new time or write a note")
+        return self
+
+
 class ResolveIn(RequestModel):
     note: LongText
 
@@ -161,7 +242,9 @@ class SupportDraftOut(BaseModel):
     type: InterventionType
     message: str
     reason: str
-    evidence: list[str]
+    # The signals it is based on, with the tasks behind them.
+    evidence: list[SignalOut]
+    generated_at: datetime
     source: Source
     degraded: bool
     requires_human_approval: Literal[True] = True

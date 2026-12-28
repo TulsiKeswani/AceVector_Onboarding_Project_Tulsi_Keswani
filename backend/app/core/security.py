@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
@@ -31,13 +32,25 @@ def verify_password(password: str, stored_hash: str | None) -> bool:
     return matches and stored_hash is not None
 
 
-def create_token(user_id: uuid.UUID, settings: Settings) -> str:
+@dataclass(frozen=True)
+class SignIn:
+    user_id: uuid.UUID
+    # False for a sample account, which anyone can open.
+    with_password: bool
+
+
+def create_token(user_id: uuid.UUID, settings: Settings, *, with_password: bool = False) -> str:
     now = datetime.now(UTC)
-    claims = {"sub": str(user_id), "iat": now, "exp": now + timedelta(hours=settings.session_hours)}
+    claims = {
+        "sub": str(user_id),
+        "iat": now,
+        "exp": now + timedelta(hours=settings.session_hours),
+        "pwd": with_password,
+    }
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(), ALGORITHM)
 
 
-def read_token(token: str, settings: Settings) -> uuid.UUID:
+def read_token(token: str, settings: Settings) -> SignIn:
     try:
         claims = jwt.decode(
             token,
@@ -45,6 +58,6 @@ def read_token(token: str, settings: Settings) -> uuid.UUID:
             algorithms=[ALGORITHM],
             options={"require": ["sub", "exp"]},
         )
-        return uuid.UUID(claims["sub"])
+        return SignIn(uuid.UUID(claims["sub"]), with_password=claims.get("pwd") is True)
     except (jwt.InvalidTokenError, ValueError) as exc:
         raise UnauthenticatedError("Please sign in again.") from exc

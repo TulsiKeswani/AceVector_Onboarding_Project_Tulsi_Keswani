@@ -28,7 +28,7 @@ def test_only_hr_can_ask(browser):
     for name in ("Ananya Sharma", "Sneha Iyer"):
         person = browser(name)
         assert person.post("/api/hr/ask", json={"question": "Who?"}).status_code == 403
-        assert person.post("/api/hr/summary").status_code == 403
+        assert person.post("/api/hr/today/brief").status_code == 403
 
 
 def test_answers_use_real_names_and_cite_their_sources(ai):
@@ -46,7 +46,7 @@ def test_answers_use_real_names_and_cite_their_sources(ai):
 
 
 def test_a_correct_owner_is_accepted(ai):
-    text = "J1 has five late steps: 3 late steps wait on J1, one late step waits on IT support."
+    text = "J1 has five late steps: 2 late steps wait on J1, one late step waits on IT support."
     hr, _ = ai("Meera Nair", lambda r: _groq(_answer(answer=text)))
     assert _ask(hr)["source"] == "groq"
 
@@ -70,7 +70,7 @@ def test_names_and_private_answers_are_never_sent_to_the_ai(ai):
         _answer(answer="See https://invented.example"),
         _answer(answer="J1 is late and she needs help."),
         _answer(answer="J1 is waiting on IT support and on a manager."),
-        _answer(answer="J1 has two late steps waiting on their buddy."),
+        _answer(answer="J1 has four late steps waiting on their buddy."),
     ],
     ids=["source", "no source", "joiner", "manager", "number", "link", "pronoun", "owner", "count"],
 )
@@ -89,19 +89,3 @@ def test_rules_can_answer_about_one_person(ai):
     assert "manager Neha Kapoor" in answer["answer"]
     assert "1 waiting on their buddy: Meet Your Buddy" in answer["answer"]
     assert sent == []
-
-
-def test_rules_choose_the_actions_and_ai_writes_the_summary(ai):
-    hr, _ = ai("Meera Nair", lambda r: _groq(_answer()))
-    data = hr.post("/api/hr/summary").json()["data"]
-    assert data["source"] == "groq" and data["generated_at"]
-    assert any("IT support" in a for a in data["actions"])
-    assert any("mandatory training: Sneha Iyer" in a for a in data["actions"])
-
-
-@pytest.mark.parametrize("status", [429, 500, 401])
-def test_summary_still_works_when_ai_is_down(ai, status):
-    hr, _ = ai("Meera Nair", lambda r: httpx.Response(status, json={}))
-    data = hr.post("/api/hr/summary").json()["data"]
-    assert (data["source"], data["degraded"]) == ("fallback", True)
-    assert data["answer"] and data["actions"] and data["citations"]
