@@ -66,6 +66,8 @@ from app.schemas.hr import (
 )
 from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
+from app.services import delays
+from app.services.delays import owner_name
 from app.services.journey import assignment_details, phase_for, survey_is_open, task_out
 from app.services.meetings import planned_hr_calls
 from app.services.progress import (
@@ -256,6 +258,9 @@ def _department(group: Joiners, survey_average: float | None, settings: Settings
         slowest_phase=late.most_common(1)[0][0] if late else None,
         completed_last_7_days=_completed_between(tasks, end - week, end),
         completed_previous_7_days=_completed_between(tasks, end - 2 * week, end - week),
+        reasons=delays.reasons(tasks, today),
+        held_by=delays.held_by(group, today),
+        daily_progress=_daily_progress(group, settings),
         survey_average=survey_average,
     )
 
@@ -303,9 +308,11 @@ def overview(
         overdue_by_owner=owners,
         without_buddy=sum(a.buddy_id is None for a in joiners),
         phases=_phases(tasks),
-        departments=[
-            _department(group, averages[name], settings) for name, group in groups.items()
-        ],
+        departments=sorted(
+            (_department(group, averages[name], settings) for name, group in groups.items()),
+            # Most late work for each joiner first, so a big department is not behind by size.
+            key=lambda d: (-d.overdue / d.joiners, d.completion_percent - d.expected_percent),
+        ),
         surveys=surveys,
         feedback=FeedbackInsightOut(
             given=sum(given), joiners=len(given), joiners_without=len(joiners) - len(given)
@@ -527,16 +534,6 @@ def joiner_detail(
     )
 
 
-def owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
-    if owner == TaskParty.JOINER:
-        return assignment.employee.full_name
-    if owner == TaskParty.MANAGER:
-        return assignment.manager.full_name
-    if owner == TaskParty.BUDDY and assignment.buddy is not None:
-        return assignment.buddy.full_name
-    return "IT support" if owner == TaskParty.IT else "HR team"
-
-
 def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
     """Open work that is overdue, waiting for a check, or due within a week. Oldest first."""
     items = []
@@ -559,6 +556,7 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),
+                    cause=delays.cause_of(task, today),
                     reminded_at=reminder_sent(task),
                     for_hr=owner in HR_PARTIES,
                 )

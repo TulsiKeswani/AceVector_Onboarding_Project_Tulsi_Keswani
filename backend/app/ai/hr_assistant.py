@@ -27,7 +27,7 @@ from app.ai.lookup import (
 )
 from app.ai.manager_assistant import SHOWN_AS_LATE, UNSURE, late_tasks, late_training
 from app.models import OnboardingAssignment
-from app.models.enums import ReadinessBand, TaskParty
+from app.models.enums import DelayCause, ReadinessBand, TaskParty
 from app.schemas.hr import HrAnswerOut, HrCitationOut, HrJoinerOut, OverviewOut
 
 _RULES = """Use only the FACTS and JOINERS provided. Never invent a fact, number, cause, date
@@ -77,6 +77,18 @@ _OWNER = {
     TaskParty.BUDDY: "buddies",
     TaskParty.HR: "the HR team",
     TaskParty.IT: "IT support",
+}
+_CAUSE = {
+    DelayCause.NO_TIME: "no time set for the session",
+    DelayCause.NOT_CONFIRMED: "session over but not marked as done",
+    DelayCause.SESSION_AHEAD: "session planned after the due date",
+    DelayCause.NOT_CHECKED: "work sent but not checked yet",
+    DelayCause.NOT_GIVEN: "file or link not given yet",
+    DelayCause.NO_BUDDY: "no buddy chosen",
+    DelayCause.CANNOT_SIGN_IN: "joiner cannot sign in yet",
+    DelayCause.SENT_BACK: "changes asked for but not sent again",
+    DelayCause.STARTED: "started but not finished",
+    DelayCause.NOT_STARTED: "not started",
 }
 _PHASE = {
     "pre_joining": "before joining",
@@ -168,6 +180,9 @@ def _facts(
             text += ". Its overdue steps wait on " + ", ".join(
                 f"{_OWNER[owner]} ({number})" for owner, number in owners.most_common()
             )
+        if d.reasons:
+            why = ", ".join(f"{_CAUSE[r.cause]} ({r.steps})" for r in d.reasons)
+            text += f". Reasons for the overdue steps: {why}"
         found.append(f"{text}.")
     behind = [p.label for p in people if p.training]
     found.append(

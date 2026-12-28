@@ -21,6 +21,7 @@ from pydantic import (
 from app.models.enums import (
     AlertStatus,
     BlockerTag,
+    DelayCause,
     EscalationKind,
     EscalationStatus,
     InterventionStatus,
@@ -59,6 +60,29 @@ class OwnerCountOut(BaseModel):
     joiners: int
 
 
+class DelayReasonOut(BaseModel):
+    cause: DelayCause
+    steps: int
+
+
+class HolderOut(BaseModel):
+    """Someone that late steps wait on."""
+
+    owner: TaskParty
+    name: str
+    steps: int
+    oldest_days: int
+
+
+class DayProgressOut(BaseModel):
+    """How much of everyone's plan was done at the end of one day."""
+
+    day: date
+    percent: int
+    planned: int
+    joiners: int
+
+
 class DepartmentOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -72,6 +96,11 @@ class DepartmentOut(BaseModel):
     slowest_phase: Phase | None
     completed_last_7_days: int
     completed_previous_7_days: int
+    # Why its steps are late and who they wait on, most first.
+    reasons: list[DelayReasonOut]
+    held_by: list[HolderOut]
+    # Oldest first.
+    daily_progress: list[DayProgressOut]
     # None when too few people answered to show it safely.
     survey_average: float | None
 
@@ -90,15 +119,6 @@ class FeedbackInsightOut(BaseModel):
     given: int
     joiners: int
     joiners_without: int
-
-
-class DayProgressOut(BaseModel):
-    """How much of everyone's plan was done at the end of one day."""
-
-    day: date
-    percent: int
-    planned: int
-    joiners: int
 
 
 class OverviewOut(BaseModel):
@@ -307,6 +327,8 @@ class WorkItemOut(BaseModel):
     is_compliance: bool
     due_date: date
     is_overdue: bool
+    # Why it is late. None when it is not.
+    cause: DelayCause | None
     # When the manager last asked for this to move.
     reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.

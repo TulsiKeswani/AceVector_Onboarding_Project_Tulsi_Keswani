@@ -13,7 +13,6 @@ from app.models import OnboardingAssignment, SupportIntervention, TaskInstance
 from app.models.enums import (
     EscalationKind,
     EscalationStatus,
-    InviteStatus,
     ReadinessBand,
     TaskParty,
     TaskStatus,
@@ -28,7 +27,8 @@ from app.schemas.hr import (
     TodayFiguresOut,
     TodayOut,
 )
-from app.services.organisation import UNATTENDED_AFTER, Joiners, owner_name
+from app.services.delays import cannot_sign_in, owner_name
+from app.services.organisation import UNATTENDED_AFTER, Joiners
 from app.services.performance import compare
 from app.services.progress import (
     asked_givers,
@@ -91,18 +91,6 @@ def _late(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
 def _is_session(task: TaskInstance) -> bool:
     """Time a manager or buddy should have spent with someone who has already joined."""
     return task.definition.responsible in _WITH_PEOPLE and task.definition.due_day > 0
-
-
-def _cannot_sign_in(assignment: OnboardingAssignment, today: date, now: datetime) -> str | None:
-    """Why someone who has joined, or soon will, has no way in. None when nothing is wrong."""
-    person = assignment.employee
-    if person.password_hash is not None or assignment.joining_date > today + WEEK:
-        return None
-    if person.invite_status == InviteStatus.FAILED:
-        return "Sign-up email failed"
-    if person.invite_expires_at is not None:
-        return "Sign-up link has expired" if person.invite_expires_at < now else None
-    return "Not invited yet" if assignment.joining_date >= today else None
 
 
 def _joining(assignment: OnboardingAssignment, today: date) -> str:
@@ -190,7 +178,7 @@ def _own_work(
     name = assignment.employee.full_name
     found: list[Ranked] = []
     joining = _joining(assignment, today)
-    if problem := _cannot_sign_in(assignment, today, now):
+    if problem := cannot_sign_in(assignment, today, now):
         need = NeedOut(
             kind="sign_up",
             assignment_id=assignment.id,
@@ -366,7 +354,7 @@ def _coming_up(assignment: OnboardingAssignment, today: date, now: datetime) -> 
         gaps = [f"{left} of {len(before)} steps before joining not done"] if left else []
         if assignment.buddy_id is None:
             gaps.append("no buddy")
-        if _cannot_sign_in(assignment, today, now):
+        if cannot_sign_in(assignment, today, now):
             gaps.append("cannot sign in")
         add("joins", assignment.joining_date, "First day", ", ".join(gaps) or "Ready", not gaps)
     for task in sorted(assignment.tasks, key=lambda t: t.definition.position):

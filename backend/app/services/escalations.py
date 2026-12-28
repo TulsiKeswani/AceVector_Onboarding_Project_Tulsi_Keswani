@@ -43,9 +43,10 @@ from app.schemas.hr import (
     RecipientOut,
 )
 from app.services import audit
+from app.services.delays import owner_name
 from app.services.journey import assignment_details
 from app.services.meetings import planned_hr_calls
-from app.services.organisation import Joiners, hr_readiness, one_joiner, owner_name
+from app.services.organisation import Joiners, hr_readiness, one_joiner
 from app.services.progress import is_overdue, waiting_on
 from app.services.team import manager_steps
 

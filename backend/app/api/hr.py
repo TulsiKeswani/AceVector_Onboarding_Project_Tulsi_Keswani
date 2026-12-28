@@ -19,6 +19,7 @@ from app.core.rate_limit import check_rate
 from app.email.client import Mailer
 from app.models import OnboardingAssignment
 from app.models.enums import (
+    DelayCause,
     EscalationKind,
     EscalationStatus,
     HrCallStatus,
@@ -453,6 +454,7 @@ def work(
     due: Literal["overdue", "soon"] | None = None,
     owner: TaskParty | None = None,
     department: Annotated[str | None, Query(max_length=100)] = None,
+    cause: DelayCause | None = None,
     for_hr: bool | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
@@ -463,6 +465,7 @@ def work(
         if (due is None or i.is_overdue == (due == "overdue"))
         and owner in (None, i.owner)
         and department in (None, i.department)
+        and cause in (None, i.cause)
         and for_hr in (None, i.for_hr)
     ]
     return ok(*page(items, limit, offset))
