@@ -1,5 +1,7 @@
 """HR's queue: rules notice a problem and prepare a message, and a person decides what happens.
 
+A message about late steps goes only to the person those steps wait on, and names only those.
+
 Confidential items are about something the joiner hid from their manager. Their message goes to
 the joiner, and nothing here ever passes them to a manager or to an AI service.
 """
@@ -8,13 +10,14 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from itertools import product
 from typing import Any
 
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.access import Actor
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.core.settings import Settings
 from app.models import (
     Escalation,
@@ -30,14 +33,19 @@ from app.models.enums import (
     ReadinessBand,
     SurveyVisibility,
     TaskParty,
-    TaskStatus,
 )
 from app.schemas.common import Pagination, Saved
-from app.schemas.hr import ConfidentialAnswerOut, EscalationIn, EscalationOut, PrivateMessageOut
+from app.schemas.hr import (
+    ConfidentialAnswerOut,
+    EscalationIn,
+    EscalationOut,
+    PrivateMessageOut,
+    RecipientOut,
+)
 from app.services import audit
 from app.services.journey import assignment_details
 from app.services.meetings import planned_hr_calls
-from app.services.organisation import Joiners, hr_readiness, one_joiner
+from app.services.organisation import Joiners, hr_readiness, one_joiner, owner_name
 from app.services.progress import is_overdue, waiting_on
 from app.services.team import manager_steps
 
@@ -46,13 +54,8 @@ OPEN = (EscalationStatus.PENDING, EscalationStatus.SENT)
 READABLE_BY_HR = (SurveyVisibility.SHARE_WITH_HR, SurveyVisibility.HR_CONFIDENTIAL)
 _SYNC_LOCK = 91_2026
 _SHOWN_STEPS = 3
-_OWNER = {
-    TaskParty.JOINER: "them",
-    TaskParty.MANAGER: "you",
-    TaskParty.BUDDY: "their buddy",
-    TaskParty.HR: "the HR team",
-    TaskParty.IT: "IT support",
-}
+# Who can be written to. HR's own steps, and IT's, which HR looks after, are HR's work to do.
+REACHABLE = (TaskParty.JOINER, TaskParty.MANAGER, TaskParty.BUDDY)
 
 
 def _titles(tasks: Sequence[TaskInstance]) -> str:
@@ -62,37 +65,77 @@ def _titles(tasks: Sequence[TaskInstance]) -> str:
 
 
 def late_steps(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
-    """What a manager may be told about. A missing check-in is left out, as HR follows it up."""
+    """Mandatory training first. A missing check-in is left out, as HR follows it up."""
     late = [t for t in manager_steps(assignment) if is_overdue(t, today)]
     return sorted(late, key=lambda t: (not t.definition.is_compliance, t.due_date))
 
 
-def words_for(assignment: OnboardingAssignment, late: Sequence[TaskInstance]) -> tuple[str, str]:
-    """The reason and the message, written by rules from the late steps."""
+def waits_on(assignment: OnboardingAssignment, party: TaskParty, today: date) -> list[TaskInstance]:
+    """The late steps this person is holding up."""
+    return [t for t in late_steps(assignment, today) if waiting_on(t) == party]
+
+
+def recipients(assignment: OnboardingAssignment, today: date) -> list[RecipientOut]:
+    """Who HR can write to: only people a late step waits on.
+
+    The manager is also there when a buddy is missing, as they choose one, and when nothing is
+    late, for a general update.
+    """
+    late = late_steps(assignment, today)
+    found = {waiting_on(t) for t in late}
+    if assignment.buddy_id is None or not late:
+        found.add(TaskParty.MANAGER)
+    return [
+        RecipientOut.model_validate({"party": p, "name": owner_name(p, assignment)})
+        for p in REACHABLE
+        if p in found
+    ]
+
+
+def check_recipient(assignment: OnboardingAssignment, party: TaskParty, today: date) -> None:
+    if party not in {r.party for r in recipients(assignment, today)}:
+        raise InvalidRequestError(
+            f"No late step is waiting on {owner_name(party, assignment)}, so there is nothing to "
+            "write to them about."
+        )
+
+
+def words_for(
+    assignment: OnboardingAssignment, late: Sequence[TaskInstance], party: TaskParty
+) -> tuple[str, str]:
+    """The reason and the message, written by rules. `late` is what waits on this person."""
     first = assignment.employee.full_name.split()[0]
+    if not late:
+        if assignment.buddy_id is None:
+            return (
+                "No buddy has been chosen",
+                f"{first} does not have a buddy yet. Please choose one this week.",
+            )
+        return (
+            "HR would like an update",
+            f"Could you share a short update on how {first}'s onboarding is going?",
+        )
     training = [t for t in late if t.definition.is_compliance]
-    if training:
-        titles = _titles(training)
-        return (
-            f"Mandatory training overdue: {titles}",
-            f"{titles} is mandatory and overdue for {first}. "
-            "Please help them set aside time for it this week.",
-        )
-    if late:
-        steps = "; ".join(
-            f"{t.definition.title} is waiting on {_OWNER[owner]}"
-            for t in late[:_SHOWN_STEPS]
-            if (owner := waiting_on(t))
-        )
-        return (
-            f"Steps overdue: {_titles(late)}",
-            f"{first}'s onboarding has late steps. {steps}. "
-            "Please look at these this week and tell us if you need help from HR.",
-        )
-    return (
-        "HR would like an update",
-        f"Could you share a short update on how {first}'s onboarding is going?",
+    titles, one = _titles(late), len(late) == 1
+    reason = (
+        f"Mandatory training overdue: {_titles(training)}"
+        if training
+        else f"Steps overdue: {titles}"
     )
+    if party == TaskParty.JOINER:
+        message = (
+            f"Hello {first}, {titles} {'is' if one else 'are'} late. Please finish "
+            f"{'it' if one else 'them'} this week, and tell us if something is in your way."
+        )
+    else:
+        message = (
+            f"{first} is waiting on you for {titles}. Please look at {'it' if one else 'them'} "
+            "this week, and tell us if you need help."
+        )
+    if training:
+        mandatory = "This" if len(training) == len(late) else _titles(training)
+        message += f" {mandatory} is mandatory."
+    return reason, message
 
 
 def _about_check_in(assignment: OnboardingAssignment, survey: PulseSurvey) -> tuple[str, str]:
@@ -118,10 +161,13 @@ def _about_check_in(assignment: OnboardingAssignment, survey: PulseSurvey) -> tu
 class _Changes:
     overdue: list[TaskInstance] = field(default_factory=list)
     add: list[Escalation] = field(default_factory=list)
-    settle: list[Escalation] = field(default_factory=list)
+    # Finished, or no longer waiting on the person it was written to.
+    settle: list[tuple[Escalation, str]] = field(default_factory=list)
+    # Still right, but about other steps than before.
+    rewrite: list[tuple[Escalation, list[TaskInstance]]] = field(default_factory=list)
 
     def __bool__(self) -> bool:
-        return bool(self.overdue or self.add or self.settle)
+        return bool(self.overdue or self.add or self.settle or self.rewrite)
 
 
 def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Changes:
@@ -145,21 +191,37 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
             if calm
             else [t for t in late if not t.definition.is_compliance],
         }
-        done = {str(t.id) for t in a.tasks if t.status == TaskStatus.COMPLETED}
-        for kind, tasks in groups.items():
-            same = [i for i in known if i.kind == kind]
-            is_open = [i for i in same if i.status in OPEN]
-            finished = [i for i in is_open if i.task_ids and set(i.task_ids) <= done]
-            changes.settle += finished
+        waiting = {str(t.id): waiting_on(t) for t in a.tasks}
+        for (kind, tasks), party in product(groups.items(), REACHABLE):
+            same = [i for i in known if i.kind == kind and i.send_to == party]
             # Something HR already decided on does not come back unless a new step is late.
             decided = {x for i in same if i.decided_by is not None for x in i.task_ids}
-            new = [t for t in tasks if str(t.id) not in decided]
-            if new and len(finished) == len(is_open):
-                reason, message = words_for(a, new)
+            theirs = [t for t in tasks if waiting_on(t) == party]
+            new = [t for t in theirs if str(t.id) not in decided]
+            still_open = False
+            for item in (i for i in same if i.status in OPEN):
+                if item.task_ids and not any(waiting.get(x) == party for x in item.task_ids):
+                    finished = all(waiting.get(x) is None for x in item.task_ids)
+                    who = owner_name(party, a)
+                    text = (
+                        "The late steps are finished."
+                        if finished
+                        else f"This is no longer waiting on {who}."
+                    )
+                    changes.settle.append((item, text))
+                    continue
+                still_open = True
+                # HR's own words stay as they are. A draft made by rules follows the facts.
+                untouched = item.status == EscalationStatus.PENDING and item.source == "fallback"
+                if untouched and new and {str(t.id) for t in new} != set(item.task_ids):
+                    changes.rewrite.append((item, new))
+            if new and not still_open:
+                reason, message = words_for(a, new, party)
                 changes.add.append(
                     Escalation(
                         assignment_id=a.id,
                         kind=kind,
+                        send_to=party,
                         reason=reason,
                         message=message,
                         task_ids=[str(t.id) for t in new],
@@ -179,6 +241,9 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
                         kind=EscalationKind.LOW_CHECK_IN,
                         survey_id=survey.id,
                         confidential=survey.visibility == SurveyVisibility.HR_CONFIDENTIAL,
+                        send_to=TaskParty.JOINER
+                        if survey.visibility == SurveyVisibility.HR_CONFIDENTIAL
+                        else TaskParty.MANAGER,
                         reason=reason,
                         message=message,
                         task_ids=[],
@@ -211,10 +276,14 @@ def sync(session: Session, joiners: Joiners, settings: Settings) -> bool:
         task.overdue_logged_for = task.due_date
         after = {"due_date": task.due_date.isoformat()}
         audit.record(session, None, "task", task.id, "became_overdue", after=after)
-    for item in changes.settle:
+    for item, text in changes.settle:
         item.status, item.updated_at = EscalationStatus.RESOLVED, datetime.now(UTC)
-        item.resolution = "The late steps are finished."
+        item.resolution = text
         audit.record(session, None, "escalation", item.id, "resolve")
+    for item, tasks in changes.rewrite:
+        item.reason, item.message = words_for(tasks[0].assignment, tasks, item.send_to)
+        item.task_ids, item.updated_at = [str(t.id) for t in tasks], datetime.now(UTC)
+        audit.record(session, None, "escalation", item.id, "edit")
     session.flush()
     session.add_all(changes.add)
     session.flush()
@@ -254,6 +323,7 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             .options(
                 joinedload(OnboardingAssignment.employee).joinedload(User.department),
                 joinedload(OnboardingAssignment.manager),
+                joinedload(OnboardingAssignment.buddy),
             )
         )
     }
@@ -267,7 +337,7 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
         )
     }
     calls = planned_hr_calls(session, ids)
-    staff = {x for i in items for x in (i.decided_by, i.sent_by) if x}
+    staff = {x for i in items for x in (i.decided_by, i.sent_by, i.sent_to) if x}
     people = {u.id: u.full_name for u in session.scalars(select(User).where(User.id.in_(staff)))}
     high = {
         EscalationKind.COMPLIANCE_OVERDUE,
@@ -285,7 +355,10 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             status=i.status,
             severity="high" if i.kind in high else "medium",
             confidential=i.confidential,
-            send_to="joiner" if i.confidential else "manager",
+            send_to=i.send_to,
+            send_to_name=people[i.sent_to]
+            if i.sent_to
+            else owner_name(i.send_to, joiners[i.assignment_id]),
             reason=i.reason,
             message=i.message,
             tasks=[titles[x] for x in i.task_ids if x in titles],
@@ -410,15 +483,17 @@ def _decide(
 
 
 def raise_item(
-    session: Session, actor: Actor, assignment_id: uuid.UUID, body: EscalationIn
+    session: Session, actor: Actor, assignment_id: uuid.UUID, body: EscalationIn, today: date
 ) -> Saved:
     assignment = one_joiner(session, actor, assignment_id)
+    check_recipient(assignment, body.send_to, today)
     item = Escalation(
         assignment_id=assignment.id,
         kind=EscalationKind.RAISED_BY_HR,
+        send_to=body.send_to,
         reason=body.reason,
         message=body.message,
-        task_ids=[],
+        task_ids=[str(t.id) for t in waits_on(assignment, body.send_to, today)],
         source="hr",
         updated_at=datetime.now(UTC),
     )
@@ -441,19 +516,36 @@ def edit(session: Session, actor: Actor, item_id: uuid.UUID, message: str) -> Sa
     return Saved(id=item.id, status=item.status)
 
 
+def _receiver(session: Session, item: Escalation) -> uuid.UUID:
+    """The person it goes to now, checked again as steps move while a draft waits."""
+    assignment = session.get_one(OnboardingAssignment, item.assignment_id)
+    tasks = [t for t in assignment.tasks if str(t.id) in item.task_ids]
+    person = {
+        TaskParty.JOINER: assignment.employee_id,
+        TaskParty.MANAGER: assignment.manager_id,
+        TaskParty.BUDDY: assignment.buddy_id,
+    }.get(item.send_to)
+    if person is None or (tasks and all(waiting_on(t) != item.send_to for t in tasks)):
+        raise ConflictError(
+            f"This is no longer waiting on {owner_name(item.send_to, assignment)}, so it was not "
+            "sent. You can dismiss it."
+        )
+    return person
+
+
 def approve(session: Session, actor: Actor, item_id: uuid.UUID, message: str) -> Saved:
-    """Send the message HR has just read: to the manager, or privately to the joiner."""
+    """Send the message HR has just read, to the one person it is for."""
     item = one_item(session, actor, item_id, lock=True)
     _still_pending(item)
+    receiver = _receiver(session, item)
     if message != item.message:
         item.message, item.source = message, "hr"
-    item.sent_at, item.sent_by = datetime.now(UTC), actor.id
-    if not item.confidential:
-        assignment = session.get_one(OnboardingAssignment, item.assignment_id)
+    item.sent_at, item.sent_by, item.sent_to = datetime.now(UTC), actor.id, receiver
+    if item.send_to == TaskParty.MANAGER:
         note = HrManagerNote(
             author_id=actor.id,
-            manager_id=assignment.manager_id,
-            assignment_id=assignment.id,
+            manager_id=receiver,
+            assignment_id=item.assignment_id,
             body=message,
         )
         session.add(note)

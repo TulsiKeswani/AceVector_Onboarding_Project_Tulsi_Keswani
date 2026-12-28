@@ -15,7 +15,7 @@ from app.core.settings import get_settings
 from app.models import Feedback, TaskInstance
 from app.models.enums import TaskStatus
 from app.services import audit, shared
-from app.services.progress import is_overdue, to_give
+from app.services.progress import is_overdue, reminder_sent, to_give, waiting_on
 
 FURTHEST_SESSION = timedelta(days=180)
 
@@ -96,9 +96,10 @@ def _remind(task: TaskInstance, now: datetime) -> None:
     today = now.astimezone(zone).date()
     if not is_overdue(task, today):
         raise InvalidRequestError("This is not late yet, so there is nothing to remind about.")
-    if task.reminded_at is not None and task.reminded_at.astimezone(zone).date() == today:
+    last = reminder_sent(task)
+    if last is not None and last.astimezone(zone).date() == today:
         raise ConflictError("A reminder was already sent today.")
-    task.reminded_at = now
+    task.reminded_at, task.reminded_party = now, waiting_on(task)
 
 
 def perform(
@@ -171,7 +172,7 @@ def perform(
             task.session_place = _place(place)
             task.session_at = session_at
             # Setting the time is the answer to any reminder.
-            task.reminded_at = None
+            task.reminded_at = task.reminded_party = None
         case TaskAction.REMIND:
             _remind(task, now)
         case TaskAction.EXTEND:

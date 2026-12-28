@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.core.access import Actor, can_view_task
 from app.core.errors import ConflictError, InvalidRequestError, NotFoundError
-from app.models import BuddyCall, BuddyQuestion, BuddySlot, OnboardingAssignment
-from app.models.enums import AssignmentStatus, CallStatus
+from app.models import BuddyCall, BuddyQuestion, BuddySlot, Escalation, OnboardingAssignment
+from app.models.enums import AssignmentStatus, CallStatus, EscalationStatus, TaskParty
 from app.schemas.common import Saved
 from app.schemas.joiner import (
+    BuddyMessageOut,
     BuddyThreadOut,
     CallOut,
     MentoredJoinerOut,
@@ -131,6 +132,24 @@ def book_call(session: Session, actor: Actor, slot_id: uuid.UUID) -> Saved:
     return Saved(id=call.id, status=call.status)
 
 
+def _from_hr(
+    session: Session, assignment_id: uuid.UUID, buddy_id: uuid.UUID
+) -> list[BuddyMessageOut]:
+    """Only what was sent to this person as the buddy. A later buddy does not see it."""
+    rows = session.scalars(
+        select(Escalation)
+        .where(
+            Escalation.assignment_id == assignment_id,
+            Escalation.send_to == TaskParty.BUDDY,
+            Escalation.sent_to == buddy_id,
+            Escalation.status == EscalationStatus.SENT,
+        )
+        .order_by(Escalation.sent_at.desc())
+        .limit(MAX_ROWS)
+    )
+    return [BuddyMessageOut(id=m.id, body=m.message, sent_at=m.sent_at) for m in rows if m.sent_at]
+
+
 def _mentored(actor: Actor) -> Select[OnboardingAssignment]:
     return select(OnboardingAssignment).where(
         OnboardingAssignment.buddy_id == actor.id,
@@ -156,6 +175,7 @@ def mentoring(session: Session, actor: Actor, today: date) -> MentoringOut:
                 ],
                 questions=_questions(session, a.id, actor.id),
                 calls=_calls(session, a.id, actor.id),
+                from_hr=_from_hr(session, a.id, actor.id),
             )
             for a in assignments
         ],

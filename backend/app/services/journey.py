@@ -57,6 +57,7 @@ from app.services.progress import (
     due_date_for,
     expected_percent,
     is_overdue,
+    reminder_sent,
     session_is_ahead,
     to_give,
     waiting_on,
@@ -250,7 +251,7 @@ def task_out(
         confirmed_by=confirmed_by(task),
         reminded_at=None
         if relationship_to(actor, task.assignment) is Relationship.JOINER
-        else task.reminded_at,
+        else reminder_sent(task),
         submission=_submission(task, actor),
         documents_needed=definition.documents,
         documents=_documents(task, actor),

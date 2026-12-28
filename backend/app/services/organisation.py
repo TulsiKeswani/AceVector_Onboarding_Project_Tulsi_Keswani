@@ -56,6 +56,7 @@ from app.schemas.hr import (
     OptionsOut,
     OverviewOut,
     OwnerCountOut,
+    RecipientOut,
     Stage,
     SuggestedNoteOut,
     SupportStatusOut,
@@ -72,6 +73,7 @@ from app.services.progress import (
     current_day,
     expected_percent,
     is_overdue,
+    reminder_sent,
     waiting_on,
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
@@ -463,6 +465,7 @@ def joiner_detail(
     assignment: OnboardingAssignment,
     settings: Settings,
     escalations: list[EscalationOut],
+    can_write_to: list[RecipientOut],
 ) -> HrJoinerDetailOut:
     alert = _alerts(session, [assignment]).get(assignment.id)
     support = session.scalars(
@@ -502,6 +505,7 @@ def joiner_detail(
         call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
+        can_write_to=can_write_to,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
         feedback_count=session.scalar(
             select(func.count()).where(Feedback.assignment_id == assignment.id)
@@ -555,7 +559,7 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),
-                    reminded_at=task.reminded_at,
+                    reminded_at=reminder_sent(task),
                     for_hr=owner in HR_PARTIES,
                 )
             )
@@ -593,13 +597,9 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
     for a in joiners:
         name = a.employee.full_name.split()[0]
         late = sorted((t for t in a.tasks if is_overdue(t, today)), key=lambda t: t.due_date)
-        training = [t.definition.title for t in late if t.definition.is_compliance]
+        # Only what waits on this manager. Everyone else is told about their own part.
         yours = [t.definition.title for t in late if waiting_on(t) == TaskParty.MANAGER]
         reasons, draft = [], []
-        if training:
-            reasons.append(f"Mandatory training is overdue: {_join(training)}")
-            draft.append(f"{_join(training)} is mandatory and overdue for {name}.")
-            draft.append("Please help them set aside time for it this week.")
         if yours:
             reasons.append(f"Overdue and waiting on the manager: {_join(yours)}")
             draft.append(f"{name} is waiting on you for {_join(yours)}. Could you look at it?")

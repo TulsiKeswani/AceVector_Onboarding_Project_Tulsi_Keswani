@@ -34,6 +34,7 @@ from app.services.progress import (
     asked_givers,
     is_overdue,
     needs_time,
+    reminder_sent,
     session_is_ahead,
     to_confirm,
     to_give,
@@ -65,7 +66,7 @@ def _more(tasks: Sequence[TaskInstance]) -> str:
 
 
 def _reminder(task: TaskInstance, assignment: OnboardingAssignment) -> str:
-    return f" {assignment.manager.full_name} sent a reminder." if task.reminded_at else ""
+    return f" {assignment.manager.full_name} sent a reminder." if reminder_sent(task) else ""
 
 
 def _times_to_set(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
@@ -115,7 +116,7 @@ def _follow_up(item: EscalationOut, now: datetime) -> NeedOut | None:
     """A message that went out, but whose result nobody has written down."""
     if item.sent_at is None or now - item.sent_at <= UNATTENDED_AFTER:
         return None
-    who = "" if item.confidential else f" to {item.manager_name}"
+    who = "" if item.confidential else f" to {item.send_to_name}"
     return NeedOut(
         kind="follow_up",
         assignment_id=item.assignment_id,
@@ -167,13 +168,14 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
         found.append((0 if item.confidential else 1, 0, need))
     for assignment_id, group in messages.items():
         first = min(group, key=lambda i: i.severity != "high")
+        people = " and ".join(dict.fromkeys(i.send_to_name for i in group))
         many = f"{len(group)} messages" if len(group) > 1 else "a message"
         urgent = first.severity == "high"
         need = NeedOut(
             kind="approval",
             assignment_id=assignment_id,
             joiner_name=first.joiner_name,
-            title=f"Approve {many} to {first.manager_name}",
+            title=f"Approve {many} to {people}",
             detail=first.reason,
             urgent=urgent,
         )

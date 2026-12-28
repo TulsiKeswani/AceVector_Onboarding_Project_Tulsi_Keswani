@@ -250,6 +250,8 @@ class HrNoteOut(BaseModel):
     acknowledged: bool
     # Only HR and the joiner can read it.
     confidential: bool = False
+    # Sent from HR's queue. Opening the page is enough, so it asks for no answer.
+    from_queue: bool = False
 
 
 class HrMessageOut(BaseModel):
@@ -309,6 +311,14 @@ class SurveyOut(BaseModel):
     visibility: SurveyVisibility | None
 
 
+class BuddyMessageOut(BaseModel):
+    """What HR sent this buddy about their own part."""
+
+    id: uuid.UUID
+    body: str
+    sent_at: datetime
+
+
 class MentoredJoinerOut(BaseModel):
     """All a buddy may see: no progress figures, ratings, feedback or alerts."""
 
@@ -319,6 +329,7 @@ class MentoredJoinerOut(BaseModel):
     tasks: list[TaskOut]
     questions: list[QuestionOut]
     calls: list[CallOut]
+    from_hr: list[BuddyMessageOut]
 
 
 class MentoringOut(BaseModel):

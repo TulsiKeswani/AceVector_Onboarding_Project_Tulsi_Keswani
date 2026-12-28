@@ -176,7 +176,8 @@ def joiner(
     if escalations.sync(session, [assignment], settings):
         assignment = organisation.one_joiner(session, actor, assignment_id)
     found = escalations.for_joiner(session, assignment)
-    return ok(organisation.joiner_detail(session, actor, assignment, settings, found))
+    write_to = escalations.recipients(assignment, settings.today())
+    return ok(organisation.joiner_detail(session, actor, assignment, settings, found, write_to))
 
 
 @router.post("/joiners/{assignment_id}/invite")
@@ -275,23 +276,26 @@ def draft_escalation(
     actor: CurrentActor,
     settings: AppSettings,
     providers: Providers,
+    send_to: TaskParty = TaskParty.MANAGER,
 ) -> Envelope[EscalationDraftOut]:
     """Only a suggestion: nothing is saved or sent."""
     count_ai_use(actor)
     assignment = organisation.one_joiner(session, actor, assignment_id)
-    known = escalation_writer.gather(assignment, settings.today())
+    known = escalation_writer.gather(assignment, send_to, settings.today())
     session.close()  # Do not hold a database connection while waiting for the AI.
     return ok(escalation_writer.write(known, providers))
 
 
 @router.post("/joiners/{assignment_id}/escalations")
 def raise_escalation(
-    assignment_id: uuid.UUID, body: EscalationIn, change: Change
+    assignment_id: uuid.UUID, body: EscalationIn, change: Change, settings: AppSettings
 ) -> Envelope[Saved]:
     return ok(
         change.run(
             body,
-            lambda: escalations.raise_item(change.session, change.actor, assignment_id, body),
+            lambda: escalations.raise_item(
+                change.session, change.actor, assignment_id, body, settings.today()
+            ),
         )
     )
 

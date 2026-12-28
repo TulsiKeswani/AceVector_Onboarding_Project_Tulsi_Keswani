@@ -211,6 +211,13 @@ class HrCallOut(BaseModel):
     planned_by: str
 
 
+class RecipientOut(BaseModel):
+    """Someone HR can write to about a joiner's late steps, because the steps wait on them."""
+
+    party: Literal[TaskParty.JOINER, TaskParty.MANAGER, TaskParty.BUDDY]
+    name: str
+
+
 class EscalationOut(BaseModel):
     id: uuid.UUID
     assignment_id: uuid.UUID
@@ -222,7 +229,8 @@ class EscalationOut(BaseModel):
     severity: Literal["high", "medium"]
     # The manager must not hear about a confidential item, so its message goes to the joiner.
     confidential: bool
-    send_to: Literal["manager", "joiner"]
+    send_to: TaskParty
+    send_to_name: str
     reason: str
     message: str
     tasks: list[str]
@@ -253,6 +261,7 @@ class EscalationDraftOut(BaseModel):
 
 
 class EscalationIn(RequestModel):
+    send_to: TaskParty = TaskParty.MANAGER
     reason: ShortText
     message: LongText
 
@@ -279,6 +288,7 @@ class HrJoinerDetailOut(HrJoinerOut):
     call: HrCallOut | None
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
+    can_write_to: list[RecipientOut]
     tasks: list[TaskOut]
     feedback_count: int
     support: list[SupportStatusOut]

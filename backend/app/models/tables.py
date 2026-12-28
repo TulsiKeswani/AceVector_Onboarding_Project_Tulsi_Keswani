@@ -313,6 +313,8 @@ class TaskInstance(RecordMixin, Base):
     session_place: Mapped[str | None] = mapped_column(String(500))
     # When the manager last reminded whoever this waits on.
     reminded_at: Mapped[datetime | None]
+    # Who that was, so the reminder is never shown to whoever has to act after them.
+    reminded_party: Mapped[TaskParty | None] = mapped_column(enum_type(TaskParty, "reminded_party"))
     submitted_at: Mapped[datetime | None]
     # What was done, in the words of whoever sent it for review. Kept when changes are asked for.
     submission_note: Mapped[str | None] = mapped_column(String(2000))
@@ -563,6 +565,7 @@ class Escalation(RecordMixin, Base):
             "uq_escalations_open_kind",
             "assignment_id",
             "kind",
+            "send_to",
             unique=True,
             postgresql_where=text(
                 "status IN ('pending', 'sent') AND kind IN ('compliance_overdue', 'work_overdue')"
@@ -570,6 +573,9 @@ class Escalation(RecordMixin, Base):
         ),
         Index("ix_escalations_status_created_at", "status", "created_at"),
         CheckConstraint("NOT confidential OR note_id IS NULL", name="confidential_has_no_note"),
+        CheckConstraint(
+            "NOT confidential OR send_to = 'joiner'", name="confidential_goes_to_joiner"
+        ),
         CheckConstraint(
             "(kind = 'joiner_message') = (joiner_message IS NOT NULL) "
             "AND (joiner_message IS NULL OR confidential)",
@@ -586,6 +592,8 @@ class Escalation(RecordMixin, Base):
     )
     survey_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("pulse_surveys.id"), unique=True)
     confidential: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Who the message is for: the joiner, their manager or their buddy.
+    send_to: Mapped[TaskParty] = mapped_column(enum_type(TaskParty, "send_to"))
     reason: Mapped[str] = mapped_column(String(500))
     message: Mapped[str] = mapped_column(String(2000))
     # The late tasks behind it, so the reason can be checked.
@@ -595,9 +603,10 @@ class Escalation(RecordMixin, Base):
     updated_at: Mapped[datetime]
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None]
-    # When the message went out: to the manager, or to the joiner if it is confidential.
+    # When the message went out, from whom, and to which person.
     sent_at: Mapped[datetime | None]
     sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    sent_to: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     # What the joiner wrote to HR in private. Lists never include it: opening it is recorded.
     joiner_message: Mapped[str | None] = mapped_column(String(2000))
     resolution: Mapped[str | None] = mapped_column(String(2000))
