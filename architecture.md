@@ -163,6 +163,8 @@ HR can add or edit a step. This saves a new version of the template for people a
 ### 6.4 AI Output Validation & Grounding
 - Every AI endpoint enforces a strict JSON schema (e.g., `summary`, `signals_used[]`, `evidence_ids[]`, `recommended_actions[]`, `requires_human_approval: true`, `confidence_band`).
 - Validate `evidence_ids` against IDs actually fetched for the caller's RBAC scope (prevents cross-tenant data leakage in prompts).
+- For common questions, `ai/lookup.py` works out the complete answer from the records. It is given to the model, and a reply that omits or contradicts any of it is rejected.
+- On any failed check, the next provider is asked before rules answer.
 - On schema failure, timeout, rate limit (`429`), or missing API key, return the deterministic rule-based summary with `source: "fallback"` and `degraded: true`.
 
 ---

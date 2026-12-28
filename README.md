@@ -91,9 +91,11 @@ Policy and resource text in `backend/app/data/` is sample wording. Replace it wi
 
 - It answers only from the person's own plan and approved documents, a manager's own team, or figures HR may see, and shows its sources.
 - For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
-- Answers with an unknown source, an invented link or number, or the wrong person named as the blocker are thrown away.
+- For common questions, rules work out the full answer from the records first. The AI must say all of it, so an answer that leaves someone out is not shown.
+- Answers with an unknown source, an invented link, number or date, the wrong person named as the blocker, or a sentence cut off are thrown away.
 - Known names and email addresses are removed before a question is sent to an AI service.
-- If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
+- If Groq fails, or its answer does not pass the checks, Gemini is tried. If Gemini fails too, built-in rules answer the same question, and the screen says so. When no rule fits a question, the answer says that first.
+- Free AI plans have small limits. Groq's may be as low as 100 requests a day, after which Gemini answers.
 
 ## New joiners and sign-up links
 
