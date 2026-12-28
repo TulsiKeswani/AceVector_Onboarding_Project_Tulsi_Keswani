@@ -5,9 +5,13 @@ import re
 
 import httpx
 import pytest
+from sqlalchemy import delete
 
 from app.ai.lookup import dates_in, fits, is_whole, mention, right_owners
+from app.models import TaskExplanation
 from app.models.enums import TaskParty
+from app.schemas.assistant import GuideStep, TaskGuide
+from app.services.guides import save_guide
 
 PATHS = {"joiner": "/api/assistant/ask", "manager": "/api/manager/ask", "hr": "/api/hr/ask"}
 PEOPLE = {"joiner": "Sneha Iyer", "manager": "Ananya Sharma", "hr": "Meera Nair"}
@@ -292,3 +296,26 @@ def test_support_that_is_vague_or_promises_too_much_is_replaced(ai, message):
     suggestion = _support(ai, "Sneha Iyer", draft)
     assert suggestion["source"] == "fallback"
     assert "Workspace & Systems Setup" in suggestion["message"]
+
+
+def test_a_step_someone_else_does_never_shows_made_up_work(ai, task, session):
+    step = task("Sneha Iyer", "workspace_setup")
+    step.definition.title = "Laptop Setup"  # So there is no company guide to it.
+    session.execute(
+        delete(TaskExplanation).where(TaskExplanation.template_task_id == step.template_task_id)
+    )
+    made_up = TaskGuide(
+        about="Set up your laptop.",
+        steps=[GuideStep(do="Install it", how="Now")],
+        words=[],
+        example_title="",
+        example_text="",
+        done="It works.",
+    )
+    save_guide(session, step.template_task_id, made_up, "groq")
+    session.commit()
+
+    joiner, sent = ai("Sneha Iyer", lambda request: httpx.Response(500))
+    guide = joiner.post(f"/api/assistant/tasks/{step.id}/explain").json()["data"]
+    assert (guide["source"], guide["degraded"], sent) == ("company", False, [])
+    assert "done by IT support, not by you" in guide["about"]

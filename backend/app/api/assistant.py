@@ -15,6 +15,7 @@ from app.core.access import Actor, can_view_task
 from app.core.errors import ForbiddenError
 from app.core.rate_limit import check_rate
 from app.models import Resource, TaskExplanation, TaskInstance
+from app.models.enums import TaskParty
 from app.schemas.assistant import AnswerOut, GuideOut, GuideSource, QuestionIn
 from app.schemas.common import Envelope, ok
 from app.services.guides import save_guide, written_guide
@@ -83,7 +84,9 @@ def explain_task(
     saved = session.scalar(
         select(TaskExplanation).where(TaskExplanation.template_task_id == definition_id)
     )
-    if saved is not None:
+    # AI once wrote guides for steps that others do, and made up work for the joiner.
+    own = task.definition.responsible == TaskParty.JOINER
+    if saved is not None and (own or saved.source == "company"):
         return ok(GuideOut.model_validate({**saved.guide, "source": saved.source}))
 
     source: GuideSource = "company"
