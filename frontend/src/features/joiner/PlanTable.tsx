@@ -3,7 +3,7 @@ import { type ReactNode, useId } from "react";
 import { useCompanyDocuments } from "../../api/hooks";
 import type { CompanyDocument, Journey, Party, Task } from "../../api/types";
 import { byMilestone, dateAndTime, partyName, shortDate, statusName } from "../../components/format";
-import { Badge, Empty, Popup } from "../../components/ui";
+import { Badge } from "../../components/ui";
 import { OpenCompanyDocument, OpenMaterial, stillToCome } from "../sharing/Materials";
 import { MyFiles } from "./news";
 
@@ -125,64 +125,58 @@ function Row({ task, journey, documents, onOpen }: {
   );
 }
 
-/** The whole plan at once: who does each step, who manages it and what is attached to it. */
-export function PlanTable({ journey, onOpen, onClose }: {
+/** Many steps at once: who does each one, who manages it and what is attached to it. */
+export function PlanTable({ journey, tasks, onOpen }: {
   journey: Journey;
+  tasks: Task[];
   onOpen: (id: string) => void;
-  onClose: () => void;
 }) {
   const id = useId();
   const documents = useCompanyDocuments().data ?? [];
   return (
-    <Popup title="Your 90-day plan" wide onClose={onClose}>
-      {journey.tasks.length === 0 ? (
-        <Empty>Your plan has no steps yet.</Empty>
-      ) : (
-        <>
-          <p className="text-muted">
-            Report to the person who manages the step. Press a step to see how to do it.
-          </p>
-          <table className="block w-full lg:table">
-            <caption className="sr-only">Every step of your plan</caption>
-            <thead className="sr-only lg:not-sr-only lg:table-header-group">
-              <tr className="text-left text-sm text-muted">
-                {columns.map((name) => (
-                  <th key={name} scope="col" className="px-3 pb-3 font-medium">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            {byMilestone(journey.tasks).map(({ title, steps }, index) => (
-              <tbody
-                key={title}
-                aria-labelledby={`${id}${index}`}
-                className="block lg:table-row-group"
-              >
-                <tr className="block lg:table-row">
-                  <th
-                    id={`${id}${index}`}
-                    scope="rowgroup"
-                    colSpan={columns.length}
-                    className="block rounded-lg bg-canvas px-3 py-2 text-left font-semibold lg:table-cell"
-                  >
-                    {title}
-                  </th>
-                </tr>
-                {steps.map((task) => (
-                  <Row
-                    key={task.id}
-                    task={task}
-                    journey={journey}
-                    documents={documents.filter((d) => d.task_id === task.id)}
-                    onOpen={() => onOpen(task.id)}
-                  />
-                ))}
-              </tbody>
+    <div className="space-y-5">
+      <p className="text-muted">
+        Report to the person who manages the step. Press a step to see how to do it.
+      </p>
+      <table className="block w-full lg:table">
+        <caption className="sr-only">Steps of your plan</caption>
+        <thead className="sr-only lg:not-sr-only lg:table-header-group">
+          <tr className="text-left text-sm text-muted">
+            {columns.map((name) => (
+              <th key={name} scope="col" className="px-3 pb-3 font-medium">
+                {name}
+              </th>
             ))}
-          </table>
-        </>
-      )}
-    </Popup>
+          </tr>
+        </thead>
+        {byMilestone(tasks).map(({ title, steps }, index) => (
+          <tbody
+            key={title}
+            aria-labelledby={`${id}${index}`}
+            className="block lg:table-row-group"
+          >
+            <tr className="block lg:table-row">
+              <th
+                id={`${id}${index}`}
+                scope="rowgroup"
+                colSpan={columns.length}
+                className="block rounded-lg bg-canvas px-3 py-2 text-left font-semibold lg:table-cell"
+              >
+                {title}
+              </th>
+            </tr>
+            {steps.map((task) => (
+              <Row
+                key={task.id}
+                task={task}
+                journey={journey}
+                documents={documents.filter((d) => d.task_id === task.id)}
+                onOpen={() => onOpen(task.id)}
+              />
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
   );
 }

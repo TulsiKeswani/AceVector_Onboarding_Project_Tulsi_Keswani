@@ -16,6 +16,11 @@ const stops: Stop[] = [
     text: "This is your place for your first 90 days. It takes one minute, and you can stop any time.",
   },
   {
+    at: "plan",
+    title: "Your full plan is here",
+    text: "Every step until Day 90, and which ones are not started, in progress or completed. You do not need to read it all now.",
+  },
+  {
     at: "today",
     title: "Start here every day",
     text: "These are your tasks for today. Open one, and it tells you what to do in simple steps.",
@@ -29,11 +34,6 @@ const stops: Stop[] = [
     at: "overdue",
     title: "Then look at what is late",
     text: "Each late task says how to finish it. If someone else is holding it up, one button writes to them for you.",
-  },
-  {
-    at: "plan",
-    title: "Your full plan is here",
-    text: "You do not need to read it now. Open it when you want to see what comes later, or see every step in one table.",
   },
   {
     at: "tab:/documents",

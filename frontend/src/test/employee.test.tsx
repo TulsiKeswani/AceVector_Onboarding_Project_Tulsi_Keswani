@@ -101,7 +101,7 @@ test("signed-out people see sign-in, and a wrong password is explained", async (
 const section = (name: string | RegExp) =>
   within(screen.getByRole("heading", { name }).closest("section")!);
 
-test("Home shows today, then what is late and how to finish it, and keeps the plan closed", async () => {
+test("Home shows today, then what is late and how to finish it, and links to the plan", async () => {
   const today: Task = { ...task, id: "t3", title: "Read the handbook", is_overdue: false, status: "in_progress" };
   const posh: Task = {
     ...task,
@@ -130,9 +130,9 @@ test("Home shows today, then what is late and how to finish it, and keeps the pl
   // A step held up by someone else, but not late in itself, is not listed as today's work.
   expect(section("Today's tasks").queryByText("Workspace Setup")).not.toBeInTheDocument();
 
-  const plan = screen.getByRole("heading", { name: "Your 90-day plan" }).closest("details")!;
-  expect(plan.open).toBe(false);
-  expect(plan).toHaveTextContent("0 of 4 steps done");
+  // The full plan has its own page, one press away.
+  expect(screen.getByText("0 of 4 steps done (35%)")).toBeVisible();
+  expect(screen.getByRole("link", { name: "View your 90-day plan" })).toHaveAttribute("href", "/journey/plan");
 
   await user.click(late.getByRole("link", { name: "Message HR: POSH Training" }));
   expect(await screen.findByRole("textbox", { name: "Private message to HR" })).toHaveValue(
@@ -154,7 +154,7 @@ test("the whole plan can be seen in one table, with who does and manages each st
     session: { starts_at: "2026-02-20T07:30:00Z", place: "Cafe" },
   };
   const last: Task = { ...task, id: "t4", title: "Survey", due_day: 90, accountable: "hr", materials: [] };
-  const { user } = open("/", {
+  const { user } = open("/journey/plan", {
     ...signedIn,
     "GET /me/journey": { ...journey, buddy: null, tasks: [...journey.tasks, lunch, last] },
     "GET /company-documents": [
@@ -163,7 +163,7 @@ test("the whole plan can be seen in one table, with who does and manages each st
     ],
   });
   await user.click(await screen.findByRole("button", { name: "View in table" }));
-  const table = within(await screen.findByRole("table", { name: "Every step of your plan" }));
+  const table = within(await screen.findByRole("table", { name: "Steps of your plan" }));
   const row = (name: string) => table.getByRole("button", { name }).closest("tr")!;
   expect(row("Business Orientation")).toHaveTextContent(/You.*Ananya Sharma.*Repository link: your manager will add it/);
   expect(row("Business Orientation")).toHaveTextContent("Overdue");
@@ -178,7 +178,38 @@ test("the whole plan can be seen in one table, with who does and manages each st
   await user.click(table.getByRole("button", { name: "Survey" }));
   const step = await screen.findByRole("dialog", { name: "Survey" });
   await user.click(within(step).getByRole("button", { name: "Close" }));
-  expect(screen.getByRole("table", { name: "Every step of your plan" })).toBeVisible();
+  expect(screen.getByRole("table", { name: "Steps of your plan" })).toBeVisible();
+});
+
+test("the plan page sorts the steps by status, in the list and in the table", async () => {
+  const at = (id: string, title: string, status: Task["status"]): Task => ({ ...task, id, title, status });
+  const tasks = [at("a", "Laptop", "not_started"), at("b", "Handbook", "in_progress"), at("c", "Report", "submitted")];
+  const { user } = open("/", { ...signedIn, "GET /me/journey": { ...journey, tasks } });
+  await user.click(await screen.findByRole("link", { name: "View your 90-day plan" }));
+  const steps = () => within(screen.getByRole("tabpanel"));
+  expect(await screen.findByRole("tab", { name: "All (3)" })).toHaveAttribute("aria-selected", "true");
+  expect(steps().getAllByRole("button")).toHaveLength(3);
+
+  await user.click(screen.getByRole("tab", { name: "Not started (1)" }));
+  expect(steps().getAllByRole("button")).toHaveLength(1);
+  expect(steps().getByRole("button", { name: /Laptop/ })).toBeVisible();
+
+  // Work somebody is checking is not finished yet.
+  await user.click(screen.getByRole("tab", { name: "In progress (2)" }));
+  expect(steps().getByRole("button", { name: /Handbook/ })).toBeVisible();
+  expect(steps().getByRole("button", { name: /Report.*In review/ })).toBeVisible();
+
+  // The table keeps the chosen tab, and so does opening and closing a step.
+  await user.click(screen.getByRole("button", { name: "View in table" }));
+  await user.click(steps().getByRole("button", { name: "Handbook" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
+  expect(steps().getByRole("table")).toBeVisible();
+  expect(steps().queryByText("Laptop")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Completed (0)" }));
+  expect(steps().getByText(/No step is completed yet/)).toBeVisible();
+  await user.click(screen.getByRole("link", { name: "Back to Home" }));
+  expect(await screen.findByText("Hi Sneha")).toBeVisible();
 });
 
 test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {

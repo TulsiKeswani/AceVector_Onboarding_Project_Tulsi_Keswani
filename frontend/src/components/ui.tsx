@@ -232,10 +232,10 @@ export const Drawer = ({ wide, ...rest }: PanelProps & { wide?: boolean }) => (
 );
 
 /** A window over the page, for a long list. Its height stays the same from page to page. */
-export const Popup = ({ wide, ...rest }: PanelProps & { wide?: boolean }) => (
+export const Popup = (props: PanelProps) => (
   <Panel
-    {...rest}
-    shape={`m-auto max-h-none w-[calc(100%-1.5rem)] rounded-xl ${wide ? "h-[calc(100dvh-2rem)] max-w-7xl" : "h-[min(46rem,calc(100dvh-2rem))] max-w-3xl"}`}
+    {...props}
+    shape="m-auto h-[min(46rem,calc(100dvh-2rem))] max-h-none w-[calc(100%-1.5rem)] max-w-3xl rounded-xl"
   />
 );
 
