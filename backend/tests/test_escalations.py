@@ -98,7 +98,8 @@ def test_finished_work_closes_its_item(hr, session, task):
     training.status, training.completed_at = TaskStatus.COMPLETED, func.now()
     session.commit()
     assert item["id"] in {i["id"] for i in _queue(hr, "resolved")}
-    assert _actions(session, item["id"]) == ["open", "resolve"]
+    # Both are saved at the same moment here, so their order says nothing.
+    assert sorted(_actions(session, item["id"])) == ["open", "resolve"]
 
 
 def test_a_dismissed_item_does_not_return(hr, session):
