@@ -123,6 +123,10 @@ On a joiner's page a manager can share several files and links at once, for one 
 
 Files (PDF, Word, PowerPoint, Excel, PNG and JPG, up to 10 MB) stay in a private S3-style bucket such as Backblaze B2 and are handed out only by the API. Set `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_KEY_ID` and `STORAGE_SECRET_KEY`, explained in [.env.example](.env.example). Without them, links still work and the file button is hidden.
 
+## Documents for every role
+
+HR adds a policy or guide once, under **Templates > Company documents**, as a file or a link. Every joiner in every role has it under **Resources** straight away, including those who have already started. If HR chose a step for it, people who join later also find it on that step. Replacing it changes it for everyone at once. Anyone who is signed in can open these, so they are not for personal papers. The platform comes with none, because the company must supply its own policies.
+
 ## Documents from the joiner
 
 Some steps ask the joiner for papers. *Joining Documentation* asks for identity proof, address proof and education certificates, and HR or a manager can name documents on any step that is checked. The joiner uploads them on the step and sends them. Only the joiner and whoever checks the step can open them, so joining papers go to HR and never to the manager or buddy. Each time HR opens one, that is recorded. Files use the same private storage as above; without it, the joiner sends a note instead.

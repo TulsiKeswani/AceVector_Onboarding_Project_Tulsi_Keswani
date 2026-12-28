@@ -21,7 +21,7 @@ Each role has its own dashboard, but there is only one set of records. Nothing i
 
 Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 
-1. **One change, three views.** As Sneha, start and complete *Business Orientation*. Progress goes from 35% to 40%. Sign in as Ananya (manager) and Meera (HR) to see the same figure.
+1. **One change, three views.** As Sneha, start and complete *Business Orientation*. Progress goes up by one step. Sign in as Ananya (manager) and Meera (HR) to see the same figure.
 2. **AI for the joiner.** As Sneha, ask "What should I complete this week?" The answer links to real tasks on Sneha's own plan.
 3. **AI for the manager.** As Ananya, open Sneha and choose **Offer support**, then ask for a suggestion. The draft explains its reasons. Ananya edits and sends it.
 4. **AI for HR.** As Meera, choose **Write a summary**, then ask "Where are the onboarding bottlenecks?"

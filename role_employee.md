@@ -25,7 +25,7 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 4. **Support, Buddy & Feedback Hub Tab:**
    * Manager & Buddy cards, Manager interventions (`1:1`, extra KT/resources, feedback notes, each saying which task it is about and what was sent), and HR notes that HR explicitly shared with the joiner, with `Acknowledge / Got it` toggles.
    * **Buddy Q&A** (`Ask Buddy`) and **Schedule Buddy Call** slot picker against the Buddy's published availability.
-5. **Docs, Policies & Resources Tab:** Role-scoped compliance/handbook docs plus a clearly tagged section for Manager-allocated support resources.
+5. **Docs, Policies & Resources Tab:** Role-scoped compliance/handbook docs, the company documents HR keeps for every role, plus a clearly tagged section for Manager-allocated support resources.
 6. **Pulse Surveys Tab:** Phase check-ins (`Day 7`, `Day 14`, `Day 30`, `Day 60`, `Day 90`) with `1..5` rating, blocker tag, and comment. The joiner chooses who reads each one: nobody, manager and HR, or HR only.
    * **Message HR privately** (Support tab): works on any day, not only at a check-in. Only HR can read it, and the joiner sees who answered.
 7. **Scoped AI Assistant Drawer:** Answers *"What should I complete this week?"*, cites task/doc evidence, and triggers deep links (e.g., open task drawer, request link, book buddy call).

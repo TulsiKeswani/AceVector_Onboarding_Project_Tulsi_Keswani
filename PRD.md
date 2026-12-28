@@ -63,7 +63,7 @@
 
 ### D. Required Demo Dataset (from the challenge brief)
 
-The seed data uses these five joiners. Ria's story in section 5 is illustrative only and is not seeded.
+The seed data uses these five joiners. With the full 22-step plan their progress is the nearest whole step: 77, 45, 91, 36 and 59 percent. Ria's story in section 5 is illustrative only and is not seeded.
 
 | Joiner | Department | Designation | Manager | Progress | Scenario |
 | :--- | :--- | :--- | :--- | :--- | :--- |
