@@ -17,7 +17,8 @@ from itertools import count
 from pydantic import BaseModel, ConfigDict
 
 from app.ai.client import Label, Provider, generate
-from app.ai.hr_assistant import numbers_in, supported_by
+from app.ai.hr_assistant import supported_by
+from app.ai.lookup import numbers_in
 from app.models import OnboardingAssignment, TaskInstance
 from app.models.enums import EscalationKind, EscalationStatus, TaskParty
 from app.schemas.assistant import Source
@@ -407,6 +408,10 @@ def _says(text: str, fact: str) -> bool:
     # What lies ahead must be said to be due or to start, or late things would seem to lie ahead.
     if _SOON in fact and not _AHEAD.search(text):
         return False
+    # A comparison must say what it compares with.
+    whole = re.compile(r"\b(?:across|company|overall|average|everywhere)\b", re.IGNORECASE)
+    if "across the company" in fact and numbers[-1] in numbers_in(text) and not whole.search(text):
+        return False
     # A rate without "for each joiner" would read as a total.
     return not _PER_JOINER.search(fact) or bool(_PER_JOINER.search(text))
 
@@ -424,6 +429,9 @@ def _is_true(part: Sentence, facts: dict[str, str], departments: Sequence[str]) 
     # One department at a time, so its numbers cannot be given to another.
     source = " ".join(facts[label] for label in used)
     if not _VERB.search(text) or any((p in text.lower()) != (p in source) for p in _POINT):
+        return False
+    # Managers or IT support are not a department.
+    if "department" in text.lower() and "department" not in source:
         return False
     named, known_there = _about(text, departments), _about(source, departments)
     if len(known_there) > 1 or not named <= known_there:
