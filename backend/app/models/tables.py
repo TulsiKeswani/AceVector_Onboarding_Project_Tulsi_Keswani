@@ -10,6 +10,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -254,6 +255,33 @@ class TemplateFile(RecordMixin, Base):
     file_name: Mapped[str] = mapped_column(String(200))
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int]
+
+
+class CompanyDocument(RecordMixin, Base):
+    """A link or file that HR adds once for the joiners of every role."""
+
+    __tablename__ = "company_documents"
+    __table_args__ = (
+        CheckConstraint("(url IS NULL) <> (storage_key IS NULL)", name="link_or_file"),
+        CheckConstraint(
+            "storage_key IS NULL OR (file_name IS NOT NULL AND content_type IS NOT NULL"
+            " AND size_bytes IS NOT NULL)",
+            name="file_has_details",
+        ),
+        Index("uq_company_documents_title", text("lower(title)"), unique=True),
+    )
+
+    title: Mapped[str] = mapped_column(String(100))
+    # The step it belongs to, in every plan that has it. Empty when it is only in Resources.
+    step_key: Mapped[str | None] = mapped_column(String(64))
+    url: Mapped[str | None] = mapped_column(String(2048))
+    # Where the private file storage keeps it. Never sent to a browser.
+    storage_key: Mapped[str | None] = mapped_column(String(200), unique=True)
+    file_name: Mapped[str | None] = mapped_column(String(200))
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    size_bytes: Mapped[int | None]
+    changed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class TaskInstance(RecordMixin, Base):

@@ -16,7 +16,8 @@ MAX_BODY_BYTES = 64 * 1024
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 UPLOAD_PATH = re.compile(
     r"/api/(manager/joiners/[0-9a-f-]{36}/files|me/tasks/[0-9a-f-]{36}/files"
-    r"|tasks/[0-9a-f-]{36}/materials/file|(hr|manager)/templates/[a-z0-9_]{1,64}/files)"
+    r"|tasks/[0-9a-f-]{36}/materials/file|(hr|manager)/templates/[a-z0-9_]{1,64}/files"
+    r"|hr/company-documents(/[0-9a-f-]{36})?/file)"
 )
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 SECURITY_HEADERS = {

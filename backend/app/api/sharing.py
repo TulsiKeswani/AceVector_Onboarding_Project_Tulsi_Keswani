@@ -199,10 +199,10 @@ def open_file(
     key, name, kind = item.storage_key or "", item.file_name or "file", item.content_type
     check_rate("download", str(actor.id), DOWNLOADS_PER_HOUR, HOUR)
     session.rollback()
-    return _as_download(storage.read(key), name, kind)
+    return as_download(storage.read(key), name, kind)
 
 
-def _as_download(content: bytes, name: str, kind: str | None) -> Response:
+def as_download(content: bytes, name: str, kind: str | None) -> Response:
     """Always saved to disk, never shown as a page of this website."""
     headers = {
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
@@ -274,7 +274,7 @@ def open_document(
     key, name, kind = item.storage_key, item.file_name, item.content_type
     # Saves the record of who opened it, before the file is handed over.
     session.commit()
-    return _as_download(storage.read(key), name, kind)
+    return as_download(storage.read(key), name, kind)
 
 
 @router.post("/tasks/{task_id}/materials/link")
@@ -359,4 +359,4 @@ def open_template_file(
     key, name, kind = file.storage_key, file.file_name, file.content_type
     check_rate("download", str(actor.id), DOWNLOADS_PER_HOUR, HOUR)
     session.rollback()
-    return _as_download(storage.read(key), name, kind)
+    return as_download(storage.read(key), name, kind)

@@ -762,3 +762,36 @@ class DemoOut(BaseModel):
 
 class AiSwitchIn(RequestModel):
     off: bool
+
+
+class CompanyLinkIn(RequestModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+
+
+class NewCompanyLinkIn(CompanyLinkIn):
+    title: DocumentName
+    # Empty when it is not about one step.
+    step_key: Annotated[str, StringConstraints(max_length=64)] | None = None
+
+
+class HrCompanyDocumentOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    url: str | None
+    file_name: str | None
+    size_bytes: int | None
+    changed_at: datetime
+    changed_by: str
+    step_title: str | None
+
+
+class CompanyStepOut(BaseModel):
+    key: str
+    title: str
+
+
+class CompanyDocumentsOut(BaseModel):
+    documents: list[HrCompanyDocumentOut]
+    # Steps that a document can belong to.
+    steps: list[CompanyStepOut]
+    can_add_files: bool

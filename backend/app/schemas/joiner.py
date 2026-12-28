@@ -63,6 +63,21 @@ class MaterialOut(BaseModel):
     can_give: bool
 
 
+class CompanyDocumentOut(BaseModel):
+    """A link or file that is the same for every role."""
+
+    id: uuid.UUID
+    title: str
+    url: str | None
+    file_name: str | None
+    size_bytes: int | None
+    changed_at: datetime
+    # The step it belongs to, in the joiner's own plan.
+    step_title: str | None
+    # That step, when it also shows the document: only in plans that began after it was added.
+    task_id: uuid.UUID | None
+
+
 class DocumentOut(BaseModel):
     """A file from the joiner. `name` is the paper it was asked for as, if any."""
 
