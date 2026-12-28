@@ -16,7 +16,9 @@ def _groq(content) -> httpx.Response:
 def _answer(**changes):
     draft = {
         "can_answer": True,
-        "answer": "J1 needs help first. Workspace setup is waiting on IT support.",
+        "answer": "J1 needs help first. POSH & PII Training and People Operations Training are "
+        "late. Business Orientation waits on the HR team. Workspace & Systems Setup is waiting "
+        "on IT support. Meet Your Buddy & Team Lunch waits on their buddy.",
         "evidence": ["J1"],
     }
     return draft | changes
@@ -24,7 +26,7 @@ def _answer(**changes):
 
 def _draft(**changes):
     draft = {
-        "message": "Your system access is late, so I am raising it with IT for you.",
+        "message": "Your Workspace & Systems Setup is late, so I am raising it with IT for you.",
         "reason": "Work is blocked by IT (S1).",
         "evidence": ["S1"],
     }
@@ -87,7 +89,8 @@ def test_no_names_or_survey_comments_leave_the_platform(ai):
 )
 def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
     manager, _ = ai("Ananya Sharma", lambda r: _groq(draft))
-    answer = _ask(manager)
+    # No rule answers this question, so only the checks on the AI answer can stop it.
+    answer = _ask(manager, "Is there anything else to know?")
     assert (answer["source"], answer["degraded"]) == ("fallback", True)
     assert "Sneha Iyer" in answer["answer"] and "Mandatory training" in answer["answer"]
 
@@ -96,7 +99,7 @@ def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
     ("name", "question", "expected"),
     [
         ("Ananya Sharma", "How is Rohan doing?", "Rohan Gupta is on track"),
-        ("Vikram Singh", "Who needs attention?", "Everyone on your team is on track"),
+        ("Vikram Singh", "Who needs attention?", "Everyone is on track"),
         ("Tara Bose", "Who needs attention?", "do not have any new joiners"),
     ],
 )
