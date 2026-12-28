@@ -60,8 +60,9 @@ REACHABLE = (TaskParty.JOINER, TaskParty.MANAGER, TaskParty.BUDDY)
 
 def _titles(tasks: Sequence[TaskInstance]) -> str:
     names = [t.definition.title for t in tasks[:_SHOWN_STEPS]]
-    more = len(tasks) - len(names)
-    return ", ".join(names) + (f" and {more} more" if more else "")
+    if more := len(tasks) - len(names):
+        names.append(f"{more} more")
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def late_steps(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:

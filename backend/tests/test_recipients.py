@@ -163,12 +163,17 @@ def test_hr_can_only_write_to_someone_a_step_waits_on(hr, detail, assignment):
 
 
 def test_the_ai_only_hears_about_the_readers_steps(ai, assignment):
-    content = json.dumps({"message": "J1 is waiting on you for lunch.", "evidence": ["F1"]})
+    content = json.dumps(
+        {
+            "message": "Hi, J1 is waiting on you for Meet Your Buddy & Team Lunch.",
+            "evidence": ["F1"],
+        }
+    )
     reply = {"choices": [{"message": {"content": content}}]}
     hr, sent = ai("Meera Nair", lambda _: httpx.Response(200, json=reply))
     path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft"
     draft = hr.post(f"{path}?send_to=buddy").json()["data"]
-    assert draft["message"] == "Sneha Iyer is waiting on you for lunch."
+    assert draft["message"] == "Sneha Iyer is waiting on you for Meet Your Buddy & Team Lunch."
     assert draft["evidence"][0].endswith("is waiting on their buddy.")
     prompt = sent[0].content.decode()
     assert "Team Lunch" in prompt and "the buddy of a new joiner" in prompt

@@ -227,11 +227,14 @@ def _groq(message, evidence=("F1",)):
 
 def test_ai_words_a_draft_and_nothing_is_saved(ai, assignment, session, low_answer):
     low_answer(SurveyVisibility.HR_CONFIDENTIAL)
-    message = "You still have training to finish. Could you make time for it this week?"
+    message = (
+        "You still have POSH & PII Training and People Operations Training to finish, and both are "
+        "late. Could you make time this week?"
+    )
     hr, sent = ai("Meera Nair", _groq(message))
     path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft?send_to=joiner"
     draft = hr.post(path).json()["data"]
-    assert draft["message"].startswith("You still have training")
+    assert draft["message"].startswith("You still have POSH & PII Training")
     assert (draft["source"], draft["degraded"]) == ("groq", False)
     prompt = sent[0].content.decode()
     for private in ("Sneha", "Iyer", "Ananya", "SECRET", "check-in", "survey", "Survey"):
