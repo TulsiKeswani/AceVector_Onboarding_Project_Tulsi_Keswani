@@ -57,6 +57,19 @@ def test_journey_for_each_joiner(browser, name, percent, pace, focus):
     assert round(100 * sum(p["completed"] for p in journey["phases"]) / 22) == percent
 
 
+def test_each_step_says_who_does_it_and_who_manages_it(browser):
+    tasks = {t["title"]: t for t in browser("Sneha Iyer").data("/me/journey")["tasks"]}
+    found = {
+        name: (tasks[name]["responsible"], tasks[name]["accountable"])
+        for name in ("Workspace & Systems Setup", "Meet Your Buddy & Team Lunch", "Manager Brief")
+    }
+    assert found == {
+        "Workspace & Systems Setup": ("it", "hr"),
+        "Meet Your Buddy & Team Lunch": ("buddy", "manager"),
+        "Manager Brief": ("manager", "manager"),
+    }
+
+
 def test_journey_never_shows_risk_or_exception_tools(browser):
     text = json.dumps(browser("Sneha Iyer").data("/me/journey"))
     for hidden in ("score", "risk", "band", "override", "extend"):

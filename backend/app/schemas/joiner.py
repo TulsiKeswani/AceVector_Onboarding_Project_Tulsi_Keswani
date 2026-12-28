@@ -140,6 +140,8 @@ class TaskOut(BaseModel):
     requires_review: bool
     survey_checkpoint: int | None
     responsible: TaskParty
+    # Who makes sure it gets done.
+    accountable: TaskParty
     waiting_on: TaskParty | None
     # What the step gives the joiner, as decided in the plan.
     materials: list[MaterialOut]

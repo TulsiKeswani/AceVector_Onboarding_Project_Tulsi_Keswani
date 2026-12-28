@@ -238,6 +238,7 @@ def task_out(
         requires_review=definition.requires_review,
         survey_checkpoint=definition.survey_checkpoint,
         responsible=definition.responsible,
+        accountable=definition.accountable,
         waiting_on=waiting_on(task),
         materials=_materials(task, actor),
         shared=_shared(task, actor),
