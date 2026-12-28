@@ -37,7 +37,7 @@ def test_only_hr_can_use_them(browser, demo_on):
     assert manager.get("/api/hr/demo").status_code == 403
 
 
-def test_missed_training_raises_an_alert_and_a_suggested_note(browser, demo_on, session):
+def test_missed_training_raises_an_alert_and_a_message(browser, demo_on, session):
     hr, manager = demo_on(browser("Meera Nair")), browser("Rahul Verma")
     joiner = _id(hr, "Aarav Mehta")
     options = hr.data("/hr/demo")
@@ -48,8 +48,11 @@ def test_missed_training_raises_an_alert_and_a_suggested_note(browser, demo_on, 
     assert hr.change(f"/hr/demo/{joiner}/missed-training").status_code == 422
     alert = next(a for a in manager.data("/manager/alerts"))
     assert "compliance_overdue" in {s["code"] for s in alert["signals"]}
-    note = next(n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == "Aarav Mehta")
-    assert "Mandatory training" in note["reasons"][0]
+    # The message goes to whoever holds the training up, which HR can see on the step.
+    found = hr.data(f"/hr/joiners/{joiner}")
+    training = next(t for t in found["tasks"] if t["is_compliance"] and t["is_overdue"])
+    sent_to = [e["send_to"] for e in found["escalations"] if e["kind"] == "compliance_overdue"]
+    assert sent_to == ([training["waiting_on"]] if training["waiting_on"] != "hr" else [])
     logs = session.scalars(select(AuditLog).where(AuditLog.action == "demo")).all()
     assert len(logs) == 1 and logs[0].reason
 

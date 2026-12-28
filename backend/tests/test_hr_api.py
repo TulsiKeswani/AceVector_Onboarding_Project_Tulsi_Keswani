@@ -201,8 +201,9 @@ def test_hr_approves_mandatory_training(hr, browser, assignment):
 
 def test_suggested_notes_explain_themselves_and_send_nothing(hr, session):
     notes = {n["joiner_name"]: n for n in hr.data("/hr/suggested-notes")}
-    assert notes["Sneha Iyer"]["manager_name"] == "Ananya Sharma"
-    assert "POSH" in notes["Sneha Iyer"]["reasons"][0]
+    assert notes["Aarav Mehta"]["manager_name"] == "Rahul Verma"
+    # Sneha's late steps wait on other people, so her manager is not asked about them.
+    assert "Sneha Iyer" not in notes
     assert "waiting on you" in notes["Aarav Mehta"]["draft"]
     assert "Rohan Gupta" not in notes
     assert all(n["requires_human_approval"] for n in notes.values())
@@ -216,7 +217,7 @@ def test_an_unanswered_alert_is_suggested_after_two_days(hr, assignment, session
 
     def reasons():
         found = hr.data("/hr/suggested-notes")
-        return " ".join(next(n["reasons"] for n in found if n["joiner_name"] == "Sneha Iyer"))
+        return " ".join(r for n in found if n["joiner_name"] == "Sneha Iyer" for r in n["reasons"])
 
     assert "no response" not in reasons()
     alert.created_at = datetime.now(UTC) - timedelta(days=3)
@@ -242,10 +243,15 @@ def test_a_note_reaches_the_manager_and_only_a_shared_one_reaches_the_joiner(hr,
     note = next(n for n in received if "check in" in n["body"])
     browser("Ananya Sharma").change(f"/manager/notes/{note['id']}/read")
     assert next(n for n in hr.data("/hr/notes") if n["id"] == note["id"])["read"] is True
-    suggestion = next(n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == "Sneha Iyer")
+    aarav = _row(hr, "Aarav Mehta")
+    about = {"manager_id": aarav["manager_id"], "assignment_id": aarav["assignment_id"]}
+    hr.change("/hr/notes", about | {"body": "Could you look at the late steps?"})
+    suggestion = next(
+        n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == "Aarav Mehta"
+    )
     assert suggestion["last_note_at"] is not None
     logs = session.scalars(select(AuditLog).where(AuditLog.entity_type == "hr_note")).all()
-    assert len(logs) == 3 and "check in" not in str([log.after for log in logs])
+    assert len(logs) == 4 and "check in" not in str([log.after for log in logs])
 
 
 def test_notes_are_checked(hr, session):

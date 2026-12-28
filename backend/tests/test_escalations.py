@@ -73,7 +73,7 @@ def test_late_mandatory_training_enters_the_queue_once(hr, session):
     item = _item(hr, "compliance_overdue")
     assert item["reason"] == "Mandatory training overdue: POSH & PII Training"
     assert (item["tasks"], item["severity"]) == (["POSH & PII Training"], "high")
-    assert (item["send_to"], item["requires_human_approval"]) == ("manager", True)
+    assert (item["send_to"], item["requires_human_approval"]) == ("joiner", True)
     count = session.scalar(select(func.count()).select_from(Escalation))
     for path in ("overview", "escalations", "joiners"):
         hr.data(f"/hr/{path}")
@@ -114,16 +114,23 @@ def test_a_dismissed_item_does_not_return(hr, session):
 # HR decides
 
 
-def test_approving_sends_the_edited_message_to_the_manager(hr, browser, session):
-    item = _item(hr, "compliance_overdue")
+def _to_manager(hr, status="pending"):
+    items = _queue(hr, status, kind="work_overdue")
+    return next(i for i in items if (i["joiner_name"], i["send_to"]) == ("Sneha Iyer", "manager"))
+
+
+def test_approving_sends_the_edited_message_to_the_manager(hr, browser, session, assignment):
+    assignment("Sneha Iyer").buddy_id = None  # So one late step waits on the manager.
+    session.commit()
+    item = _to_manager(hr)
     path = f"/hr/escalations/{item['id']}"
     assert hr.change(f"{path}/message", {"message": "First edit"}).status_code == 200
-    assert _item(hr, "compliance_overdue")["message"] == "First edit"
+    assert _to_manager(hr)["message"] == "First edit"
     assert hr.change(f"{path}/approve", {"message": "Please help Sneha."}).status_code == 200
     notes = browser("Ananya Sharma").data("/manager/notes")
     assert [n["body"] for n in notes] == ["Please help Sneha."]
     assert browser("Rahul Verma").data("/manager/notes") == []
-    sent = _item(hr, "compliance_overdue", "sent")
+    sent = _to_manager(hr, "sent")
     assert (sent["decided_by"], sent["source"]) == ("Meera Nair", "hr")
     # It was decided once, so it cannot be sent again or dismissed.
     for step, body in (("approve", {"message": "x"}), ("dismiss", {"note": "x"})):
@@ -220,11 +227,11 @@ def _groq(message, evidence=("F1",)):
 
 def test_ai_words_a_draft_and_nothing_is_saved(ai, assignment, session, low_answer):
     low_answer(SurveyVisibility.HR_CONFIDENTIAL)
-    message = "J1 still has training to finish. Could you make time for it this week?"
+    message = "You still have training to finish. Could you make time for it this week?"
     hr, sent = ai("Meera Nair", _groq(message))
-    path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft"
+    path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft?send_to=joiner"
     draft = hr.post(path).json()["data"]
-    assert draft["message"].startswith("Sneha Iyer still has training")
+    assert draft["message"].startswith("You still have training")
     assert (draft["source"], draft["degraded"]) == ("groq", False)
     prompt = sent[0].content.decode()
     for private in ("Sneha", "Iyer", "Ananya", "SECRET", "check-in", "survey", "Survey"):
@@ -237,18 +244,19 @@ def test_ai_words_a_draft_and_nothing_is_saved(ai, assignment, session, low_answ
     [
         lambda _: httpx.Response(429),
         lambda _: httpx.Response(200, text="not json"),
-        _groq("They failed and will face disciplinary action."),
-        _groq("J1 has 99 late steps."),
-        _groq("J1 needs help.", ["F77"]),
+        _groq("You failed and will face disciplinary action."),
+        _groq("You have 99 late steps."),
+        _groq("You have training to finish.", ["F77"]),
+        _groq("J1 has training to finish."),
         None,
     ],
 )
 def test_a_bad_or_missing_ai_answer_falls_back_to_rules(ai, assignment, handler):
     hr, _ = ai("Meera Nair", handler)
-    path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft"
+    path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft?send_to=joiner"
     draft = hr.post(path).json()["data"]
     assert (draft["source"], draft["degraded"]) == ("fallback", True)
-    assert "POSH & PII Training is mandatory and overdue for Sneha" in draft["message"]
+    assert draft["message"].startswith("Hello Sneha, POSH & PII Training")
 
 
 # What HR may guess
