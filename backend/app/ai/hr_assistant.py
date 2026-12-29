@@ -27,7 +27,7 @@ from app.ai.lookup import (
 )
 from app.ai.manager_assistant import SHOWN_AS_LATE, UNSURE, late_tasks, late_training
 from app.models import OnboardingAssignment
-from app.models.enums import DelayCause, ReadinessBand, TaskParty
+from app.models.enums import BlockerTag, DelayCause, ReadinessBand, TaskParty
 from app.schemas.hr import HrAnswerOut, HrCitationOut, HrJoinerOut, OverviewOut
 
 _RULES = """Use only the FACTS and JOINERS provided. Never invent a fact, number, cause, date
@@ -89,6 +89,12 @@ _CAUSE = {
     DelayCause.SENT_BACK: "changes asked for but not sent again",
     DelayCause.STARTED: "started but not finished",
     DelayCause.NOT_STARTED: "not started",
+}
+_THEME = {
+    BlockerTag.ACCESS_DELAY: "waiting on IT support",
+    BlockerTag.UNCLEAR_EXPECTATIONS: "no feedback from their manager yet",
+    BlockerTag.WORKLOAD: "three or more of their own steps late",
+    BlockerTag.MISSING_SUPPORT: "a late session with their manager or buddy",
 }
 _PHASE = {
     "pre_joining": "before joining",
@@ -201,6 +207,14 @@ def _facts(
         found.append(
             f"The latest check-ins average {data.surveys.average} out of 5 "
             f"from {data.surveys.responses} people."
+        )
+    if seen := [r for r in data.surveys.reasons if r.joiners]:
+        found.append(
+            "What may lower the check-in scores, from work records and not from answers: "
+            + ", ".join(
+                f"{_count(r.joiners, 'joiner', 'joiners')} with {_THEME[r.theme]}" for r in seen
+            )
+            + "."
         )
     return found
 
@@ -381,10 +395,13 @@ def find_answer(question: str, known: HrFacts) -> Found | None:
             (worst, str(late[worst])),
         )
     if not named and _CHECK_INS.search(question):
-        for label, text in known.facts.items():
-            if "check-ins average" in text:
-                return Found(text, (label,), (re.findall(r"average ([\d.]+)", text)[0],))
-        return None
+        about = {k: v for k, v in known.facts.items() if "check-ins average" in v}
+        if not about:
+            return None
+        score = re.findall(r"average ([\d.]+)", next(iter(about.values())))[0]
+        why = {k: v for k, v in known.facts.items() if v.startswith("What may lower")}
+        about |= why
+        return Found(" ".join(about.values()), tuple(about), (score,))
     if not named and _OVERALL.search(question):
         labels = tuple(
             label for label, text in known.facts.items() if label == "F1" or "waiting on" in text
