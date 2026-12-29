@@ -48,6 +48,10 @@ To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` i
 
 Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates, resources and task guides without demo people.
 
+### Accounts with a password
+
+`npm run account` adds an HR or manager account. It asks for the details and a password, which stays hidden and is saved only as a hash. New joiners are added by HR in the app and choose their own password from a sign-up link.
+
 ## Check your changes
 
 Tests need a second, empty database, set as `TEST_DATABASE_URL` in `.env`. With the Docker database, create it once:

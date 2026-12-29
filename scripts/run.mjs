@@ -51,6 +51,9 @@ const tasks = {
     await py("alembic", "upgrade", "head");
     await py("app.seed");
   },
+  async account() {
+    await py("app.add_account");
+  },
   async dev() {
     // If either one stops, stop both.
     await Promise.race([
