@@ -158,6 +158,8 @@ class OverviewOut(BaseModel):
     overdue_by_owner: list[OwnerCountOut]
     without_buddy: int
     phases: list[StageStepsOut]
+    # The steps of every joiner, whichever stage they are in.
+    plan_phases: list[PhaseProgressOut]
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut

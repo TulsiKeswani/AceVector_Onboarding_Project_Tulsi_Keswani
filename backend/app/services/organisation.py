@@ -390,6 +390,7 @@ def overview(
         overdue_by_owner=owners,
         without_buddy=sum(a.buddy_id is None for a in joiners),
         phases=_stage_steps(joiners, today),
+        plan_phases=_phases(_all_tasks(joiners)),
         departments=sorted(
             (_department(group, averages[name], settings) for name, group in groups.items()),
             # Most late work for each joiner first, so a big department is not behind by size.

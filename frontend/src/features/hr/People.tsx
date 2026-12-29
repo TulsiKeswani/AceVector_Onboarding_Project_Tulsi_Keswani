@@ -123,6 +123,22 @@ export function Stages({ data }: { data: Overview }) {
           );
         })}
       </ul>
+      <h3 className="mt-5 mb-2 font-semibold">All candidates, full plan</h3>
+      <dl className="grid grid-cols-3 gap-3">
+        {data.plan_phases.map(({ phase, completed, total }) => (
+          <div key={phase} className="flex flex-col">
+            <dt className="text-sm text-muted">{processName[phase]}</dt>
+            <dd className="font-bold tabular-nums">
+              {total ? `${Math.round((100 * completed) / total)}%` : "No steps"}
+              {total > 0 && (
+                <span className="block text-sm font-normal text-muted">
+                  {completed} of {total} steps
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
       <StagePeople data={data} />
     </ChartCard>
   );

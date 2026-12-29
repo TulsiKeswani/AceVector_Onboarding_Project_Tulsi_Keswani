@@ -699,6 +699,8 @@ export interface Overview {
   without_buddy: number;
   /** Everyone is in one stage, until its steps are done. Whoever should have moved on is first. */
   phases: (PhaseProgress & { people: PersonSteps[] })[];
+  /** The steps of every joiner, whichever stage they are in. */
+  plan_phases: PhaseProgress[];
   departments: {
     id: string;
     name: string;

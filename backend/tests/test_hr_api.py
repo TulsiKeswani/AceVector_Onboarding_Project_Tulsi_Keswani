@@ -103,6 +103,11 @@ def test_overview_matches_the_sample_joiners(hr):
         for p in people:
             before = plans[p["assignment_id"]]["phases"][:n]
             assert all(b["completed"] == b["total"] for b in before)
+    # The steps of every joiner, also those of stages they have not reached.
+    for n, whole in enumerate(data["plan_phases"]):
+        assert whole["phase"] == data["phases"][n]["phase"]
+        for key in ("completed", "total"):
+            assert whole[key] == sum(j["phases"][n][key] for j in plans.values())
     # Nobody is in two stages at once, and nobody is left out.
     everyone = [p["assignment_id"] for stage in data["phases"] for p in stage["people"]]
     assert sorted(everyone) == sorted(plans)

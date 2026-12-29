@@ -51,6 +51,11 @@ const overview: Overview = {
       ],
     },
   ],
+  plan_phases: [
+    { phase: "pre_joining", completed: 9, total: 12 },
+    { phase: "onboarding", completed: 6, total: 24 },
+    { phase: "post_onboarding", completed: 0, total: 0 },
+  ],
   departments: [
     {
       id: "d1",
@@ -636,6 +641,10 @@ test("Home shows how many people are in each stage", async () => {
   expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
   expect(screen.getByText("1 person should have moved on by now")).toBeVisible();
   expect(screen.getAllByText("Nobody is here now")).toHaveLength(2);
+  // How much of the whole plan everyone has done.
+  expect(screen.getByText("75%")).toHaveTextContent("75%9 of 12 steps");
+  expect(screen.getByText("25%")).toHaveTextContent("25%6 of 24 steps");
+  expect(screen.getByText("No steps")).toBeVisible();
 });
 
 test("a stage opens who has done how much, and a name opens the tracker", async () => {
