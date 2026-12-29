@@ -105,14 +105,24 @@ class DepartmentOut(BaseModel):
     survey_average: float | None
 
 
+class RatingReasonOut(BaseModel):
+    """Something that may lower the check-in scores."""
+
+    theme: BlockerTag
+    # Enough joiners chose it in their check-in. How many is never said.
+    named: bool
+    # Joiners whose plan shows it. Counted from work records, not from anyone's answers.
+    joiners: int
+
+
 class SurveyInsightOut(BaseModel):
     """Everyone's latest check-in, as a group."""
 
     responses: int
     min_responses: int
     average: float | None
-    # Only blockers that enough people named.
-    blockers: list[BlockerTag]
+    # What joiners named comes first, then what affects the most of them.
+    reasons: list[RatingReasonOut]
 
 
 class FeedbackInsightOut(BaseModel):

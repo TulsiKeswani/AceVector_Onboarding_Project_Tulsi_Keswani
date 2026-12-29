@@ -28,7 +28,7 @@ from app.schemas.hr import (
     TodayOut,
 )
 from app.services.delays import cannot_sign_in, owner_name
-from app.services.organisation import UNATTENDED_AFTER, Joiners
+from app.services.organisation import UNATTENDED_AFTER, Joiners, missed_session
 from app.services.performance import compare
 from app.services.progress import (
     asked_givers,
@@ -47,7 +47,6 @@ REVIEW_FROM_DAY = 30
 # How urgent, then how long it has waited: lower comes first.
 Ranked = tuple[int, int, NeedOut]
 _BESIDE_LATE_STEPS = {SignalCode.LINK_WAITING, SignalCode.SUPPORT_SUGGESTED}
-_WITH_PEOPLE = {TaskParty.MANAGER, TaskParty.BUDDY}
 
 
 def days(number: int) -> str:
@@ -86,11 +85,6 @@ def _late(assignment: OnboardingAssignment, today: date) -> list[TaskInstance]:
         found,
         key=lambda t: (not t.definition.is_compliance, t.due_date, t.definition.position),
     )
-
-
-def _is_session(task: TaskInstance) -> bool:
-    """Time a manager or buddy should have spent with someone who has already joined."""
-    return task.definition.responsible in _WITH_PEOPLE and task.definition.due_day > 0
 
 
 def _joining(assignment: OnboardingAssignment, today: date) -> str:
@@ -323,7 +317,7 @@ def _stuck(assignment: OnboardingAssignment, row: HrJoinerOut, today: date) -> S
         missing=[t.definition.title for t in late],
         training=[t.definition.title for t in training],
         training_days_late=max(((today - t.due_date).days for t in training), default=0),
-        sessions=[t.definition.title for t in late if _is_session(t)],
+        sessions=[t.definition.title for t in late if missed_session(t, today)],
         notes=notes,
         waiting_on=list(dict.fromkeys(owners)),
     )

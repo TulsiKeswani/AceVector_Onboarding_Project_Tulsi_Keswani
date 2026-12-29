@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import AuditLog, HrManagerNote, OnboardingAssignment, RiskAlert, User
-from app.models.enums import TaskStatus
+from app.models.enums import BlockerTag, TaskStatus
 
 READS = ["overview", "joiners", "work", "suggested-notes", "notes", "options"]
 
@@ -118,13 +118,29 @@ def test_daily_progress_ends_at_the_overall_figure(hr):
 
 def test_survey_results_are_only_shown_for_groups(hr):
     data = hr.data("/hr/overview")
-    assert data["surveys"] == {
-        "responses": 4,
-        "min_responses": 3,
-        "average": 3.5,
-        "blockers": [],  # One person each, so naming them could point to someone.
-    }
+    reasons = data["surveys"].pop("reasons")
+    assert data["surveys"] == {"responses": 4, "min_responses": 3, "average": 3.5}
+    # One person each chose a blocker, so saying so could point to someone.
+    assert reasons and not any(r["named"] for r in reasons)
+    assert [r["joiners"] for r in reasons] == sorted((r["joiners"] for r in reasons), reverse=True)
     assert all(d["survey_average"] is None for d in data["departments"])
+
+
+def test_reasons_match_the_lists_they_open(hr):
+    found = {r["theme"]: r["joiners"] for r in hr.data("/hr/overview")["surveys"]["reasons"]}
+    stuck = hr.data("/hr/today")["stuck"]
+    assert found["missing_support"] == sum(bool(s["sessions"]) for s in stuck)
+    waiting = hr.data("/hr/work?due=overdue&owner=it&limit=100")
+    assert found["access_delay"] == len({w["assignment_id"] for w in waiting})
+
+
+def test_an_answer_or_comment_changes_no_reason_until_enough_people_agree(hr, assignment, session):
+    before = hr.data("/hr/overview")["surveys"]["reasons"]
+    survey = assignment("Kabir Malhotra").surveys[-1]
+    survey.blocker_tag, survey.comment = BlockerTag.WORKLOAD, "SECRET far too much to do"
+    session.commit()
+    assert hr.data("/hr/overview")["surveys"]["reasons"] == before
+    assert "SECRET" not in json.dumps([hr.data("/hr/overview"), hr.data("/hr/today")])
 
 
 # Joiners

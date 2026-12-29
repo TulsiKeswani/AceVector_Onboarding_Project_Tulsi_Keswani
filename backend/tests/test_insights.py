@@ -5,11 +5,11 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.settings import Settings
-from app.models.enums import AlertStatus, ReadinessBand, SurveyVisibility, TaskParty
+from app.models.enums import AlertStatus, BlockerTag, ReadinessBand, SurveyVisibility, TaskParty
 from app.services.alerts import sync_alert
 from app.services.progress import current_day, due_date_for, is_overdue, waiting_on
 from app.services.risk import Readiness, Signal, SignalCode, assess, for_hr
-from app.services.survey_insights import Answer, summarise
+from app.services.survey_insights import Answer, named_blockers, summarise
 
 NOW = datetime.now(UTC)
 
@@ -96,6 +96,21 @@ def test_an_average_cannot_give_away_the_last_private_answer():
     assert summarise({"A": [*known, Answer(1)]}, 3).overall is None
     assert summarise({"A": [*known, Answer(3, private=False)]}, 3).overall == 4.0
     assert summarise({"A": [*known, Answer(1), Answer(1), Answer(1)]}, 3).overall == 2.4
+
+
+def test_a_blocker_is_named_only_when_nobody_can_be_worked_out():
+    def said(private, open_=0, others=0):
+        answers = [Answer(2, True, BlockerTag.WORKLOAD)] * private
+        answers += [Answer(2, False, BlockerTag.WORKLOAD)] * open_ + [Answer(4)] * others
+        return named_blockers(answers, 3)
+
+    assert said(private=3, others=1) == {BlockerTag.WORKLOAD}
+    assert said(private=0, open_=3) == {BlockerTag.WORKLOAD}
+    assert said(private=2, others=5) == set()
+    # HR can read two of the three, so it would know the last one.
+    assert said(private=1, open_=2, others=5) == set()
+    # Everyone who answered in private said it, so it would tell HR about each of them.
+    assert said(private=3) == set()
 
 
 def _risk(*codes):
