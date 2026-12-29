@@ -33,12 +33,19 @@ function StagePeople({ data }: { data: Overview }) {
       }
       row={(p) => (
         <li key={p.assignment_id} className={`${line} py-3`}>
-          <Link
-            to={`/hr/candidates/${p.assignment_id}`}
-            className="font-semibold break-words text-brand underline-offset-4 hover:underline"
-          >
-            {p.full_name}
-          </Link>
+          <span className="min-w-0">
+            <Link
+              to={`/hr/candidates/${p.assignment_id}`}
+              className="font-semibold break-words text-brand underline-offset-4 hover:underline"
+            >
+              {p.full_name}
+            </Link>
+            {p.expected_phase && (
+              <span className="block text-sm text-warn">
+                Day {p.current_day}, should be in {processName[p.expected_phase]}
+              </span>
+            )}
+          </span>
           <span className="text-right tabular-nums">
             {p.completed}
             <span className="sr-only"> done</span>
@@ -61,14 +68,14 @@ export function Stages({ data }: { data: Overview }) {
   const rows = phases.map((phase) => {
     const { completed = 0, total = 0, people = [] } = data.phases.find((p) => p.phase === phase) ?? {};
     const percent = total ? Math.round((100 * completed) / total) : null;
-    return { phase, completed, total, percent, people: people.length };
+    return { phase, completed, total, percent, people: people.length, behind: people.filter((p) => p.expected_phase).length };
   });
   return (
     <ChartCard
       title="Where people are"
       table={{
-        columns: ["Stage", "People", "Steps done"],
-        rows: rows.map((r) => [processName[r.phase], r.people, `${r.completed} of ${r.total}`]),
+        columns: ["Stage", "People", "Should have moved on", "Steps done"],
+        rows: rows.map((r) => [processName[r.phase], r.people, r.behind, `${r.completed} of ${r.total}`]),
       }}
     >
       <Columns
@@ -82,7 +89,7 @@ export function Stages({ data }: { data: Overview }) {
       />
       <h3 className="mt-5 mb-2 font-semibold">Steps done in their stage</h3>
       <ul className="-mx-2">
-        {rows.map(({ phase, completed, total, percent, people }) => {
+        {rows.map(({ phase, completed, total, percent, people, behind }) => {
           const empty = people === 0;
           return (
             <li key={phase}>
@@ -104,6 +111,11 @@ export function Stages({ data }: { data: Overview }) {
                   <span className="mt-0.5 block text-sm text-muted">
                     {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
                   </span>
+                  {behind > 0 && (
+                    <span className="block text-sm font-semibold text-warn">
+                      {count(behind, "person").replace("persons", "people")} should have moved on by now
+                    </span>
+                  )}
                 </span>
                 {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
               </button>

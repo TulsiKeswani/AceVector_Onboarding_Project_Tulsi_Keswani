@@ -325,7 +325,8 @@ def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
     return Pace.WAITING if late else Pace.ON_PACE
 
 
-def _phase_by_date(day: int) -> Phase:
+def phase_by_date(day: int) -> Phase:
+    """The stage someone should have reached by this day."""
     if day < 1:
         return Phase.PRE_JOINING
     return Phase.ONBOARDING if day <= 30 else Phase.POST_ONBOARDING
@@ -334,7 +335,7 @@ def _phase_by_date(day: int) -> Phase:
 def phase_for(tasks: Iterable[TaskInstance], day: int) -> Phase:
     """The stage someone is in. They stay in it until its steps are done, however late it is,
     and never move on before its date."""
-    by_date = _phase_by_date(day)
+    by_date = phase_by_date(day)
     unfinished = {t.definition.phase for t in tasks if t.status != TaskStatus.COMPLETED}
     return next(phase for phase in Phase if phase == by_date or phase in unfinished)
 

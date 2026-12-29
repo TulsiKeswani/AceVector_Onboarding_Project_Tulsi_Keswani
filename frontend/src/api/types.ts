@@ -649,6 +649,9 @@ export interface PersonSteps {
   /** Steps of the stage they are in now. */
   completed: number;
   total: number;
+  current_day: number;
+  /** The stage they should have reached by now. Null when they are where they should be. */
+  expected_phase: Phase | null;
 }
 
 export interface PhaseProgress {
@@ -694,7 +697,7 @@ export interface Overview {
   overdue: number;
   overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
   without_buddy: number;
-  /** Everyone is in one stage, until its steps are done. Most steps remaining first. */
+  /** Everyone is in one stage, until its steps are done. Whoever should have moved on is first. */
   phases: (PhaseProgress & { people: PersonSteps[] })[];
   departments: {
     id: string;

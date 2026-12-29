@@ -42,8 +42,8 @@ const overview: Overview = {
       completed: 6,
       total: 12,
       people: [
-        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6 },
-        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6 },
+        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6, current_day: 37, expected_phase: "post_onboarding" },
+        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6, current_day: 18, expected_phase: null },
       ],
     },
   ],
@@ -604,6 +604,7 @@ test("Home shows how many people are in each stage", async () => {
   // How much of their stage the people in it have done.
   expect(screen.getByText("50%")).toBeVisible();
   expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
+  expect(screen.getByText("1 person should have moved on by now")).toBeVisible();
   expect(screen.getAllByText("Nobody is here now")).toHaveLength(2);
 });
 
@@ -612,7 +613,7 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
   await user.click(await screen.findByRole("button", { name: /Onboarding.*6 remaining/ }));
   const list = within(await screen.findByRole("dialog", { name: "Onboarding steps" }));
   const rows = list.getAllByRole("listitem");
-  expect(rows[0]).toHaveTextContent("Sneha Iyer1 done5 remaining");
+  expect(rows[0]).toHaveTextContent("Sneha IyerDay 37, should be in Post-boarding1 done5 remaining");
   expect(rows[1]).toHaveTextContent("Kabir Malhotra5 done1 remaining");
   await user.click(list.getByRole("link", { name: "Sneha Iyer" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Sneha Iyer" })).toBeVisible();

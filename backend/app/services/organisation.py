@@ -72,7 +72,13 @@ from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
 from app.services import delays
 from app.services.delays import owner_name
-from app.services.journey import assignment_details, phase_for, survey_is_open, task_out
+from app.services.journey import (
+    assignment_details,
+    phase_by_date,
+    phase_for,
+    survey_is_open,
+    task_out,
+)
 from app.services.meetings import planned_hr_calls
 from app.services.progress import (
     completion_percent,
@@ -185,7 +191,8 @@ def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
     """How far the people in each stage are with it. Everyone is in exactly one stage."""
     people: dict[Phase, list[PersonStepsOut]] = {phase: [] for phase in Phase}
     for a in joiners:
-        now = phase_for(a.tasks, current_day(a.joining_date, today))
+        day = current_day(a.joining_date, today)
+        now, expected = phase_for(a.tasks, day), phase_by_date(day)
         steps = next(p for p in _phases(a.tasks) if p.phase == now)
         people[now].append(
             PersonStepsOut(
@@ -193,6 +200,8 @@ def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
                 full_name=a.employee.full_name,
                 completed=steps.completed,
                 total=steps.total,
+                current_day=day,
+                expected_phase=expected if expected != now else None,
             )
         )
     return [
@@ -200,7 +209,15 @@ def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
             phase=phase,
             completed=sum(p.completed for p in group),
             total=sum(p.total for p in group),
-            people=sorted(group, key=lambda p: (p.completed - p.total, p.full_name.casefold())),
+            # Whoever should have moved on comes first, then the most steps remaining.
+            people=sorted(
+                group,
+                key=lambda p: (
+                    p.expected_phase is None,
+                    p.completed - p.total,
+                    p.full_name.casefold(),
+                ),
+            ),
         )
         for phase, group in people.items()
     ]

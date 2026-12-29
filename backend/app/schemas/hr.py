@@ -137,6 +137,9 @@ class PersonStepsOut(BaseModel):
     # Steps of the stage they are in now.
     completed: int
     total: int
+    current_day: int
+    # The stage they should have reached by now. Empty when they are where they should be.
+    expected_phase: Phase | None
 
 
 class StageStepsOut(PhaseProgressOut):

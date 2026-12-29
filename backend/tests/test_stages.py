@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.models.enums import Phase, TaskStatus
-from app.services.journey import phase_for
+from app.services.journey import phase_by_date, phase_for
 
 PRE, DURING, POST = Phase
 
@@ -36,6 +36,10 @@ def plan(*unfinished):
 )
 def test_people_stay_in_a_stage_until_its_steps_are_done(day, unfinished, stage):
     assert phase_for(plan(*unfinished), day) == stage
+
+
+def test_dates_say_where_someone_should_be():
+    assert [phase_by_date(day) for day in (0, 1, 30, 31, 95)] == [PRE, DURING, DURING, POST, POST]
 
 
 def test_a_step_waiting_for_review_is_not_done():
