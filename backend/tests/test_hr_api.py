@@ -88,16 +88,23 @@ def test_overview_matches_the_sample_joiners(hr):
     assert "it" in {o["owner"] for o in data["overdue_by_owner"]}
     assert data["without_buddy"] == 0
     assert [p["phase"] for p in data["phases"]] == ["pre_joining", "onboarding", "post_onboarding"]
-    assert sum(p["total"] for p in data["phases"]) == 110
     plans = {j["assignment_id"]: j for j in hr.data("/hr/joiners?limit=100")}
     for n, stage in enumerate(data["phases"]):
         people = stage["people"]
-        assert len(people) == 5
+        assert {p["assignment_id"] for p in people} == {
+            key for key, j in plans.items() if j["phase"] == stage["phase"]
+        }
         for key in ("completed", "total"):
             assert sum(p[key] for p in people) == stage[key]
             assert all(p[key] == plans[p["assignment_id"]]["phases"][n][key] for p in people)
         remaining = [p["total"] - p["completed"] for p in people]
         assert remaining == sorted(remaining, reverse=True)
+        for p in people:
+            before = plans[p["assignment_id"]]["phases"][:n]
+            assert p["earlier_open"] == sum(b["total"] - b["completed"] for b in before)
+    # Nobody is in two stages at once, and nobody is left out.
+    everyone = [p["assignment_id"] for stage in data["phases"] for p in stage["people"]]
+    assert sorted(everyone) == sorted(plans)
     departments = {d["name"]: d for d in data["departments"]}
     assert {n: d["joiners"] for n, d in departments.items()} == {
         "Customer Success": 1,

@@ -646,8 +646,11 @@ export interface Template extends TemplateSummary {
 export interface PersonSteps {
   assignment_id: string;
   full_name: string;
+  /** Steps of the stage they are in now. */
   completed: number;
   total: number;
+  /** Steps of earlier stages that are still open. */
+  earlier_open: number;
 }
 
 export interface PhaseProgress {
@@ -693,7 +696,7 @@ export interface Overview {
   overdue: number;
   overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
   without_buddy: number;
-  /** People with the most steps remaining come first. */
+  /** Each person is only in the stage they have reached. Most steps remaining first. */
   phases: (PhaseProgress & { people: PersonSteps[] })[];
   departments: {
     id: string;

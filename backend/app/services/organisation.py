@@ -181,31 +181,34 @@ def _phases(tasks: Sequence[TaskInstance]) -> list[PhaseProgressOut]:
     ]
 
 
-def _stage_steps(joiners: Joiners) -> list[StageStepsOut]:
-    """Each stage with who has done how much. Someone without a step in it is left out."""
-    found = []
-    each = [(a, _phases(a.tasks)) for a in joiners]
-    for n, phase in enumerate(Phase):
-        people = [
+def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
+    """How far the people in each stage are with it. Everyone is in exactly one stage."""
+    people: dict[Phase, list[PersonStepsOut]] = {phase: [] for phase in Phase}
+    order = list(Phase)
+    for a in joiners:
+        now = phase_for(current_day(a.joining_date, today))
+        at, phases = order.index(now), _phases(a.tasks)
+        people[now].append(
             PersonStepsOut(
                 assignment_id=a.id,
                 full_name=a.employee.full_name,
-                completed=phases[n].completed,
-                total=phases[n].total,
-            )
-            for a, phases in each
-            if phases[n].total
-        ]
-        people.sort(key=lambda p: (p.completed - p.total, p.full_name.casefold()))
-        found.append(
-            StageStepsOut(
-                phase=phase,
-                completed=sum(p.completed for p in people),
-                total=sum(p.total for p in people),
-                people=people,
+                completed=phases[at].completed,
+                total=phases[at].total,
+                earlier_open=sum(p.total - p.completed for p in phases[:at]),
             )
         )
-    return found
+    return [
+        StageStepsOut(
+            phase=phase,
+            completed=sum(p.completed for p in group),
+            total=sum(p.total for p in group),
+            people=sorted(
+                group,
+                key=lambda p: (p.completed - p.total, -p.earlier_open, p.full_name.casefold()),
+            ),
+        )
+        for phase, group in people.items()
+    ]
 
 
 def overdue_by_owner(joiners: Joiners, today: date) -> list[OwnerCountOut]:
@@ -375,7 +378,7 @@ def overview(
         overdue=sum(o.tasks for o in owners),
         overdue_by_owner=owners,
         without_buddy=sum(a.buddy_id is None for a in joiners),
-        phases=_stage_steps(joiners),
+        phases=_stage_steps(joiners, today),
         departments=sorted(
             (_department(group, averages[name], settings) for name, group in groups.items()),
             # Most late work for each joiner first, so a big department is not behind by size.

@@ -134,12 +134,15 @@ class FeedbackInsightOut(BaseModel):
 class PersonStepsOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
+    # Steps of the stage they are in now.
     completed: int
     total: int
+    # Steps of earlier stages that are still open.
+    earlier_open: int
 
 
 class StageStepsOut(PhaseProgressOut):
-    """One stage of everyone's plan. The people add up to its totals."""
+    """The people who are in one stage now. Together they add up to its totals."""
 
     # Most steps remaining first.
     people: list[PersonStepsOut]

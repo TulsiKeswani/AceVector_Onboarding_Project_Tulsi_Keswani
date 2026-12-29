@@ -42,8 +42,8 @@ const overview: Overview = {
       completed: 6,
       total: 12,
       people: [
-        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6 },
-        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6 },
+        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6, earlier_open: 2 },
+        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6, earlier_open: 0 },
       ],
     },
   ],
@@ -609,10 +609,10 @@ test("Home shows how many people are in each stage", async () => {
   const link = await screen.findByRole("link", { name: /Onboarding, day 1 to 30: 4 people/ });
   expect(link).toHaveAttribute("href", "/hr/candidates?phase=onboarding");
   expect(screen.getByRole("link", { name: /Post-boarding, from day 31: 1 person/ })).toBeVisible();
-  // How much of each stage everyone together has done. A stage without steps has no percentage.
+  // How much of their stage the people in it have done.
   expect(screen.getByText("50%")).toBeVisible();
   expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
-  expect(screen.getAllByText("No steps")).toHaveLength(2);
+  expect(screen.getAllByText("Nobody is here now")).toHaveLength(2);
 });
 
 test("a stage opens who has done how much, and a name opens the tracker", async () => {
@@ -620,7 +620,7 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
   await user.click(await screen.findByRole("button", { name: /Onboarding.*6 remaining/ }));
   const list = within(await screen.findByRole("dialog", { name: "Onboarding steps" }));
   const rows = list.getAllByRole("listitem");
-  expect(rows[0]).toHaveTextContent("Sneha Iyer1 done5 remaining");
+  expect(rows[0]).toHaveTextContent("Sneha IyerAlso 2 steps left from before this stage1 done5 remaining");
   expect(rows[1]).toHaveTextContent("Kabir Malhotra5 done1 remaining");
   await user.click(list.getByRole("link", { name: "Sneha Iyer" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Sneha Iyer" })).toBeVisible();

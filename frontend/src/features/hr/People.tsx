@@ -12,7 +12,7 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 const line = "grid grid-cols-[1fr_4rem_5.5rem] items-center gap-3 px-2";
 
-/** Who has done how many steps of one stage. A name opens that person's tracker. */
+/** Who is in one stage now, and how many of its steps they have done. A name opens that person's tracker. */
 function StagePeople({ data }: { data: Overview }) {
   const { values, offset, set, setOffset, clear } = useFilters(["list", "only", "search", "rows"]);
   const stage = data.phases.find((p) => p.phase === values.list);
@@ -33,12 +33,19 @@ function StagePeople({ data }: { data: Overview }) {
       }
       row={(p) => (
         <li key={p.assignment_id} className={`${line} py-3`}>
-          <Link
-            to={`/hr/candidates/${p.assignment_id}`}
-            className="font-semibold break-words text-brand underline-offset-4 hover:underline"
-          >
-            {p.full_name}
-          </Link>
+          <span className="min-w-0">
+            <Link
+              to={`/hr/candidates/${p.assignment_id}`}
+              className="font-semibold break-words text-brand underline-offset-4 hover:underline"
+            >
+              {p.full_name}
+            </Link>
+            {p.earlier_open > 0 && (
+              <span className="block text-sm text-muted">
+                Also {count(p.earlier_open, "step")} left from before this stage
+              </span>
+            )}
+          </span>
           <span className="text-right tabular-nums">
             {p.completed}
             <span className="sr-only"> done</span>
@@ -53,7 +60,7 @@ function StagePeople({ data }: { data: Overview }) {
   );
 }
 
-/** How many people are in each stage, and how much of its steps everyone together has done. */
+/** How many people are in each stage, and how much of that stage they have done. */
 export function Stages({ data }: { data: Overview }) {
   const { stages } = data;
   const { set } = useFilters(["list"]);
@@ -63,8 +70,9 @@ export function Stages({ data }: { data: Overview }) {
     ["post_onboarding", stages.day_31_60 + stages.day_61_90 + stages.after_90, "from day 31"],
   ];
   const done = (phase: Phase) => {
-    const { completed = 0, total = 0 } = data.phases.find((p) => p.phase === phase) ?? {};
-    return { completed, total, percent: total ? Math.round((100 * completed) / total) : null };
+    const stage = data.phases.find((p) => p.phase === phase);
+    const { completed = 0, total = 0, people: here = [] } = stage ?? {};
+    return { completed, total, empty: here.length === 0, percent: total ? Math.round((100 * completed) / total) : null };
   };
   return (
     <ChartCard
@@ -86,34 +94,32 @@ export function Stages({ data }: { data: Overview }) {
           tip: `${processName[phase]}, ${when}: ${count(number, "person").replace("persons", "people")}`,
         }))}
       />
-      <h3 className="mt-5 mb-2 font-semibold">Steps done by everyone</h3>
+      <h3 className="mt-5 mb-2 font-semibold">Steps done in their stage</h3>
       <ul className="-mx-2">
         {people.map(([phase]) => {
-          const { completed, total, percent } = done(phase);
+          const { completed, total, percent, empty } = done(phase);
           return (
             <li key={phase}>
               <button
                 type="button"
                 aria-haspopup="dialog"
-                disabled={total === 0}
+                disabled={empty}
                 onClick={() => set("list", phase)}
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left enabled:hover:bg-canvas"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-3">
                     {processName[phase]}
-                    <span className="font-bold">{percent === null ? "No steps" : `${percent}%`}</span>
+                    {percent !== null && <span className="font-bold">{percent}%</span>}
                   </span>
                   <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
                     <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
                   </span>
-                  {total > 0 && (
-                    <span className="mt-0.5 block text-sm text-muted">
-                      {completed} done, {total - completed} remaining
-                    </span>
-                  )}
+                  <span className="mt-0.5 block text-sm text-muted">
+                    {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
+                  </span>
                 </span>
-                {total > 0 && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
+                {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
               </button>
             </li>
           );
