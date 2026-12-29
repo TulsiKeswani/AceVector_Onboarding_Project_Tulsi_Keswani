@@ -16,7 +16,7 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 
 **90-day plan, on its own page:** **View your 90-day plan** on Home opens every step, grouped by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. Tabs with counts show **All**, **Not started**, **In progress** (including work sent for review) or **Completed**. **View in table** shows the same steps in a table: each step with its date and status, who does it, who manages it (the person to report to) and every file or link attached, or who still has to add it.
 
-**Guided tour:** On the first visit a short tour points at each real part of the page and says what a manager, a buddy and HR are for. It can be stopped at any time and seen again with **Show me around**.
+**Guided tour:** On the first visit a short tour points at each real part of the page and says what a manager, a buddy and HR are for. Where AI helps (questions, and guides for steps that a manager or HR made), it says what the AI does and how to use it. It can be stopped at any time and seen again with **Show me around**.
 
 1. **Top Pace & Phase Header (No Leaderboard):** Displays joining date, current day/phase (`Pre-joining`, `Onboarding D1–30`, `Post-onboarding D31–90`), completion %, personal pace vs. expected baseline, and an AI Backlog Guard brief.
 2. **Onboarding Timeline & Tasks Tab:**

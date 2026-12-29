@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 import { useJourney } from "../../api/hooks";
 import type { Journey, Me, PersonCard } from "../../api/types";
 import { firstName, shortDate } from "../../components/format";
+import { Tour, useTour } from "../../components/Tour";
 import { Avatar, ButtonLink, Card, Loaded } from "../../components/ui";
 import { Meetings, isToday } from "./Meetings";
 import { Overdue, Today } from "./TaskLists";
-import { Tour, useTour } from "./Tour";
 import { NewForYou } from "./news";
+import { joinerStops } from "./tourStops";
 
 function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
   const { current_day: day, completion_percent: percent, tasks } = journey;
@@ -109,7 +110,7 @@ export function JourneyView({ me, onOpenTask, busy }: {
             <Overdue journey={journey} onOpen={onOpenTask} />
             <NewForYou />
             <People journey={journey} />
-            {tour && !busy && <Tour onClose={() => setTour(false)} />}
+            {tour && !busy && <Tour stops={joinerStops} onClose={() => setTour(false)} />}
           </div>
         );
       }}

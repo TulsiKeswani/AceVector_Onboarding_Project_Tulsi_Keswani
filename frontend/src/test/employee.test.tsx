@@ -225,6 +225,10 @@ test("the tour runs on the first visit, leaves out what is not there, and can be
   }
   expect(titles).toEqual(expect.arrayContaining(["Resources", "Your manager", "Your buddy", "HR"]));
   expect(titles).not.toContain("Then look at what is late");
+  await user.click(tour.getByRole("button", { name: "Back" }));
+  expect(tour.getByRole("heading")).toHaveTextContent("Stuck? Ask here");
+  expect(tour.getByText("AI helps you here")).toBeVisible();
+  await user.click(tour.getByRole("button", { name: "Next" }));
   await user.click(tour.getByRole("button", { name: "Start" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Show me around" }));
