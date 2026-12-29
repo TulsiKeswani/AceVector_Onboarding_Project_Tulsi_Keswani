@@ -52,6 +52,7 @@ from app.schemas.hr import (
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
+    LateStepOut,
     ManagerChoiceOut,
     OptionsOut,
     OverviewOut,
@@ -511,6 +512,7 @@ def joiner_detail(
     settings: Settings,
     escalations: list[EscalationOut],
     can_write_to: list[RecipientOut],
+    late: list[LateStepOut],
 ) -> HrJoinerDetailOut:
     alert = _alerts(session, [assignment]).get(assignment.id)
     support = session.scalars(
@@ -552,6 +554,7 @@ def joiner_detail(
         escalations=escalations,
         can_write_to=can_write_to,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
+        late=late,
         feedback_count=session.scalar(
             select(func.count()).where(Feedback.assignment_id == assignment.id)
         )

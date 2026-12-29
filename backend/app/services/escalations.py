@@ -28,6 +28,7 @@ from app.models import (
     User,
 )
 from app.models.enums import (
+    DelayCause,
     EscalationKind,
     EscalationStatus,
     ReadinessBand,
@@ -39,11 +40,12 @@ from app.schemas.hr import (
     ConfidentialAnswerOut,
     EscalationIn,
     EscalationOut,
+    LateStepOut,
     PrivateMessageOut,
     RecipientOut,
 )
 from app.services import audit
-from app.services.delays import owner_name
+from app.services.delays import cause_of, owner_name
 from app.services.journey import assignment_details
 from app.services.meetings import planned_hr_calls
 from app.services.organisation import Joiners, hr_readiness, one_joiner
@@ -140,6 +142,72 @@ def words_for(
     return reason, message
 
 
+# What to ask whoever holds up a step. Any other reason uses the words for late steps.
+_ASK = {
+    DelayCause.NO_TIME: "{title} for {first} has no time yet. Please set one this week.",
+    DelayCause.NOT_CONFIRMED: (
+        "The time for {title} with {first} has passed. Please mark it as done, or set a new time "
+        "if it did not take place."
+    ),
+    DelayCause.NOT_CHECKED: "{first} has sent their work for {title}. Please check it this week.",
+    DelayCause.NOT_GIVEN: (
+        "{first} is waiting for a file or link from you for {title}. Please share it this week."
+    ),
+}
+# HR solves these another way, or there is nothing to chase.
+_NO_MESSAGE = {DelayCause.NO_BUDDY, DelayCause.CANNOT_SIGN_IN, DelayCause.SESSION_AHEAD}
+
+
+def words_for_step(task: TaskInstance, party: TaskParty, cause: DelayCause) -> str | None:
+    """A message about one late step that asks for exactly what is missing."""
+    if party not in REACHABLE or cause in _NO_MESSAGE:
+        return None
+    first, title = task.assignment.employee.full_name.split()[0], task.definition.title
+    mandatory = " This is mandatory." if task.definition.is_compliance else ""
+    if party == TaskParty.JOINER and cause == DelayCause.SENT_BACK:
+        return (
+            f"Hello {first}, changes were asked for on {title}. Please make them and send it "
+            f"again this week, and tell us if something is in your way.{mandatory}"
+        )
+    if party != TaskParty.JOINER and cause in _ASK:
+        return _ASK[cause].format(first=first, title=title) + mandatory
+    return words_for(task.assignment, [task], party)[1]
+
+
+def late_table(
+    session: Session, assignment: OnboardingAssignment, today: date
+) -> list[LateStepOut]:
+    """Every late step with its reason, who holds it up and what to send them."""
+    told: dict[tuple[str, TaskParty], datetime] = {}
+    for item in session.scalars(
+        select(Escalation)
+        .where(Escalation.assignment_id == assignment.id, Escalation.sent_at.is_not(None))
+        .order_by(Escalation.sent_at)
+    ):
+        told |= {(x, item.send_to): item.sent_at for x in item.task_ids if item.sent_at}
+    late = sorted(
+        assignment.tasks,
+        key=lambda t: (not t.definition.is_compliance, t.due_date, t.definition.position),
+    )
+    found = []
+    for task in late:
+        cause, owner = cause_of(task, today), waiting_on(task)
+        if cause is None or owner is None:
+            continue
+        found.append(
+            LateStepOut(
+                task_id=task.id,
+                cause=cause,
+                owner=owner,
+                owner_name=owner_name(owner, assignment),
+                days_late=(today - task.due_date).days,
+                message=words_for_step(task, owner, cause),
+                messaged_at=told.get((str(task.id), owner)),
+            )
+        )
+    return found
+
+
 def _about_check_in(assignment: OnboardingAssignment, survey: PulseSurvey) -> tuple[str, str]:
     first, day = assignment.employee.full_name.split()[0], survey.checkpoint_day
     if survey.visibility == SurveyVisibility.HR_CONFIDENTIAL:
@@ -198,6 +266,14 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
             same = [i for i in known if i.kind == kind and i.send_to == party]
             # Something HR already decided on does not come back unless a new step is late.
             decided = {x for i in same if i.decided_by is not None for x in i.task_ids}
+            # Nor does something HR has already written to them about by hand.
+            told = {
+                x
+                for i in known
+                if i.kind == EscalationKind.RAISED_BY_HR and i.send_to == party and i.sent_at
+                for x in i.task_ids
+            }
+            decided |= told
             theirs = [t for t in tasks if waiting_on(t) == party]
             new = [t for t in theirs if str(t.id) not in decided]
             still_open = False
@@ -212,9 +288,13 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
                     )
                     changes.settle.append((item, text))
                     continue
-                still_open = True
                 # HR's own words stay as they are. A draft made by rules follows the facts.
                 untouched = item.status == EscalationStatus.PENDING and item.source == "fallback"
+                if untouched and item.task_ids and told.issuperset(item.task_ids):
+                    who = owner_name(party, a)
+                    changes.settle.append((item, f"HR has already written to {who} about this."))
+                    continue
+                still_open = True
                 if untouched and new and {str(t.id) for t in new} != set(item.task_ids):
                     changes.rewrite.append((item, new))
             if new and not still_open:
@@ -488,20 +568,33 @@ def raise_item(
     session: Session, actor: Actor, assignment_id: uuid.UUID, body: EscalationIn, today: date
 ) -> Saved:
     assignment = one_joiner(session, actor, assignment_id)
-    check_recipient(assignment, body.send_to, today)
+    if body.task_id is None:
+        check_recipient(assignment, body.send_to, today)
+        steps = waits_on(assignment, body.send_to, today)
+    else:
+        steps = [t for t in assignment.tasks if t.id == body.task_id]
+        if not steps:
+            raise NotFoundError("That step was not found.")
+        if not is_overdue(steps[0], today) or waiting_on(steps[0]) != body.send_to:
+            raise ConflictError(
+                f"This step is no longer waiting on {owner_name(body.send_to, assignment)}. "
+                "Please refresh."
+            )
     item = Escalation(
         assignment_id=assignment.id,
         kind=EscalationKind.RAISED_BY_HR,
         send_to=body.send_to,
         reason=body.reason,
         message=body.message,
-        task_ids=[str(t.id) for t in waits_on(assignment, body.send_to, today)],
+        task_ids=[str(t.id) for t in steps],
         source="hr",
         updated_at=datetime.now(UTC),
     )
     session.add(item)
     session.flush()
     audit.record(session, actor, "escalation", item.id, "open", after={"kind": item.kind.value})
+    if body.send_now:
+        return approve(session, actor, item.id, item.message)
     return Saved(id=item.id, status=item.status)
 
 

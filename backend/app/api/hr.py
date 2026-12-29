@@ -178,7 +178,10 @@ def joiner(
         assignment = organisation.one_joiner(session, actor, assignment_id)
     found = escalations.for_joiner(session, assignment)
     write_to = escalations.recipients(assignment, settings.today())
-    return ok(organisation.joiner_detail(session, actor, assignment, settings, found, write_to))
+    late = escalations.late_table(session, assignment, settings.today())
+    return ok(
+        organisation.joiner_detail(session, actor, assignment, settings, found, write_to, late)
+    )
 
 
 @router.post("/joiners/{assignment_id}/invite")

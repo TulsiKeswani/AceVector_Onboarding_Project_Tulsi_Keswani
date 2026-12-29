@@ -294,6 +294,10 @@ class EscalationIn(RequestModel):
     send_to: TaskParty = TaskParty.MANAGER
     reason: ShortText
     message: LongText
+    # Set when the message is about one late step only.
+    task_id: uuid.UUID | None = None
+    # HR has read the words and sends them now, without a second approval.
+    send_now: bool = False
 
 
 class MessageIn(RequestModel):
@@ -302,6 +306,20 @@ class MessageIn(RequestModel):
 
 class ResolutionIn(RequestModel):
     note: LongText
+
+
+class LateStepOut(BaseModel):
+    """Why one step is late, and what HR can send to move it."""
+
+    task_id: uuid.UUID
+    cause: DelayCause
+    owner: TaskParty
+    owner_name: str
+    days_late: int
+    # Ready to send to `owner`. None when a message would not help, or the work is HR's own.
+    message: str | None
+    # When HR last wrote to `owner` about this step.
+    messaged_at: datetime | None
 
 
 class HrJoinerDetailOut(HrJoinerOut):
@@ -320,6 +338,8 @@ class HrJoinerDetailOut(HrJoinerOut):
     escalations: list[EscalationOut]
     can_write_to: list[RecipientOut]
     tasks: list[TaskOut]
+    # Mandatory steps first, then the latest.
+    late: list[LateStepOut]
     feedback_count: int
     support: list[SupportStatusOut]
     notes: list[HrNoteSentOut]
