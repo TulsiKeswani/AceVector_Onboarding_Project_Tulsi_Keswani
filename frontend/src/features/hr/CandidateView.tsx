@@ -31,6 +31,7 @@ import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 import { EscalationItem } from "./EscalationItem";
 import { PlannedCall, ScheduleCall } from "./HrCall";
 import { SentNotes } from "./HrNotesView";
+import { LateSteps } from "./LateSteps";
 import { NoteForm } from "./NoteForm";
 
 const tabs = {
@@ -209,44 +210,17 @@ function Timeline({ joiner, taskId }: { joiner: HrJoinerDetail; taskId: string |
 }
 
 function Alerts({ joiner }: { joiner: HrJoinerDetail }) {
-  const [drafting, setDrafting] = useState(false);
-  const late = joiner.tasks
-    .filter((t) => t.is_overdue)
-    .toSorted((a, b) => Number(b.is_compliance) - Number(a.is_compliance));
+  // The table already explains late steps, so only other reasons are listed after it.
+  const late = new Set(joiner.tasks.filter((t) => t.is_overdue).map((t) => t.title));
+  const others = joiner.signals.filter(
+    ({ tasks }) => tasks.length === 0 || tasks.some((title) => !late.has(title)),
+  );
   return (
     <>
-      <Card title="Overdue steps">
-        {late.length === 0 ? (
-          <Empty>Nothing is overdue.</Empty>
-        ) : (
-          <>
-            <ul className="mb-4 space-y-2">
-              {late.map((task) => (
-                <li
-                  key={task.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-l-4 border-bad bg-bad-soft px-4 py-3"
-                >
-                  <span>
-                    <span className="block font-medium">{task.title}</span>
-                    <span className="block text-sm">Was due {shortDate(task.due_date)}</span>
-                  </span>
-                  <span className="flex items-center gap-3">
-                    {task.is_compliance && <Badge tone="bad">Mandatory</Badge>}
-                    <Link to={`?task=${task.id}`} className="font-semibold text-brand underline">
-                      Open step
-                    </Link>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Button onClick={() => setDrafting(true)}>Draft escalation</Button>
-          </>
-        )}
-        {drafting && <DraftEscalation joiner={joiner} onClose={() => setDrafting(false)} />}
-      </Card>
-      {joiner.signals.length > 0 && (
-        <Card title="Why they may need help">
-          <Signals signals={joiner.signals} />
+      <LateSteps joiner={joiner} />
+      {others.length > 0 && (
+        <Card title="Other reasons they may need help">
+          <Signals signals={others} />
         </Card>
       )}
       <h2 className="text-lg font-semibold">Escalations</h2>

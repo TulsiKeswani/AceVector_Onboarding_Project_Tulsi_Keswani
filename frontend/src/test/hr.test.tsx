@@ -224,6 +224,17 @@ const detail: HrJoinerDetail = {
       actions: ["complete"],
     },
   ],
+  late: [
+    {
+      task_id: "t1",
+      cause: "no_time",
+      owner: "manager",
+      owner_name: "Ananya Sharma",
+      days_late: 7,
+      message: "Set Up Workspace for Sneha has no time yet. Please set one this week.",
+      messaged_at: null,
+    },
+  ],
   feedback_count: 1,
   support: [{ id: "s1", type: "one_on_one", status: "open", scheduled_at: null, created_at: "2026-01-20T10:00:00Z", message: null }],
   notes: [],
@@ -1070,4 +1081,62 @@ test("when only HR or IT is late, there is nobody to write to", async () => {
   const drawer = within(await screen.findByRole("dialog"));
   expect(drawer.getByText(/waiting on HR or IT/)).toBeVisible();
   expect(drawer.queryByRole("textbox")).not.toBeInTheDocument();
+});
+
+test("a late step says why, who holds it up, and sends them one ready message", async () => {
+  const { user, calls } = open("/hr/candidates/a1?tab=alerts", {
+    ...routes,
+    "POST /hr/joiners/a1/escalations": { id: "x9", status: "sent" },
+  });
+  const row = within(await screen.findByRole("row", { name: /Set Up Workspace/ }));
+  expect(row.getByText("No time set for the session")).toBeVisible();
+  expect(row.getByText("Ananya Sharma")).toBeVisible();
+  expect(row.getByText("Ask Ananya to set a time.")).toBeVisible();
+  await user.click(row.getByRole("button", { name: /Send message/ }));
+  const drawer = within(await screen.findByRole("dialog"));
+  // Nothing is sent before HR has read it.
+  expect(calls("POST")).toHaveLength(0);
+  await user.type(drawer.getByRole("textbox"), " Thanks!");
+  await user.click(drawer.getByRole("button", { name: "Send to Ananya" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toMatchObject({
+    send_to: "manager",
+    task_id: "t1",
+    send_now: true,
+    message: "Set Up Workspace for Sneha has no time yet. Please set one this week. Thanks!",
+  });
+});
+
+test("reasons the table already gives are not repeated under it", async () => {
+  const signals = [
+    { code: "others_overdue" as const, detail: "Waiting on others", tasks: ["Set Up Workspace"], task_ids: [] },
+    { code: "support_suggested" as const, detail: "A manager check-in may help", tasks: [], task_ids: [] },
+  ];
+  open("/hr/candidates/a1?tab=alerts", { ...routes, "GET /hr/joiners/a1": { ...detail, signals } });
+  expect(await screen.findByText("A manager check-in may help")).toBeVisible();
+  expect(screen.queryByText("Waiting on others")).toBeNull();
+});
+
+test("each late step offers what solves it, not always a message", async () => {
+  const step = detail.tasks[0]!;
+  const base = { ...detail.late[0]!, message: null };
+  const late = [
+    { ...base, task_id: "a", cause: "no_buddy" as const },
+    { ...base, task_id: "b", cause: "cannot_sign_in" as const, owner: "joiner" as const },
+    { ...base, task_id: "c", cause: "not_started" as const, owner: "it" as const, owner_name: "IT support" },
+    { ...detail.late[0]!, task_id: "d", messaged_at: "2026-01-20T10:00:00Z" },
+  ];
+  const tasks = late.map(({ task_id }) => ({ ...step, id: task_id, title: `Step ${task_id}` }));
+  const { user } = open("/hr/candidates/a1?tab=alerts", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, late, tasks },
+  });
+  expect(await screen.findByRole("button", { name: "Choose a buddy: Step a" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Welcome email: Step b" })).toBeVisible();
+  expect(screen.getByText("Ask IT to finish it, then mark it as done.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send again: Step d" })).toBeVisible();
+  // The step opens beside the table, with what HR can do.
+  await user.click(screen.getByRole("button", { name: "Open step: Step c" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.getByRole("button", { name: "Mark as complete" })).toBeVisible();
 });

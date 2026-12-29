@@ -749,6 +749,18 @@ export interface SentNote {
   read: boolean;
 }
 
+/** Why one step is late, and what HR can send to move it. */
+export interface LateStep {
+  task_id: string;
+  cause: DelayCause;
+  owner: Party;
+  owner_name: string;
+  days_late: number;
+  /** Ready to send. Null when a message would not help, or the work is HR's own. */
+  message: string | null;
+  messaged_at: string | null;
+}
+
 export interface HrJoinerDetail extends HrJoiner {
   /** What the manager gave them, newest first. */
   can_share_files: boolean;
@@ -765,6 +777,8 @@ export interface HrJoinerDetail extends HrJoiner {
   /** Empty when only HR or IT has something late. */
   can_write_to: Recipient[];
   tasks: Task[];
+  /** Mandatory steps first, then the latest. */
+  late: LateStep[];
   feedback_count: number;
   support: (Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at"> & {
     /** Only for a request to IT or HR. */
