@@ -89,6 +89,15 @@ def test_overview_matches_the_sample_joiners(hr):
     assert data["without_buddy"] == 0
     assert [p["phase"] for p in data["phases"]] == ["pre_joining", "onboarding", "post_onboarding"]
     assert sum(p["total"] for p in data["phases"]) == 110
+    plans = {j["assignment_id"]: j for j in hr.data("/hr/joiners?limit=100")}
+    for n, stage in enumerate(data["phases"]):
+        people = stage["people"]
+        assert len(people) == 5
+        for key in ("completed", "total"):
+            assert sum(p[key] for p in people) == stage[key]
+            assert all(p[key] == plans[p["assignment_id"]]["phases"][n][key] for p in people)
+        remaining = [p["total"] - p["completed"] for p in people]
+        assert remaining == sorted(remaining, reverse=True)
     departments = {d["name"]: d for d in data["departments"]}
     assert {n: d["joiners"] for n, d in departments.items()} == {
         "Customer Success": 1,

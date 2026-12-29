@@ -131,6 +131,20 @@ class FeedbackInsightOut(BaseModel):
     joiners_without: int
 
 
+class PersonStepsOut(BaseModel):
+    assignment_id: uuid.UUID
+    full_name: str
+    completed: int
+    total: int
+
+
+class StageStepsOut(PhaseProgressOut):
+    """One stage of everyone's plan. The people add up to its totals."""
+
+    # Most steps remaining first.
+    people: list[PersonStepsOut]
+
+
 class OverviewOut(BaseModel):
     active_joiners: int
     completion_percent: int
@@ -139,7 +153,7 @@ class OverviewOut(BaseModel):
     overdue: int
     overdue_by_owner: list[OwnerCountOut]
     without_buddy: int
-    phases: list[PhaseProgressOut]
+    phases: list[StageStepsOut]
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
