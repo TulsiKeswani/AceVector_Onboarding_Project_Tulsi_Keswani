@@ -643,6 +643,13 @@ export interface Template extends TemplateSummary {
   tasks: TemplateTask[];
 }
 
+export interface PersonSteps {
+  assignment_id: string;
+  full_name: string;
+  completed: number;
+  total: number;
+}
+
 export interface PhaseProgress {
   phase: Phase;
   completed: number;
@@ -686,7 +693,8 @@ export interface Overview {
   overdue: number;
   overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
   without_buddy: number;
-  phases: PhaseProgress[];
+  /** People with the most steps remaining come first. */
+  phases: (PhaseProgress & { people: PersonSteps[] })[];
   departments: {
     id: string;
     name: string;

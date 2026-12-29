@@ -36,7 +36,17 @@ const overview: Overview = {
   overdue: 8,
   overdue_by_owner: [{ owner: "it", tasks: 1, joiners: 1 }],
   without_buddy: 1,
-  phases: [{ phase: "onboarding", completed: 6, total: 12 }],
+  phases: [
+    {
+      phase: "onboarding",
+      completed: 6,
+      total: 12,
+      people: [
+        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6 },
+        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6 },
+      ],
+    },
+  ],
   departments: [
     {
       id: "d1",
@@ -601,8 +611,20 @@ test("Home shows how many people are in each stage", async () => {
   expect(screen.getByRole("link", { name: /Post-boarding, from day 31: 1 person/ })).toBeVisible();
   // How much of each stage everyone together has done. A stage without steps has no percentage.
   expect(screen.getByText("50%")).toBeVisible();
-  expect(screen.getByText(/^6 of 12/)).toBeVisible();
+  expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
   expect(screen.getAllByText("No steps")).toHaveLength(2);
+});
+
+test("a stage opens who has done how much, and a name opens the tracker", async () => {
+  const { user } = open("/hr", routes);
+  await user.click(await screen.findByRole("button", { name: /Onboarding.*6 remaining/ }));
+  const list = within(await screen.findByRole("dialog", { name: "Onboarding steps" }));
+  const rows = list.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Sneha Iyer1 done5 remaining");
+  expect(rows[1]).toHaveTextContent("Kabir Malhotra5 done1 remaining");
+  await user.click(list.getByRole("link", { name: "Sneha Iyer" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Sneha Iyer" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("the rating comes with likely reasons, and never says how many people chose one", async () => {
