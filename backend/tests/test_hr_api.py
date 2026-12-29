@@ -99,9 +99,10 @@ def test_overview_matches_the_sample_joiners(hr):
             assert all(p[key] == plans[p["assignment_id"]]["phases"][n][key] for p in people)
         remaining = [p["total"] - p["completed"] for p in people]
         assert remaining == sorted(remaining, reverse=True)
+        # Nobody moves on while a step of an earlier stage is open.
         for p in people:
             before = plans[p["assignment_id"]]["phases"][:n]
-            assert p["earlier_open"] == sum(b["total"] - b["completed"] for b in before)
+            assert all(b["completed"] == b["total"] for b in before)
     # Nobody is in two stages at once, and nobody is left out.
     everyone = [p["assignment_id"] for stage in data["phases"] for p in stage["people"]]
     assert sorted(everyone) == sorted(plans)
@@ -170,7 +171,9 @@ def test_joiners_can_be_searched_and_filtered(hr):
     assert names("search=sneha") == {"Sneha Iyer"}
     assert names("search=ananya") == {"Sneha Iyer", "Rohan Gupta"}
     assert names("department=Technology") == {"Aarav Mehta", "Priya Nair"}
-    assert names("phase=post_onboarding") == {"Aarav Mehta", "Rohan Gupta"}
+    assert names("phase=post_onboarding") == {"Rohan Gupta"}
+    # Day 37, with onboarding steps still open.
+    assert "Aarav Mehta" in names("phase=onboarding")
     assert names("band=delayed") == {"Sneha Iyer"}
     assert names("search=100%25_") == set()
     page = hr.get("/api/hr/joiners?limit=2&offset=4").json()

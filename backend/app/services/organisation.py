@@ -184,17 +184,15 @@ def _phases(tasks: Sequence[TaskInstance]) -> list[PhaseProgressOut]:
 def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
     """How far the people in each stage are with it. Everyone is in exactly one stage."""
     people: dict[Phase, list[PersonStepsOut]] = {phase: [] for phase in Phase}
-    order = list(Phase)
     for a in joiners:
-        now = phase_for(current_day(a.joining_date, today))
-        at, phases = order.index(now), _phases(a.tasks)
+        now = phase_for(a.tasks, current_day(a.joining_date, today))
+        steps = next(p for p in _phases(a.tasks) if p.phase == now)
         people[now].append(
             PersonStepsOut(
                 assignment_id=a.id,
                 full_name=a.employee.full_name,
-                completed=phases[at].completed,
-                total=phases[at].total,
-                earlier_open=sum(p.total - p.completed for p in phases[:at]),
+                completed=steps.completed,
+                total=steps.total,
             )
         )
     return [
@@ -202,10 +200,7 @@ def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
             phase=phase,
             completed=sum(p.completed for p in group),
             total=sum(p.total for p in group),
-            people=sorted(
-                group,
-                key=lambda p: (p.completed - p.total, -p.earlier_open, p.full_name.casefold()),
-            ),
+            people=sorted(group, key=lambda p: (p.completed - p.total, p.full_name.casefold())),
         )
         for phase, group in people.items()
     ]
@@ -369,7 +364,6 @@ def overview(
     minimum = settings.survey_min_cohort
     surveys, averages = _surveys(groups, minimum, _reasons(joiners, set(given), minimum, today))
     owners = overdue_by_owner(joiners, today)
-    stages = Counter(stage_for(current_day(a.joining_date, today)) for a in joiners)
     return OverviewOut(
         active_joiners=len(joiners),
         completion_percent=completion_percent(tasks),
@@ -388,7 +382,6 @@ def overview(
         feedback=FeedbackInsightOut(
             given=sum(given.values()), joiners=len(given), joiners_without=len(joiners) - len(given)
         ),
-        stages={stage: stages[stage] for stage in Stage},
         daily_progress=_daily_progress(joiners, settings),
         pulse_alerts=pulse_alerts,
         pending_escalations=pending,
@@ -423,7 +416,7 @@ def joiner_row(
         buddy_name=assignment.buddy.full_name if assignment.buddy else None,
         joining_date=assignment.joining_date,
         current_day=day,
-        phase=phase_for(day),
+        phase=phase_for(tasks, day),
         stage=stage_for(day),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),

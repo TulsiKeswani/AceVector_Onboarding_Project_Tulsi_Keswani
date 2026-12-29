@@ -33,19 +33,12 @@ function StagePeople({ data }: { data: Overview }) {
       }
       row={(p) => (
         <li key={p.assignment_id} className={`${line} py-3`}>
-          <span className="min-w-0">
-            <Link
-              to={`/hr/candidates/${p.assignment_id}`}
-              className="font-semibold break-words text-brand underline-offset-4 hover:underline"
-            >
-              {p.full_name}
-            </Link>
-            {p.earlier_open > 0 && (
-              <span className="block text-sm text-muted">
-                Also {count(p.earlier_open, "step")} left from before this stage
-              </span>
-            )}
-          </span>
+          <Link
+            to={`/hr/candidates/${p.assignment_id}`}
+            className="font-semibold break-words text-brand underline-offset-4 hover:underline"
+          >
+            {p.full_name}
+          </Link>
           <span className="text-right tabular-nums">
             {p.completed}
             <span className="sr-only"> done</span>
@@ -60,44 +53,37 @@ function StagePeople({ data }: { data: Overview }) {
   );
 }
 
+const phases: Phase[] = ["pre_joining", "onboarding", "post_onboarding"];
+
 /** How many people are in each stage, and how much of that stage they have done. */
 export function Stages({ data }: { data: Overview }) {
-  const { stages } = data;
   const { set } = useFilters(["list"]);
-  const people: [Phase, number, string][] = [
-    ["pre_joining", stages.pre_joining, "before the first day"],
-    ["onboarding", stages.day_1_15 + stages.day_16_30, "day 1 to 30"],
-    ["post_onboarding", stages.day_31_60 + stages.day_61_90 + stages.after_90, "from day 31"],
-  ];
-  const done = (phase: Phase) => {
-    const stage = data.phases.find((p) => p.phase === phase);
-    const { completed = 0, total = 0, people: here = [] } = stage ?? {};
-    return { completed, total, empty: here.length === 0, percent: total ? Math.round((100 * completed) / total) : null };
-  };
+  const rows = phases.map((phase) => {
+    const { completed = 0, total = 0, people = [] } = data.phases.find((p) => p.phase === phase) ?? {};
+    const percent = total ? Math.round((100 * completed) / total) : null;
+    return { phase, completed, total, percent, people: people.length };
+  });
   return (
     <ChartCard
       title="Where people are"
       table={{
         columns: ["Stage", "People", "Steps done"],
-        rows: people.map(([phase, number, when]) => {
-          const { completed, total } = done(phase);
-          return [`${processName[phase]}, ${when}`, number, `${completed} of ${total}`];
-        }),
+        rows: rows.map((r) => [processName[r.phase], r.people, `${r.completed} of ${r.total}`]),
       }}
     >
       <Columns
-        max={countScale(people.map(([, number]) => number))}
-        items={people.map(([phase, number, when]) => ({
-          label: processName[phase],
-          values: [number],
-          to: `/hr/candidates?phase=${phase}`,
-          tip: `${processName[phase]}, ${when}: ${count(number, "person").replace("persons", "people")}`,
+        max={countScale(rows.map((r) => r.people))}
+        items={rows.map((r) => ({
+          label: processName[r.phase],
+          values: [r.people],
+          to: `/hr/candidates?phase=${r.phase}`,
+          tip: `${processName[r.phase]}: ${count(r.people, "person").replace("persons", "people")}`,
         }))}
       />
       <h3 className="mt-5 mb-2 font-semibold">Steps done in their stage</h3>
       <ul className="-mx-2">
-        {people.map(([phase]) => {
-          const { completed, total, percent, empty } = done(phase);
+        {rows.map(({ phase, completed, total, percent, people }) => {
+          const empty = people === 0;
           return (
             <li key={phase}>
               <button

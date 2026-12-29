@@ -42,8 +42,8 @@ const overview: Overview = {
       completed: 6,
       total: 12,
       people: [
-        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6, earlier_open: 2 },
-        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6, earlier_open: 0 },
+        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6 },
+        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6 },
       ],
     },
   ],
@@ -80,14 +80,6 @@ const overview: Overview = {
     { theme: "missing_support", named: false, joiners: 1 },
   ] },
   feedback: { given: 1, joiners: 1, joiners_without: 4 },
-  stages: {
-    pre_joining: 0,
-    day_1_15: 3,
-    day_16_30: 1,
-    day_31_60: 0,
-    day_61_90: 1,
-    after_90: 0,
-  },
   daily_progress: [
     { day: "2026-01-19", percent: 58, planned: 66, joiners: 4 },
     { day: "2026-01-20", percent: 61, planned: 69, joiners: 5 },
@@ -606,9 +598,9 @@ test("the departments page says who is behind, why, and who the steps wait on", 
 
 test("Home shows how many people are in each stage", async () => {
   open("/hr", routes);
-  const link = await screen.findByRole("link", { name: /Onboarding, day 1 to 30: 4 people/ });
+  const link = await screen.findByRole("link", { name: /Onboarding: 2 people/ });
   expect(link).toHaveAttribute("href", "/hr/candidates?phase=onboarding");
-  expect(screen.getByRole("link", { name: /Post-boarding, from day 31: 1 person/ })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Post-boarding: 0 people/ })).toBeVisible();
   // How much of their stage the people in it have done.
   expect(screen.getByText("50%")).toBeVisible();
   expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
@@ -620,7 +612,7 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
   await user.click(await screen.findByRole("button", { name: /Onboarding.*6 remaining/ }));
   const list = within(await screen.findByRole("dialog", { name: "Onboarding steps" }));
   const rows = list.getAllByRole("listitem");
-  expect(rows[0]).toHaveTextContent("Sneha IyerAlso 2 steps left from before this stage1 done5 remaining");
+  expect(rows[0]).toHaveTextContent("Sneha Iyer1 done5 remaining");
   expect(rows[1]).toHaveTextContent("Kabir Malhotra5 done1 remaining");
   await user.click(list.getByRole("link", { name: "Sneha Iyer" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Sneha Iyer" })).toBeVisible();

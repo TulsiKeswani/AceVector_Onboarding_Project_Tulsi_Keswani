@@ -201,5 +201,3 @@ def test_candidates_can_be_found_by_role_stage_email_and_late_work(hr):
     assert names("stage=day_61_90") == {"Rohan Gupta"}
     assert "Sneha Iyer" in names("overdue=true")
     assert "Sneha Iyer" not in names("overdue=false")
-    stages = hr.data("/hr/overview")["stages"]
-    assert (stages["day_1_15"], stages["day_31_60"], stages["pre_joining"]) == (3, 1, 0)

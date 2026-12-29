@@ -649,8 +649,6 @@ export interface PersonSteps {
   /** Steps of the stage they are in now. */
   completed: number;
   total: number;
-  /** Steps of earlier stages that are still open. */
-  earlier_open: number;
 }
 
 export interface PhaseProgress {
@@ -696,7 +694,7 @@ export interface Overview {
   overdue: number;
   overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
   without_buddy: number;
-  /** Each person is only in the stage they have reached. Most steps remaining first. */
+  /** Everyone is in one stage, until its steps are done. Most steps remaining first. */
   phases: (PhaseProgress & { people: PersonSteps[] })[];
   departments: {
     id: string;
@@ -719,7 +717,6 @@ export interface Overview {
   }[];
   surveys: { responses: number; min_responses: number; average: number | null; reasons: RatingReason[] };
   feedback: { given: number; joiners: number; joiners_without: number };
-  stages: Record<Stage, number>;
   /** Share of all running plans done at the end of each day, oldest first. */
   daily_progress: DayProgress[];
   pulse_alerts: number;

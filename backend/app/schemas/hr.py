@@ -137,8 +137,6 @@ class PersonStepsOut(BaseModel):
     # Steps of the stage they are in now.
     completed: int
     total: int
-    # Steps of earlier stages that are still open.
-    earlier_open: int
 
 
 class StageStepsOut(PhaseProgressOut):
@@ -160,7 +158,6 @@ class OverviewOut(BaseModel):
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
-    stages: dict[Stage, int]
     # Oldest first.
     daily_progress: list[DayProgressOut]
     # Open items about low check-ins that joiners chose to show HR.
