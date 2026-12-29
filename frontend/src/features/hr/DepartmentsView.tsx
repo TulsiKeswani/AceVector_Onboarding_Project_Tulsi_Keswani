@@ -163,13 +163,13 @@ export function DepartmentsView() {
               ) : (
                 <p className="text-lg">Every department is on time.</p>
               )}
+              <Trends data={data} />
               {late.map((d) => (
                 <Row key={d.id} department={d} />
               ))}
               {late.length > 0 && onTime.length > 0 && (
                 <p className="text-muted">No late steps in {onTime.map((d) => d.name).join(", ")}.</p>
               )}
-              <Trends data={data} />
             </div>
           );
         }}
