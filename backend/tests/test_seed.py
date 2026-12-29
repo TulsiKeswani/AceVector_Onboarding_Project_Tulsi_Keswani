@@ -94,6 +94,40 @@ def test_seed_twice_adds_nothing(session, settings):
     assert counts() == before
 
 
+def test_sample_joiners_from_before_get_the_steps_they_lack(session, settings, assignment):
+    lacking = ("support_directory", "week4_cohort")
+    someone = assignment("Kabir Malhotra")
+    for task in [t for a in _all(session) for t in a.tasks if t.definition.key in lacking]:
+        session.delete(task)
+    # Not one of the sample people any more, so their running plan stays as it is.
+    someone.employee.email = "someone@example.com"
+    session.flush()
+    session.expire_all()
+    kept = {t.id: (t.status, t.session_at) for a in _all(session) for t in a.tasks}
+
+    seed(session, settings)
+    session.expire_all()
+    plans = {a.employee.email: a for a in _all(session)}
+    assert len(plans.pop("someone@example.com").tasks) == 20
+    assert {len(a.tasks) for a in plans.values()} == {22}
+    after = {t.id: (t.status, t.session_at) for a in _all(session) for t in a.tasks}
+    assert kept.items() <= after.items()
+    done = {
+        (a.employee.full_name, t.definition.key): t
+        for a in _all(session)
+        for t in a.tasks
+        if t.definition.key in lacking and t.status == TaskStatus.COMPLETED
+    }
+    assert ("Sneha Iyer", "support_directory") in done
+    assert ("Sneha Iyer", "week4_cohort") not in done
+    cohort = done["Aarav Mehta", "week4_cohort"]
+    assert cohort.session_at and cohort.completed_at and cohort.completed_by
+
+
+def _all(session):
+    return session.scalars(select(OnboardingAssignment)).all()
+
+
 def test_demo_data_is_refused_in_production(session, settings):
     production = settings.model_copy(update={"app_env": "production"})
     with pytest.raises(SystemExit):

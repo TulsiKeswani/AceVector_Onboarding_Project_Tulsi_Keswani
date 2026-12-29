@@ -5,6 +5,7 @@ python -m app.seed --catalog-only  templates and resources only (for production)
 """
 
 import argparse
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -36,12 +37,14 @@ from app.models.enums import (
     TaskStatus,
     UserRole,
 )
+from app.services import audit
 from app.services.alerts import sync_alert
 from app.services.catalog import load_catalog, sync_catalog
 from app.services.guides import sync_guides
 from app.services.progress import SET_TIME_BEFORE, due_date_for
 from app.services.provisioning import NewJoiner, provision
 from app.services.risk import assess
+from app.services.templates import current_tasks
 
 DEMO_FILE = Path(__file__).resolve().parent / "data" / "demo_people.json"
 SEED_LOCK = 90_2026
@@ -121,13 +124,13 @@ class DemoData(_Strict):
 
 
 def _set_sessions(
-    assignment: OnboardingAssignment, spec: JoinerSpec, sessions: SessionSpec, settings: Settings
+    tasks: Iterable[TaskInstance], spec: JoinerSpec, sessions: SessionSpec, settings: Settings
 ) -> None:
     """Everything due by now, or in the next few days, was given a time on its due date."""
     zone, soon = ZoneInfo(settings.app_timezone), settings.today() + SET_TIME_BEFORE
     # Someone who has started has been to the session, whatever the time is now.
     been = {*spec.completed, *spec.in_progress, *spec.submitted}
-    for task in assignment.tasks:
+    for task in tasks:
         definition = task.definition
         if (
             definition.needs_session
@@ -153,6 +156,53 @@ def _finisher(task: TaskInstance, assignment: OnboardingAssignment, hr: User) ->
     return hr
 
 
+def _complete(
+    task: TaskInstance, assignment: OnboardingAssignment, hr: User, now: datetime
+) -> None:
+    task.status = TaskStatus.COMPLETED
+    task.completed_at = min(datetime.combine(task.due_date, time(12), UTC), now)
+    task.completed_by = _finisher(task, assignment, hr).id
+    if task.definition.requires_review:
+        task.submitted_at = task.completed_at
+
+
+def _add_missing_steps(
+    session: Session, spec: JoinerSpec, employee: User, hr: User, data: DemoData, settings: Settings
+) -> None:
+    """Sample joiners added before the plan had all its steps get the ones they lack.
+
+    Only for the people in the sample file. The running plan of anyone else never changes.
+    """
+    assignment = session.scalar(
+        select(OnboardingAssignment).where(OnboardingAssignment.employee_id == employee.id)
+    )
+    if assignment is None or assignment.template.key != spec.template:
+        return
+    ours = {task.key for task in load_catalog().shared_tasks}
+    have = {task.definition.key for task in assignment.tasks}
+    added = [
+        TaskInstance(definition=step, due_date=due_date_for(assignment.joining_date, step.due_day))
+        for step in current_tasks(session, assignment.template)
+        if step.key in ours - have
+    ]
+    if not added:
+        return
+    _set_sessions(added, spec, data.sessions, settings)
+    for task in added:
+        if task.definition.key in spec.completed:
+            _complete(task, assignment, hr, datetime.now(UTC))
+    assignment.tasks.extend(added)
+    audit.record(
+        session,
+        Actor.from_user(hr),
+        "assignment",
+        assignment.id,
+        "sample_steps_added",
+        after={"steps": [task.definition.key for task in added]},
+    )
+    session.flush()
+
+
 def _apply_history(
     session: Session, assignment: OnboardingAssignment, spec: JoinerSpec, hr: User, now: datetime
 ) -> None:
@@ -162,12 +212,7 @@ def _apply_history(
         return min(datetime.combine(day, time(12), UTC), now)
 
     for key in spec.completed:
-        task = tasks[key]
-        task.status = TaskStatus.COMPLETED
-        task.completed_at = noon(task.due_date)
-        task.completed_by = _finisher(task, assignment, hr).id
-        if task.definition.requires_review:
-            task.submitted_at = task.completed_at
+        _complete(tasks[key], assignment, hr, now)
     for key in spec.in_progress:
         tasks[key].status = TaskStatus.IN_PROGRESS
     for key, note in spec.submitted.items():
@@ -255,6 +300,7 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
     now = datetime.now(UTC)
     for spec in data.joiners:
         if spec.email in users:
+            _add_missing_steps(session, spec, users[spec.email], hr, data, settings)
             continue
         assignment = provision(
             session,
@@ -269,7 +315,7 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
                 joining_date=settings.today() - timedelta(days=spec.current_day - 1),
             ),
         )
-        _set_sessions(assignment, spec, data.sessions, settings)
+        _set_sessions(assignment.tasks, spec, data.sessions, settings)
         _apply_history(session, assignment, spec, hr, now)
         readiness = assess(assignment.tasks, assignment.surveys, now, settings.app_timezone)
         sync_alert(session, assignment, readiness, now)
