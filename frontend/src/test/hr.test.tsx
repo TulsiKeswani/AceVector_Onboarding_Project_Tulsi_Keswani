@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
 import type {
   Brief,
@@ -15,7 +15,11 @@ import type {
   Today,
   WorkItem,
 } from "../api/types";
+import { hrStops } from "../features/hr/tourStops";
 import { type Reply, open, reply } from "./open";
+
+// The first visit has its own test.
+beforeEach(() => localStorage.setItem("tour-seen:h1", "yes"));
 
 const me: Me = {
   id: "h1",
@@ -451,6 +455,32 @@ const routes: Record<string, Reply> = {
 };
 
 const sentBody = (call: [string, RequestInit]) => JSON.parse(call[1].body as string);
+
+test("HR is shown around on the first visit, with what AI does and how to use it", async () => {
+  localStorage.clear();
+  const { user } = open("/hr", routes);
+  const tour = within(await screen.findByRole("dialog"));
+  const seen: Record<string, boolean> = {};
+  for (;;) {
+    const title = tour.getByRole("heading").textContent!;
+    seen[title] = tour.queryByText("AI helps you here") !== null;
+    if (tour.queryByRole("button", { name: "Start" })) break;
+    await user.click(tour.getByRole("button", { name: "Next" }));
+  }
+  expect(Object.keys(seen).filter((title) => seen[title])).toEqual([
+    "Start with this brief",
+    "Candidates",
+    "Escalations",
+    "Templates",
+    "Ask a question",
+  ]);
+  // Every stop points at something that is really on the page.
+  expect(Object.keys(seen)).toHaveLength(hrStops.length);
+  await user.click(tour.getByRole("button", { name: "Start" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show me around" }));
+  expect(screen.getByRole("dialog")).toBeVisible();
+});
 
 test("home shows what needs HR first, then what is coming", async () => {
   open("/", { ...routes, "POST /hr/today/brief": written });

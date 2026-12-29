@@ -50,6 +50,7 @@ function Brief({ today }: { today: Today }) {
   const showNote = note !== "" && !ai.isFetching;
   return (
     <section
+      data-tour="brief"
       aria-label="Today's brief"
       className="flex flex-col rounded-xl bg-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
     >
@@ -142,7 +143,7 @@ function Figures({ today }: { today: Today }) {
   const missed = stuck.filter((s) => s.sessions.length > 0).length;
   const oldest = most(stuck.map((s) => s.days_late));
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div data-tour="figures" className="grid grid-cols-2 gap-4">
       <Figure
         label="On track"
         value={
@@ -408,7 +409,7 @@ function HowPeopleAre() {
   return (
     <Loaded query={useOverview()}>
       {(data) => (
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div data-tour="people" className="grid gap-4 lg:grid-cols-3">
           <Stages data={data} />
           <Rating data={data} />
         </div>
@@ -417,7 +418,13 @@ function HowPeopleAre() {
   );
 }
 
-export function HomeView({ actions }: { actions: ReactNode }) {
+export function HomeView({ actions, tour }: {
+  actions: ReactNode;
+  /** Shown over the page once all of it is there. */
+  tour: ReactNode;
+}) {
+  const settled = !useOverview().isPending;
+  const { values } = useFilters(["list"]);
   return (
     <Loaded query={useToday()}>
       {(today) => (
@@ -434,7 +441,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                 <Brief today={today} />
                 <Figures today={today} />
               </div>
-              <div className="grid gap-4 lg:grid-cols-3">
+              <div data-tour="lists" className="grid gap-4 lg:grid-cols-3">
                 <List
                   name="needs"
                   title="Needs you"
@@ -455,6 +462,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
               <OpenList today={today} />
             </>
           )}
+          {settled && !values.list && tour}
         </div>
       )}
     </Loaded>

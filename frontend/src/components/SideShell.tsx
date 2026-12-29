@@ -34,6 +34,7 @@ export function SideShell({ me, tabs, onAsk, children }: {
               key={to}
               to={to}
               end={end}
+              data-tour={`tab:${to}`}
               className={({ isActive }) =>
                 `flex shrink-0 items-center gap-2 border-b-3 px-3 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-white lg:gap-3 lg:rounded-r-xl lg:border-b-0 lg:border-l-3 lg:py-3 lg:text-base ${isActive ? "border-ace-red bg-white/12" : "border-transparent text-white/80 hover:bg-white/8 hover:text-white"}`
               }
@@ -52,6 +53,7 @@ export function SideShell({ me, tabs, onAsk, children }: {
           {onAsk && (
             <button
               type="button"
+              data-tour="ask"
               onClick={onAsk}
               className={`${small} bg-white text-ace-petrol hover:bg-ace-soft focus-visible:outline-white`}
             >
