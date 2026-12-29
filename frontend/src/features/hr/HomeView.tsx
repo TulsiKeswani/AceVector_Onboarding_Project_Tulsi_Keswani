@@ -8,6 +8,7 @@ import type { ComingUp, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, causeName, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
 import { FullList } from "../../components/FullList";
+import { Rating, Stages } from "./People";
 import { useFilters } from "./useFilters";
 
 /** Rows on the page itself, however long the list is. */
@@ -403,6 +404,19 @@ function Behind() {
   );
 }
 
+function HowPeopleAre() {
+  return (
+    <Loaded query={useOverview()}>
+      {(data) => (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Stages stages={data.stages} />
+          <Rating data={data} />
+        </div>
+      )}
+    </Loaded>
+  );
+}
+
 export function HomeView({ actions }: { actions: ReactNode }) {
   return (
     <Loaded query={useToday()}>
@@ -437,6 +451,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                   row={weekRow(today.day)}
                 />
               </div>
+              <HowPeopleAre />
               <OpenList today={today} />
             </>
           )}

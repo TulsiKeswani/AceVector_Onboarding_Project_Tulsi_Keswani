@@ -669,6 +669,15 @@ export interface DayProgress {
   joiners: number;
 }
 
+/** Something that may lower the check-in scores. */
+export interface RatingReason {
+  theme: Exclude<Blocker, "none">;
+  /** Enough joiners chose it in a check-in. How many is never said. */
+  named: boolean;
+  /** Joiners whose plan shows it, from work records alone. */
+  joiners: number;
+}
+
 export interface Overview {
   active_joiners: number;
   completion_percent: number;
@@ -697,7 +706,7 @@ export interface Overview {
     /** Oldest first. */
     daily_progress: DayProgress[];
   }[];
-  surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
+  surveys: { responses: number; min_responses: number; average: number | null; reasons: RatingReason[] };
   feedback: { given: number; joiners: number; joiners_without: number };
   stages: Record<Stage, number>;
   /** Share of all running plans done at the end of each day, oldest first. */

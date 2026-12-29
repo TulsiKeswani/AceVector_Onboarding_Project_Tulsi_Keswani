@@ -1,4 +1,4 @@
-import type { Band, Blocker, CallStatus, DelayCause, Intervention, Party, Phase, Stage, TaskStatus, Visibility } from "../api/types";
+import type { Band, Blocker, CallStatus, DelayCause, Intervention, Party, Phase, TaskStatus, Visibility } from "../api/types";
 
 export const stageName: Record<Phase, string> = {
   pre_joining: "Before joining",
@@ -6,13 +6,11 @@ export const stageName: Record<Phase, string> = {
   post_onboarding: "Day 31 to 90",
 };
 
-export const dayStageName: Record<Stage, string> = {
-  pre_joining: "Before joining",
-  day_1_15: "Day 1–15",
-  day_16_30: "Day 16–30",
-  day_31_60: "Day 31–60",
-  day_61_90: "Day 61–90",
-  after_90: "After Day 90",
+/** The same three stages, in the words HR uses. */
+export const processName: Record<Phase, string> = {
+  pre_joining: "Pre-boarding",
+  onboarding: "Onboarding",
+  post_onboarding: "Post-boarding",
 };
 
 /** Groups a plan the way HR talks about it. */

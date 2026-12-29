@@ -2,8 +2,8 @@ import { UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { PAGE_SIZE, useHrJoiners, useHrOptions } from "../../api/hooks";
-import type { HrJoiner, Stage } from "../../api/types";
-import { bandName, bandTone, dayStageName, dayText, shortDate } from "../../components/format";
+import type { HrJoiner, Phase } from "../../api/types";
+import { bandName, bandTone, dayText, processName, shortDate } from "../../components/format";
 import {
   Avatar,
   Badge,
@@ -113,7 +113,7 @@ export function CandidatesView() {
     "search",
     "department",
     "role",
-    "stage",
+    "phase",
     "risk",
   ]);
   const options = useHrOptions().data;
@@ -134,10 +134,10 @@ export function CandidatesView() {
       options: options?.templates.map((t) => [t.designation, t.designation]) ?? [],
     },
     {
-      name: "stage" as const,
+      name: "phase" as const,
       label: "Stage",
       all: "All stages",
-      options: (Object.keys(dayStageName) as Stage[]).map((s) => [s, dayStageName[s]]),
+      options: (Object.keys(processName) as Phase[]).map((p) => [p, processName[p]]),
     },
     {
       name: "risk" as const,

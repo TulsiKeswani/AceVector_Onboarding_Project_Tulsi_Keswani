@@ -65,7 +65,10 @@ const overview: Overview = {
       ],
     },
   ],
-  surveys: { responses: 2, min_responses: 3, average: null, blockers: [] },
+  surveys: { responses: 2, min_responses: 3, average: null, reasons: [
+    { theme: "access_delay", named: true, joiners: 0 },
+    { theme: "missing_support", named: false, joiners: 1 },
+  ] },
   feedback: { given: 1, joiners: 1, joiners_without: 4 },
   stages: {
     pre_joining: 0,
@@ -578,7 +581,29 @@ test("the departments page says who is behind, why, and who the steps wait on", 
   expect(screen.getByText(/8 points behind plan today/)).toBeVisible();
   await user.selectOptions(screen.getByLabelText("Whose progress to show"), "HR");
   expect(screen.getByText(/13 points behind plan today/)).toBeVisible();
-  expect(screen.getByText(/shows once at least 3 people have answered/)).toBeVisible();
+});
+
+test("Home shows how many people are in each stage", async () => {
+  open("/hr", routes);
+  const link = await screen.findByRole("link", { name: /Onboarding, day 1 to 30: 4 people/ });
+  expect(link).toHaveAttribute("href", "/hr/candidates?phase=onboarding");
+  expect(screen.getByRole("link", { name: /Post-boarding, from day 31: 1 person/ })).toBeVisible();
+});
+
+test("the rating comes with likely reasons, and never says how many people chose one", async () => {
+  const surveys = { ...overview.surveys, responses: 4, average: 3.5 };
+  open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
+  expect(await screen.findByText("3.5")).toBeVisible();
+  const reasons = within(screen.getByText("What may be pulling it down").parentElement!);
+  const [access, support] = reasons.getAllByRole("listitem");
+  expect(access).toHaveTextContent(/access or equipment.*Several joiners chose this in their check-in/);
+  expect(within(support!).getByRole("link")).toHaveAttribute("href", "/hr?list=help&only=sessions");
+});
+
+test("the rating stays hidden while too few people have answered", async () => {
+  open("/hr", routes);
+  expect(await screen.findByText(/shows once at least 3 people have answered/)).toBeVisible();
+  expect(screen.getByText("What may make onboarding hard")).toBeVisible();
 });
 
 test("departments that are on time are named without details", async () => {
