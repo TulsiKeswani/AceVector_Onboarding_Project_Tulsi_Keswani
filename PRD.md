@@ -56,7 +56,8 @@
 * **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
-* **Departments:** Which departments are behind, whether they are slipping, why their steps are late and who they wait on. Reasons come from each step's own record and open exactly those steps. Trends against the plan follow below.
+* **Departments:** Which departments are behind, whether they are slipping, why their steps are late and who they wait on. Reasons come from each step's own record and open exactly those steps. Done against planned follows below.
+* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score with what may be pulling it down. Reasons come from work records; answers and messages are never shown.
 * **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: escalations, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---

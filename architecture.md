@@ -228,6 +228,7 @@ Everyone else, including other managers, sees nothing.
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
    An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
+   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside the score come from work records.
 2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
 4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
