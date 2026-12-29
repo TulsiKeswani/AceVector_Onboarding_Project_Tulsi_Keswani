@@ -6,6 +6,8 @@ import type {
   ActionItem,
   Alert,
   Brief,
+  CompanyDocument,
+  HrCompanyDocuments,
   BuddyOption,
   BuddyThread,
   DemoOptions,
@@ -62,6 +64,8 @@ export const useSampleAccounts = () => useData<SampleAccount[]>("/auth/samples")
 export const useJourney = () => useData<Journey>("/me/journey");
 export const useSupport = (on = true) => useData<Support>("/me/support", on);
 export const useShared = () => useData<SharedItem[]>("/me/shared");
+export const useCompanyDocuments = () => useData<CompanyDocument[]>("/company-documents");
+export const useHrCompanyDocuments = () => useData<HrCompanyDocuments>("/hr/company-documents");
 export const useNews = (on = true) => useData<NewItem[]>("/me/new", on);
 /** How to do a task. It rarely changes, so it is asked for once. */
 export const useGuide = (taskId: string) =>

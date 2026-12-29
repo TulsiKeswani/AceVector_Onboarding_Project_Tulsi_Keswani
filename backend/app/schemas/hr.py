@@ -21,6 +21,7 @@ from pydantic import (
 from app.models.enums import (
     AlertStatus,
     BlockerTag,
+    DelayCause,
     EscalationKind,
     EscalationStatus,
     InterventionStatus,
@@ -59,6 +60,29 @@ class OwnerCountOut(BaseModel):
     joiners: int
 
 
+class DelayReasonOut(BaseModel):
+    cause: DelayCause
+    steps: int
+
+
+class HolderOut(BaseModel):
+    """Someone that late steps wait on."""
+
+    owner: TaskParty
+    name: str
+    steps: int
+    oldest_days: int
+
+
+class DayProgressOut(BaseModel):
+    """How much of everyone's plan was done at the end of one day."""
+
+    day: date
+    percent: int
+    planned: int
+    joiners: int
+
+
 class DepartmentOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -72,8 +96,23 @@ class DepartmentOut(BaseModel):
     slowest_phase: Phase | None
     completed_last_7_days: int
     completed_previous_7_days: int
+    # Why its steps are late and who they wait on, most first.
+    reasons: list[DelayReasonOut]
+    held_by: list[HolderOut]
+    # Oldest first.
+    daily_progress: list[DayProgressOut]
     # None when too few people answered to show it safely.
     survey_average: float | None
+
+
+class RatingReasonOut(BaseModel):
+    """Something that may lower the check-in scores."""
+
+    theme: BlockerTag
+    # Enough joiners chose it in their check-in. How many is never said.
+    named: bool
+    # Joiners whose plan shows it. Counted from work records, not from anyone's answers.
+    joiners: int
 
 
 class SurveyInsightOut(BaseModel):
@@ -82,8 +121,8 @@ class SurveyInsightOut(BaseModel):
     responses: int
     min_responses: int
     average: float | None
-    # Only blockers that enough people named.
-    blockers: list[BlockerTag]
+    # What joiners named comes first, then what affects the most of them.
+    reasons: list[RatingReasonOut]
 
 
 class FeedbackInsightOut(BaseModel):
@@ -92,13 +131,22 @@ class FeedbackInsightOut(BaseModel):
     joiners_without: int
 
 
-class DayProgressOut(BaseModel):
-    """How much of everyone's plan was done at the end of one day."""
+class PersonStepsOut(BaseModel):
+    assignment_id: uuid.UUID
+    full_name: str
+    # Steps of the stage they are in now.
+    completed: int
+    total: int
+    current_day: int
+    # The stage they should have reached by now. Empty when they are where they should be.
+    expected_phase: Phase | None
 
-    day: date
-    percent: int
-    planned: int
-    joiners: int
+
+class StageStepsOut(PhaseProgressOut):
+    """The people who are in one stage now. Together they add up to its totals."""
+
+    # Most steps remaining first.
+    people: list[PersonStepsOut]
 
 
 class OverviewOut(BaseModel):
@@ -109,11 +157,12 @@ class OverviewOut(BaseModel):
     overdue: int
     overdue_by_owner: list[OwnerCountOut]
     without_buddy: int
-    phases: list[PhaseProgressOut]
+    phases: list[StageStepsOut]
+    # The steps of every joiner, whichever stage they are in.
+    plan_phases: list[PhaseProgressOut]
     departments: list[DepartmentOut]
     surveys: SurveyInsightOut
     feedback: FeedbackInsightOut
-    stages: dict[Stage, int]
     # Oldest first.
     daily_progress: list[DayProgressOut]
     # Open items about low check-ins that joiners chose to show HR.
@@ -211,6 +260,13 @@ class HrCallOut(BaseModel):
     planned_by: str
 
 
+class RecipientOut(BaseModel):
+    """Someone HR can write to about a joiner's late steps, because the steps wait on them."""
+
+    party: Literal[TaskParty.JOINER, TaskParty.MANAGER, TaskParty.BUDDY]
+    name: str
+
+
 class EscalationOut(BaseModel):
     id: uuid.UUID
     assignment_id: uuid.UUID
@@ -222,7 +278,8 @@ class EscalationOut(BaseModel):
     severity: Literal["high", "medium"]
     # The manager must not hear about a confidential item, so its message goes to the joiner.
     confidential: bool
-    send_to: Literal["manager", "joiner"]
+    send_to: TaskParty
+    send_to_name: str
     reason: str
     message: str
     tasks: list[str]
@@ -253,8 +310,13 @@ class EscalationDraftOut(BaseModel):
 
 
 class EscalationIn(RequestModel):
+    send_to: TaskParty = TaskParty.MANAGER
     reason: ShortText
     message: LongText
+    # Set when the message is about one late step only.
+    task_id: uuid.UUID | None = None
+    # HR has read the words and sends them now, without a second approval.
+    send_now: bool = False
 
 
 class MessageIn(RequestModel):
@@ -263,6 +325,20 @@ class MessageIn(RequestModel):
 
 class ResolutionIn(RequestModel):
     note: LongText
+
+
+class LateStepOut(BaseModel):
+    """Why one step is late, and what HR can send to move it."""
+
+    task_id: uuid.UUID
+    cause: DelayCause
+    owner: TaskParty
+    owner_name: str
+    days_late: int
+    # Ready to send to `owner`. None when a message would not help, or the work is HR's own.
+    message: str | None
+    # When HR last wrote to `owner` about this step.
+    messaged_at: datetime | None
 
 
 class HrJoinerDetailOut(HrJoinerOut):
@@ -279,7 +355,10 @@ class HrJoinerDetailOut(HrJoinerOut):
     call: HrCallOut | None
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
+    can_write_to: list[RecipientOut]
     tasks: list[TaskOut]
+    # Mandatory steps first, then the latest.
+    late: list[LateStepOut]
     feedback_count: int
     support: list[SupportStatusOut]
     notes: list[HrNoteSentOut]
@@ -297,6 +376,8 @@ class WorkItemOut(BaseModel):
     is_compliance: bool
     due_date: date
     is_overdue: bool
+    # Why it is late. None when it is not.
+    cause: DelayCause | None
     # When the manager last asked for this to move.
     reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.
@@ -762,3 +843,36 @@ class DemoOut(BaseModel):
 
 class AiSwitchIn(RequestModel):
     off: bool
+
+
+class CompanyLinkIn(RequestModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)]
+
+
+class NewCompanyLinkIn(CompanyLinkIn):
+    title: DocumentName
+    # Empty when it is not about one step.
+    step_key: Annotated[str, StringConstraints(max_length=64)] | None = None
+
+
+class HrCompanyDocumentOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    url: str | None
+    file_name: str | None
+    size_bytes: int | None
+    changed_at: datetime
+    changed_by: str
+    step_title: str | None
+
+
+class CompanyStepOut(BaseModel):
+    key: str
+    title: str
+
+
+class CompanyDocumentsOut(BaseModel):
+    documents: list[HrCompanyDocumentOut]
+    # Steps that a document can belong to.
+    steps: list[CompanyStepOut]
+    can_add_files: bool

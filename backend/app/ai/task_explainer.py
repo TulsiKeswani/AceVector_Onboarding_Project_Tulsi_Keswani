@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from app.ai.client import Provider, generate
 from app.models import TemplateTask
 from app.models.enums import TaskParty
-from app.schemas.assistant import GuideStep, Source, TaskGuide
+from app.schemas.assistant import GuideSource, GuideStep, TaskGuide
 
 SYSTEM = """You write a guide to one onboarding task for someone in their very first job.
 They know nothing about offices, software or business words, and must be able to do the task
@@ -116,9 +116,12 @@ def guide_by_rules(task: TaskFacts) -> TaskGuide:
     """Built from the task alone, so it is short but never wrong."""
     if task.owner != TaskParty.JOINER:
         owner = _OWNER[task.owner].replace("their", "your")
+        wait = GuideStep(do="Just wait", how="You will see here when it is finished.")
+        go = GuideStep(do="Check the time and place", how="Look under “When and where”.")
+        come = GuideStep(do="Be there at that time", how=f"If you cannot come, tell {owner}.")
         return TaskGuide(
             about=f"{task.summary} This step is done by {owner}, not by you.",
-            steps=[GuideStep(do="Just wait", how="You will see here when it is finished.")],
+            steps=[go, come] if task.needs_session else [wait],
             words=[],
             example_title="",
             example_text="",
@@ -172,7 +175,10 @@ def guide_by_rules(task: TaskFacts) -> TaskGuide:
     )
 
 
-def explain(task: TaskFacts, providers: list[Provider]) -> tuple[TaskGuide, Source]:
+def explain(task: TaskFacts, providers: list[Provider]) -> tuple[TaskGuide, GuideSource]:
+    if task.owner != TaskParty.JOINER:
+        # There is nothing for them to do, and AI would make something up.
+        return guide_by_rules(task), "company"
     prompt = f"TASK\n{task.title}. {task.summary}\nDone by: {_OWNER[task.owner]}."
     if task.parts:
         prompt += "\nParts: " + "; ".join(task.parts)

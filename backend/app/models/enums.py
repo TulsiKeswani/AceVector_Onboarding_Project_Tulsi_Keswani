@@ -84,6 +84,21 @@ class ReadinessBand(StrEnum):
     DELAYED = "delayed"
 
 
+class DelayCause(StrEnum):
+    """What holds up a late step. Worked out from its record, never stored."""
+
+    NO_TIME = "no_time"
+    NOT_CONFIRMED = "not_confirmed"
+    SESSION_AHEAD = "session_ahead"
+    NOT_CHECKED = "not_checked"
+    NOT_GIVEN = "not_given"
+    NO_BUDDY = "no_buddy"
+    CANNOT_SIGN_IN = "cannot_sign_in"
+    SENT_BACK = "sent_back"
+    STARTED = "started"
+    NOT_STARTED = "not_started"
+
+
 class AlertStatus(StrEnum):
     OPEN = "open"
     SUPPORT_SENT = "support_sent"

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
 import type {
   Brief,
@@ -15,7 +15,11 @@ import type {
   Today,
   WorkItem,
 } from "../api/types";
+import { hrStops } from "../features/hr/tourStops";
 import { type Reply, open, reply } from "./open";
+
+// The first visit has its own test.
+beforeEach(() => localStorage.setItem("tour-seen:h1", "yes"));
 
 const me: Me = {
   id: "h1",
@@ -36,7 +40,22 @@ const overview: Overview = {
   overdue: 8,
   overdue_by_owner: [{ owner: "it", tasks: 1, joiners: 1 }],
   without_buddy: 1,
-  phases: [{ phase: "onboarding", completed: 6, total: 12 }],
+  phases: [
+    {
+      phase: "onboarding",
+      completed: 6,
+      total: 12,
+      people: [
+        { assignment_id: "a1", full_name: "Sneha Iyer", completed: 1, total: 6, current_day: 37, expected_phase: "post_onboarding" },
+        { assignment_id: "a2", full_name: "Kabir Malhotra", completed: 5, total: 6, current_day: 18, expected_phase: null },
+      ],
+    },
+  ],
+  plan_phases: [
+    { phase: "pre_joining", completed: 9, total: 12 },
+    { phase: "onboarding", completed: 6, total: 24 },
+    { phase: "post_onboarding", completed: 0, total: 0 },
+  ],
   departments: [
     {
       id: "d1",
@@ -51,18 +70,25 @@ const overview: Overview = {
       completed_last_7_days: 3,
       completed_previous_7_days: 1,
       survey_average: null,
+      reasons: [
+        { cause: "no_time", steps: 4 },
+        { cause: "not_checked", steps: 1 },
+      ],
+      held_by: [
+        { owner: "manager", name: "Ananya Sharma", steps: 3, oldest_days: 6 },
+        { owner: "it", name: "IT support", steps: 2, oldest_days: 1 },
+      ],
+      daily_progress: [
+        ...Array.from({ length: 7 }, (_, n) => ({ day: `2026-01-${13 + n}`, percent: 60, planned: 62, joiners: 2 })),
+        { day: "2026-01-20", percent: 62, planned: 75, joiners: 2 },
+      ],
     },
   ],
-  surveys: { responses: 2, min_responses: 3, average: null, blockers: [] },
+  surveys: { responses: 2, min_responses: 3, average: null, reasons: [
+    { theme: "access_delay", named: true, joiners: 0 },
+    { theme: "missing_support", named: false, joiners: 1 },
+  ] },
   feedback: { given: 1, joiners: 1, joiners_without: 4 },
-  stages: {
-    pre_joining: 0,
-    day_1_15: 3,
-    day_16_30: 1,
-    day_31_60: 0,
-    day_61_90: 1,
-    after_90: 0,
-  },
   daily_progress: [
     { day: "2026-01-19", percent: 58, planned: 66, joiners: 4 },
     { day: "2026-01-20", percent: 61, planned: 69, joiners: 5 },
@@ -105,6 +131,7 @@ const escalation: Escalation = {
   severity: "high",
   confidential: false,
   send_to: "manager",
+  send_to_name: "Ananya Sharma",
   reason: "Mandatory training overdue: POSH",
   message: "POSH is overdue.",
   tasks: ["POSH"],
@@ -125,6 +152,7 @@ const confidential: Escalation = {
   kind: "low_check_in",
   confidential: true,
   send_to: "joiner",
+  send_to_name: "Sneha Iyer",
   reason: "Day 7 check-in was low and sent to HR in confidence",
   message: "Can we talk?",
   tasks: [],
@@ -170,6 +198,7 @@ const detail: HrJoinerDetail = {
     },
   ],
   escalations: [escalation],
+  can_write_to: [{ party: "manager", name: "Ananya Sharma" }],
   can_sign_in: false,
   tasks: [
     {
@@ -187,6 +216,7 @@ const detail: HrJoinerDetail = {
       requires_review: false,
       survey_checkpoint: null,
       responsible: "it",
+      accountable: "manager",
       waiting_on: "it",
       materials: [],
       shared: [],
@@ -203,6 +233,17 @@ const detail: HrJoinerDetail = {
       resource: null,
       feedback: [],
       actions: ["complete"],
+    },
+  ],
+  late: [
+    {
+      task_id: "t1",
+      cause: "no_time",
+      owner: "manager",
+      owner_name: "Ananya Sharma",
+      days_late: 7,
+      message: "Set Up Workspace for Sneha has no time yet. Please set one this week.",
+      messaged_at: null,
     },
   ],
   feedback_count: 1,
@@ -245,6 +286,7 @@ const work: WorkItem = {
   is_compliance: false,
   due_date: "2026-01-13",
   is_overdue: true,
+  cause: "no_time",
   reminded_at: null,
   for_hr: true,
 };
@@ -419,7 +461,33 @@ const routes: Record<string, Reply> = {
 
 const sentBody = (call: [string, RequestInit]) => JSON.parse(call[1].body as string);
 
-test("home shows what needs HR first, then who is stuck and what is coming", async () => {
+test("HR is shown around on the first visit, with what AI does and how to use it", async () => {
+  localStorage.clear();
+  const { user } = open("/hr", routes);
+  const tour = within(await screen.findByRole("dialog"));
+  const seen: Record<string, boolean> = {};
+  for (;;) {
+    const title = tour.getByRole("heading").textContent!;
+    seen[title] = tour.queryByText("AI helps you here") !== null;
+    if (tour.queryByRole("button", { name: "Start" })) break;
+    await user.click(tour.getByRole("button", { name: "Next" }));
+  }
+  expect(Object.keys(seen).filter((title) => seen[title])).toEqual([
+    "Start with this brief",
+    "Candidates",
+    "Escalations",
+    "Templates",
+    "Ask a question",
+  ]);
+  // Every stop points at something that is really on the page.
+  expect(Object.keys(seen)).toHaveLength(hrStops.length);
+  await user.click(tour.getByRole("button", { name: "Start" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show me around" }));
+  expect(screen.getByRole("dialog")).toBeVisible();
+});
+
+test("home shows what needs HR first, then what is coming", async () => {
   open("/", { ...routes, "POST /hr/today/brief": written });
   expect(await screen.findByRole("heading", { name: "Wednesday, 21 January" })).toBeVisible();
   const list = (name: RegExp) => within(screen.getByRole("heading", { name }).closest("section")!);
@@ -431,16 +499,28 @@ test("home shows what needs HR first, then who is stuck and what is coming", asy
     "/hr/candidates/a1?task=t1",
     "/hr?list=needs",
   ]);
-  const [stuck, details] = list(/Who needs help/).getAllByRole("link");
-  expect(stuck).toHaveTextContent(/9 days late.*Mandatory: POSH and 1 more/);
-  expect(stuck).toHaveAttribute("title", "Waiting on Sneha Iyer, IT support");
-  expect(details).toHaveTextContent("View details");
   expect(list(/Next 7 days/).getAllByRole("link")[0]).toHaveTextContent(/Devika Shah.*Today/);
   expect(screen.getByRole("link", { name: /Mandatory training\s*1\s*late, up to 3 days/ })).toHaveAttribute(
     "href",
     "/hr?list=help&only=training",
   );
   expect(screen.queryByRole("button", { name: "Demo controls" })).toBeNull();
+});
+
+test("the on track figure opens everyone who needs help", async () => {
+  const { user } = open("/hr", routes);
+  await user.click(await screen.findByRole("link", { name: /On track/ }));
+  const popup = within(screen.getByRole("dialog", { name: "Who needs help" }));
+  expect(popup.getAllByRole("listitem")[0]).toHaveTextContent(/Waiting on Sneha Iyer, IT support/);
+});
+
+test("the brief shows the three most important points until asked for more", async () => {
+  const points = [1, 2, 3, 4, 5].map((n) => ({ ...written.points[0]!, text: `Point ${n}.` }));
+  const { user } = open("/hr", { ...routes, "GET /hr/today": { ...today, brief: { ...written, points } } });
+  expect(await screen.findByText("Point 3.")).toBeVisible();
+  expect(screen.queryByText("Point 4.")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Show 2 more" }));
+  expect(screen.getByText("Point 5.")).toBeVisible();
 });
 
 test("the AI brief replaces the basic one by itself and shows what it is based on", async () => {
@@ -487,7 +567,7 @@ test("a long list opens in a pop-up that turns pages, searches and changes size"
     training: n < 2 ? ["POSH"] : [],
   }));
   const { user } = open("/hr", { ...routes, "GET /hr/today": { ...today, stuck } });
-  await user.click(await screen.findByRole("link", { name: "View complete list (50)" }));
+  await user.click(await screen.findByRole("link", { name: /On track/ }));
   const popup = within(screen.getByRole("dialog", { name: "Who needs help" }));
   expect(popup.getAllByRole("listitem")).toHaveLength(7);
   await user.click(popup.getByRole("button", { name: "Next" }));
@@ -530,19 +610,103 @@ test("a failed load offers another try", async () => {
   expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
 });
 
-test("the analysis below compares progress with the plan and hide averages that could point to one person", async () => {
-  const { user } = open("/hr", routes);
-  expect(await screen.findByText(/8 points behind plan today/)).toBeVisible();
-  expect(
-    screen.getByRole("img", { name: "On 20 Jan, 61% of all plans is done and 69% was planned." }),
-  ).toBeVisible();
-  expect(screen.getByRole("link", { name: /5 late steps, 2 joiners/ })).toHaveAttribute(
+test("the departments page says who is behind, why, and who the steps wait on", async () => {
+  const { user } = open("/hr/departments", routes);
+  const hr = within(await screen.findByRole("region", { name: "HR" }));
+  expect(hr.getByText("62% done")).toBeVisible();
+  expect(hr.getByText("Slipping")).toBeVisible();
+  expect(hr.getByText(/13 points behind, was 2 points behind a week ago/)).toBeVisible();
+  expect(hr.getByRole("link", { name: "No time set for the session 4" })).toHaveAttribute(
     "href",
-    "/hr/work?due=overdue&department=HR",
+    "/hr/work?due=overdue&department=HR&cause=no_time",
   );
-  expect(screen.getByText(/shows once at least 3 people have answered/)).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Show Late steps by department as a table" }));
-  expect(screen.getByRole("row", { name: "HR 2 5 62% 75%" })).toBeVisible();
+  expect(hr.getByRole("link", { name: "See all 5 late steps" })).toBeVisible();
+  expect(hr.getByText("Ananya Sharma").closest("li")).toHaveTextContent("manager3, up to 6 days late");
+  expect(screen.getByText(/The most common reason is/)).toHaveTextContent(
+    "no time set for the session (4 steps in 1 department)",
+  );
+  // The trend below can be narrowed to one department.
+  expect(screen.getByText(/8 points behind plan today/)).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("Whose progress to show"), "HR");
+  expect(screen.getByText(/13 points behind plan today/)).toBeVisible();
+});
+
+test("Home shows how many people are in each stage", async () => {
+  open("/hr", routes);
+  const link = await screen.findByRole("link", { name: /Onboarding: 2 people/ });
+  expect(link).toHaveAttribute("href", "/hr/candidates?phase=onboarding");
+  expect(screen.getByRole("link", { name: /Post-boarding: 0 people/ })).toBeVisible();
+  // How much of their stage the people in it have done.
+  expect(screen.getByText("50%")).toBeVisible();
+  expect(screen.getByText("6 done, 6 remaining")).toBeVisible();
+  expect(screen.getByText("1 person should have moved on by now")).toBeVisible();
+  expect(screen.getAllByText("Nobody is here now")).toHaveLength(2);
+  // How much of the whole plan everyone has done.
+  expect(screen.getByText("75%").parentElement).toHaveTextContent("9 of 12 steps 75%");
+  expect(screen.getByText("25%").parentElement).toHaveTextContent("6 of 24 steps 25%");
+  expect(screen.getByText("No steps")).toBeVisible();
+});
+
+test("a stage opens who has done how much, and a name opens the tracker", async () => {
+  const { user } = open("/hr", routes);
+  await user.click(await screen.findByRole("button", { name: /Onboarding.*6 remaining/ }));
+  const list = within(await screen.findByRole("dialog", { name: "Onboarding steps" }));
+  const rows = list.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Sneha IyerDay 37, should be in Post-boarding1 done5 remaining");
+  expect(rows[1]).toHaveTextContent("Kabir Malhotra5 done1 remaining");
+  await user.click(list.getByRole("link", { name: "Sneha Iyer" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Sneha Iyer" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the rating comes with likely reasons, and never says how many people chose one", async () => {
+  const surveys = { ...overview.surveys, responses: 4, average: 3.5 };
+  open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
+  expect(await screen.findByText("3.5")).toBeVisible();
+  const reasons = within(screen.getByText("What may be pulling it down").parentElement!);
+  const [access, support] = reasons.getAllByRole("listitem");
+  expect(access).toHaveTextContent(/access or equipment.*Several joiners chose this in their check-in/);
+  expect(within(support!).getByRole("link")).toHaveAttribute("href", "/hr?list=help&only=sessions");
+});
+
+test("the rating stays hidden while too few people have answered", async () => {
+  open("/hr", routes);
+  expect(await screen.findByText(/shows once at least 3 people have answered/)).toBeVisible();
+  expect(screen.getByText("What may make onboarding hard")).toBeVisible();
+});
+
+test("departments that are on time are named without details", async () => {
+  const calm = { ...overview.departments[0]!, overdue: 0, reasons: [], held_by: [] };
+  open("/hr/departments", {
+    ...routes,
+    "GET /hr/overview": { ...overview, overdue: 0, departments: [calm] },
+  });
+  expect(await screen.findByText("Every department is on time.")).toBeVisible();
+  expect(screen.queryByText("Why steps are late")).toBeNull();
+});
+
+test("Home gives the main reason for each late department", async () => {
+  open("/hr", routes);
+  const row = await screen.findByRole("link", { name: /HR.*5 late.*No time set for the session: 4 of 5/ });
+  expect(row).toHaveAttribute("href", "/hr/departments");
+  expect(screen.queryByText("How candidates are doing")).toBeNull();
+});
+
+test("the work list can be narrowed to one reason", async () => {
+  const { calls } = open("/hr/work?due=overdue&cause=no_time", {
+    ...routes,
+    [`GET /hr/work?due=overdue&cause=no_time&${page}`]: [work],
+  });
+  expect(await screen.findByLabelText("Why it is late")).toHaveValue("no_time");
+  const [first] = screen.getAllByRole("heading", { level: 2 });
+  expect(first).toHaveTextContent("Everyone's work");
+  await waitFor(() => expect(calls("GET").some(([url]) => url.includes("cause=no_time"))).toBe(true));
+});
+
+test("everyone's progress opens from the candidates page", async () => {
+  const { user } = open("/hr/candidates", routes);
+  await user.click(await screen.findByRole("link", { name: "Compare progress" }));
+  expect(await screen.findByRole("link", { name: "Candidates", current: false })).toBeVisible();
 });
 
 test("candidates can be filtered and opened", async () => {
@@ -933,4 +1097,104 @@ test("after its time, HR says whether the call took place", async () => {
   });
   await user.click(await screen.findByRole("button", { name: "It took place" }));
   await waitFor(() => expect(calls("POST")[0]![0]).toBe("/api/hr/calls/c1/complete"));
+});
+
+test("HR can only write to the people a late step waits on", async () => {
+  const people = [
+    { party: "joiner", name: "Sneha Iyer" },
+    { party: "buddy", name: "Isha Menon" },
+  ] as const;
+  const draft = (message: string) => ({
+    reason: "Steps overdue", message, evidence: [], source: "fallback", degraded: true, generated_at: "2026-01-20T10:00:00Z",
+  });
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, can_write_to: [...people] },
+    "POST /hr/joiners/a1/escalation-draft?send_to=joiner": draft("Hello Sneha"),
+    "POST /hr/joiners/a1/escalation-draft?send_to=buddy": draft("Sneha is waiting on you"),
+    "POST /hr/joiners/a1/escalations": { id: "x9", status: "pending" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Draft escalation" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.queryByText(/Ananya Sharma/)).not.toBeInTheDocument();
+  await user.click(drawer.getByRole("button", { name: "Write a draft for me" }));
+  expect(await drawer.findByDisplayValue("Hello Sneha")).toBeVisible();
+  // Another person has other steps, so the words for the first one are cleared.
+  await user.selectOptions(drawer.getByLabelText(/Send to/), "buddy");
+  expect(drawer.getByLabelText("Message to Isha Menon")).toHaveValue("");
+  await user.click(drawer.getByRole("button", { name: "Write a draft for me" }));
+  expect(await drawer.findByDisplayValue("Sneha is waiting on you")).toBeVisible();
+  await user.click(drawer.getByRole("button", { name: "Add to escalations" }));
+  const saved = () => calls("POST").find(([url]) => url === "/api/hr/joiners/a1/escalations");
+  await waitFor(() => expect(saved()).toBeDefined());
+  expect(JSON.parse(saved()![1].body as string)).toMatchObject({ send_to: "buddy" });
+});
+
+test("when only HR or IT is late, there is nobody to write to", async () => {
+  const { user } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, can_write_to: [] },
+  });
+  await user.click(await screen.findByRole("button", { name: "Draft escalation" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.getByText(/waiting on HR or IT/)).toBeVisible();
+  expect(drawer.queryByRole("textbox")).not.toBeInTheDocument();
+});
+
+test("a late step says why, who holds it up, and sends them one ready message", async () => {
+  const { user, calls } = open("/hr/candidates/a1?tab=alerts", {
+    ...routes,
+    "POST /hr/joiners/a1/escalations": { id: "x9", status: "sent" },
+  });
+  const row = within(await screen.findByRole("row", { name: /Set Up Workspace/ }));
+  expect(row.getByText("No time set for the session")).toBeVisible();
+  expect(row.getByText("Ananya Sharma")).toBeVisible();
+  expect(row.getByText("Ask Ananya to set a time.")).toBeVisible();
+  await user.click(row.getByRole("button", { name: /Send message/ }));
+  const drawer = within(await screen.findByRole("dialog"));
+  // Nothing is sent before HR has read it.
+  expect(calls("POST")).toHaveLength(0);
+  await user.type(drawer.getByRole("textbox"), " Thanks!");
+  await user.click(drawer.getByRole("button", { name: "Send to Ananya" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toMatchObject({
+    send_to: "manager",
+    task_id: "t1",
+    send_now: true,
+    message: "Set Up Workspace for Sneha has no time yet. Please set one this week. Thanks!",
+  });
+});
+
+test("reasons the table already gives are not repeated under it", async () => {
+  const signals = [
+    { code: "others_overdue" as const, detail: "Waiting on others", tasks: ["Set Up Workspace"], task_ids: [] },
+    { code: "support_suggested" as const, detail: "A manager check-in may help", tasks: [], task_ids: [] },
+  ];
+  open("/hr/candidates/a1?tab=alerts", { ...routes, "GET /hr/joiners/a1": { ...detail, signals } });
+  expect(await screen.findByText("A manager check-in may help")).toBeVisible();
+  expect(screen.queryByText("Waiting on others")).toBeNull();
+});
+
+test("each late step offers what solves it, not always a message", async () => {
+  const step = detail.tasks[0]!;
+  const base = { ...detail.late[0]!, message: null };
+  const late = [
+    { ...base, task_id: "a", cause: "no_buddy" as const },
+    { ...base, task_id: "b", cause: "cannot_sign_in" as const, owner: "joiner" as const },
+    { ...base, task_id: "c", cause: "not_started" as const, owner: "it" as const, owner_name: "IT support" },
+    { ...detail.late[0]!, task_id: "d", messaged_at: "2026-01-20T10:00:00Z" },
+  ];
+  const tasks = late.map(({ task_id }) => ({ ...step, id: task_id, title: `Step ${task_id}` }));
+  const { user } = open("/hr/candidates/a1?tab=alerts", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, late, tasks },
+  });
+  expect(await screen.findByRole("button", { name: "Choose a buddy: Step a" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Welcome email: Step b" })).toBeVisible();
+  expect(screen.getByText("Ask IT to finish it, then mark it as done.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send again: Step d" })).toBeVisible();
+  // The step opens beside the table, with what HR can do.
+  await user.click(screen.getByRole("button", { name: "Open step: Step c" }));
+  const drawer = within(await screen.findByRole("dialog"));
+  expect(drawer.getByRole("button", { name: "Mark as complete" })).toBeVisible();
 });

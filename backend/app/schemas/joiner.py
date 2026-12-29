@@ -63,6 +63,21 @@ class MaterialOut(BaseModel):
     can_give: bool
 
 
+class CompanyDocumentOut(BaseModel):
+    """A link or file that is the same for every role."""
+
+    id: uuid.UUID
+    title: str
+    url: str | None
+    file_name: str | None
+    size_bytes: int | None
+    changed_at: datetime
+    # The step it belongs to, in the joiner's own plan.
+    step_title: str | None
+    # That step, when it also shows the document: only in plans that began after it was added.
+    task_id: uuid.UUID | None
+
+
 class DocumentOut(BaseModel):
     """A file from the joiner. `name` is the paper it was asked for as, if any."""
 
@@ -125,6 +140,8 @@ class TaskOut(BaseModel):
     requires_review: bool
     survey_checkpoint: int | None
     responsible: TaskParty
+    # Who makes sure it gets done.
+    accountable: TaskParty
     waiting_on: TaskParty | None
     # What the step gives the joiner, as decided in the plan.
     materials: list[MaterialOut]
@@ -233,6 +250,8 @@ class HrNoteOut(BaseModel):
     acknowledged: bool
     # Only HR and the joiner can read it.
     confidential: bool = False
+    # Sent from HR's queue. Opening the page is enough, so it asks for no answer.
+    from_queue: bool = False
 
 
 class HrMessageOut(BaseModel):
@@ -292,6 +311,14 @@ class SurveyOut(BaseModel):
     visibility: SurveyVisibility | None
 
 
+class BuddyMessageOut(BaseModel):
+    """What HR sent this buddy about their own part."""
+
+    id: uuid.UUID
+    body: str
+    sent_at: datetime
+
+
 class MentoredJoinerOut(BaseModel):
     """All a buddy may see: no progress figures, ratings, feedback or alerts."""
 
@@ -302,6 +329,7 @@ class MentoredJoinerOut(BaseModel):
     tasks: list[TaskOut]
     questions: list[QuestionOut]
     calls: list[CallOut]
+    from_hr: list[BuddyMessageOut]
 
 
 class MentoringOut(BaseModel):

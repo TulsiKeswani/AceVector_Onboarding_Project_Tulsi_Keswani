@@ -1,6 +1,6 @@
 """Builds what the joiner sees. Every field here is allowed by the access matrix."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date
 
 from sqlalchemy import select
@@ -57,6 +57,7 @@ from app.services.progress import (
     due_date_for,
     expected_percent,
     is_overdue,
+    reminder_sent,
     session_is_ahead,
     to_give,
     waiting_on,
@@ -238,6 +239,7 @@ def task_out(
         requires_review=definition.requires_review,
         survey_checkpoint=definition.survey_checkpoint,
         responsible=definition.responsible,
+        accountable=definition.accountable,
         waiting_on=waiting_on(task),
         materials=_materials(task, actor),
         shared=_shared(task, actor),
@@ -249,7 +251,7 @@ def task_out(
         confirmed_by=confirmed_by(task),
         reminded_at=None
         if relationship_to(actor, task.assignment) is Relationship.JOINER
-        else task.reminded_at,
+        else reminder_sent(task),
         submission=_submission(task, actor),
         documents_needed=definition.documents,
         documents=_documents(task, actor),
@@ -323,10 +325,19 @@ def _pace(tasks: Sequence[TaskInstance], today: date) -> Pace:
     return Pace.WAITING if late else Pace.ON_PACE
 
 
-def phase_for(day: int) -> Phase:
+def phase_by_date(day: int) -> Phase:
+    """The stage someone should have reached by this day."""
     if day < 1:
         return Phase.PRE_JOINING
     return Phase.ONBOARDING if day <= 30 else Phase.POST_ONBOARDING
+
+
+def phase_for(tasks: Iterable[TaskInstance], day: int) -> Phase:
+    """The stage someone is in. They stay in it until its steps are done, however late it is,
+    and never move on before its date."""
+    by_date = phase_by_date(day)
+    unfinished = {t.definition.phase for t in tasks if t.status != TaskStatus.COMPLETED}
+    return next(phase for phase in Phase if phase == by_date or phase in unfinished)
 
 
 def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
@@ -349,7 +360,7 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         manager=person_card(assignment.manager),
         buddy=person_card(assignment.buddy) if assignment.buddy else None,
         current_day=day,
-        phase=phase_for(day),
+        phase=phase_for(tasks, day),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
         pace=_pace(tasks, today),

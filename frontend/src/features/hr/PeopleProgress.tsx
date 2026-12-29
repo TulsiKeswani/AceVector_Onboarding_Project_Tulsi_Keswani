@@ -73,7 +73,7 @@ export function PeopleProgress({ people }: { people: PersonProgress[] }) {
     <section aria-label="How candidates are doing" className="rounded-xl border border-line bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
         <div>
-          <h2 className="text-lg font-bold">How candidates are doing</h2>
+          <h1 className="text-lg font-bold">How candidates are doing</h1>
           <p className="text-sm text-muted">
             By role, starting with whoever needs the most help. Only HR sees this.
           </p>
@@ -95,17 +95,17 @@ export function PeopleProgress({ people }: { people: PersonProgress[] }) {
       <div className="mt-4 grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
         {roles.slice(0, ROLES).map(([role, group]) => (
           <div key={role} className="min-w-0">
-            <h3 className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5 font-semibold">
+            <h2 className="flex items-baseline justify-between gap-3 border-b border-line pb-1.5 font-semibold">
               <span className="truncate">{role}</span>
               {group.length > PEOPLE && (
                 <Link
-                  to={`/hr?list=team&only=${encodeURIComponent(role)}`}
+                  to={`/hr/candidates/progress?list=team&only=${encodeURIComponent(role)}`}
                   className="shrink-0 text-sm text-brand hover:underline"
                 >
                   View all {group.length}
                 </Link>
               )}
-            </h3>
+            </h2>
             <ul className="-mx-2">
               {few(group).map((person) => (
                 <PersonRow key={person.assignment_id} person={person} />
@@ -116,7 +116,7 @@ export function PeopleProgress({ people }: { people: PersonProgress[] }) {
       </div>
       {shown < people.length && (
         <Link
-          to="/hr?list=team"
+          to="/hr/candidates/progress?list=team"
           className="mt-3 -mb-2 flex min-h-9 items-center justify-center border-t border-line pt-2 text-sm font-semibold text-brand hover:underline"
         >
           View complete list ({people.length})

@@ -91,9 +91,11 @@ Policy and resource text in `backend/app/data/` is sample wording. Replace it wi
 
 - It answers only from the person's own plan and approved documents, a manager's own team, or figures HR may see, and shows its sources.
 - For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
-- Answers with an unknown source, an invented link or number, or the wrong person named as the blocker are thrown away.
+- For common questions, rules work out the full answer from the records first. The AI must say all of it, so an answer that leaves someone out is not shown.
+- Answers with an unknown source, an invented link, number or date, the wrong person named as the blocker, or a sentence cut off are thrown away.
 - Known names and email addresses are removed before a question is sent to an AI service.
-- If Groq fails, Gemini is tried. If both fail, built-in rules answer, and the screen says so.
+- If Groq fails, or its answer does not pass the checks, Gemini is tried. If Gemini fails too, built-in rules answer the same question, and the screen says so. When no rule fits a question, the answer says that first.
+- Free AI plans have small limits. Groq's may be as low as 100 requests a day, after which Gemini answers.
 
 ## New joiners and sign-up links
 
@@ -122,6 +124,10 @@ Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `
 On a joiner's page a manager can share several files and links at once, for one step or for the whole plan. The joiner finds them on Home, on the step and under **Resources**. Only that joiner, their manager and HR can open them; a buddy cannot.
 
 Files (PDF, Word, PowerPoint, Excel, PNG and JPG, up to 10 MB) stay in a private S3-style bucket such as Backblaze B2 and are handed out only by the API. Set `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_KEY_ID` and `STORAGE_SECRET_KEY`, explained in [.env.example](.env.example). Without them, links still work and the file button is hidden.
+
+## Documents for every role
+
+HR adds a policy or guide once, under **Templates > Company documents**, as a file or a link. Every joiner in every role has it under **Resources** straight away, including those who have already started. If HR chose a step for it, people who join later also find it on that step. Replacing it changes it for everyone at once. Anyone who is signed in can open these, so they are not for personal papers. The platform comes with none, because the company must supply its own policies.
 
 ## Documents from the joiner
 

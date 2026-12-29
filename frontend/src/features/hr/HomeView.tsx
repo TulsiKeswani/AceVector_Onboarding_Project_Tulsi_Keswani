@@ -3,18 +3,17 @@ import { ChevronRight, Lock, RefreshCw, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useBrief, useToday } from "../../api/hooks";
+import { useBrief, useOverview, useToday } from "../../api/hooks";
 import type { ComingUp, Need, Stuck, Today } from "../../api/types";
-import { bandName, bandTone, fullDate, shortDate, timeOf } from "../../components/format";
+import { bandName, bandTone, causeName, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
-import { Analysis } from "./Analysis";
 import { FullList } from "../../components/FullList";
-import { PeopleProgress, PersonRow, byRole } from "./PeopleProgress";
+import { Rating, Stages } from "./People";
 import { useFilters } from "./useFilters";
 
 /** Rows on the page itself, however long the list is. */
 const SHOWN = 3;
-type ListName = "needs" | "help" | "week";
+type ListName = "needs" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -31,6 +30,8 @@ function Brief({ today }: { today: Today }) {
   const checking = useIsFetching({ queryKey: ["/hr/today"] }) > 0 || ai.isFetching;
   const brief = ai.data ?? today.brief;
   const [note, setNote] = useState("");
+  const [all, setAll] = useState(false);
+  const hidden = brief.points.length - SHOWN;
   useEffect(() => {
     if (!note) return;
     const timer = setTimeout(() => setNote(""), NOTE_MS);
@@ -49,11 +50,12 @@ function Brief({ today }: { today: Today }) {
   const showNote = note !== "" && !ai.isFetching;
   return (
     <section
+      data-tour="brief"
       aria-label="Today's brief"
       className="flex flex-col rounded-xl bg-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
     >
       <ul className="flex flex-1 flex-col justify-center gap-2.5" aria-live="polite">
-        {brief.points.map(({ text, urgent }) => (
+        {brief.points.slice(0, all ? undefined : SHOWN).map(({ text, urgent }) => (
           <li key={text} className="flex gap-3 leading-snug">
             <span
               aria-hidden
@@ -63,6 +65,16 @@ function Brief({ today }: { today: Today }) {
           </li>
         ))}
       </ul>
+      {hidden > 0 && (
+        <button
+          type="button"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+          className="mt-2 min-h-8 self-start pl-4.5 text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-white"
+        >
+          {all ? "Show less" : `Show ${hidden} more`}
+        </button>
+      )}
       <div className="relative mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/15 pt-2 text-sm text-white/75">
         <span role="status" className={showNote ? "font-semibold text-white" : "sr-only"}>
           {showNote && note}
@@ -131,7 +143,7 @@ function Figures({ today }: { today: Today }) {
   const missed = stuck.filter((s) => s.sessions.length > 0).length;
   const oldest = most(stuck.map((s) => s.days_late));
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div data-tour="figures" className="grid grid-cols-2 gap-4">
       <Figure
         label="On track"
         value={
@@ -141,7 +153,7 @@ function Figures({ today }: { today: Today }) {
           </>
         }
         note={`${figures.at_risk} at risk, ${figures.delayed} delayed`}
-        to="/hr/candidates"
+        to="/hr?list=help"
       />
       <Figure
         label="Mandatory training"
@@ -275,13 +287,13 @@ const needRow = (full?: boolean) => (need: Need) => (
   />
 );
 
-const helpRow = (full?: boolean) => (joiner: Stuck) => {
+const helpRow = (joiner: Stuck) => {
   const late = joiner.days_late > 0 && `${count(joiner.days_late, "day")} late`;
   const what = [...joiner.missing, ...joiner.notes];
   return (
     <Row
       key={joiner.assignment_id}
-      full={full}
+      full
       to={`/hr/candidates/${joiner.assignment_id}?tab=alerts`}
       name={joiner.joiner_name}
       badge={
@@ -289,16 +301,14 @@ const helpRow = (full?: boolean) => (joiner: Stuck) => {
           <span className="text-sm text-muted">{late || "Needs a look"}</span>
         ) : (
           <Badge tone={bandTone[joiner.band]}>
-            {full ? [bandName[joiner.band], late].filter(Boolean).join(", ") : late || bandName[joiner.band]}
+            {[bandName[joiner.band], late].filter(Boolean).join(", ")}
           </Badge>
         )
       }
       title={
         <span title={what.join(", ")}>
           {joiner.training.length > 0 && <span className="font-semibold text-bad">Mandatory: </span>}
-          {full
-            ? `${what.slice(0, 3).join(", ") || "Behind plan"}${what.length > 3 ? ` and ${what.length - 3} more` : ""}`
-            : `${what[0] ?? "Behind plan"}${what.length > 1 ? ` and ${what.length - 1} more` : ""}`}
+          {`${what.slice(0, 3).join(", ") || "Behind plan"}${what.length > 3 ? ` and ${what.length - 3} more` : ""}`}
         </span>
       }
       detail={`Waiting on ${joiner.waiting_on.join(", ")}`}
@@ -344,7 +354,7 @@ function OpenList({ today }: { today: Today }) {
           {...shared}
           title="Who needs help"
           items={chosen ? today.stuck.filter(chosen.keep) : today.stuck}
-          row={helpRow(true)}
+          row={helpRow}
           words={(j) => [j.joiner_name, ...j.missing, ...j.notes, ...j.waiting_on].join(" ")}
           choices={Object.entries(only).map(([key, { label }]) => [key, label])}
         />
@@ -355,25 +365,66 @@ function OpenList({ today }: { today: Today }) {
         <FullList {...shared} title="Next 7 days" items={today.coming_up} row={weekRow(today.day, true)}
           words={(c) => `${c.joiner_name} ${c.title} ${c.detail}`} />
       );
-    case "team": {
-      const roles = byRole(today.progress).map(([role]) => role);
-      return (
-        <FullList
-          {...shared}
-          title="How candidates are doing"
-          items={today.progress.filter((p) => !roles.includes(values.only) || p.role === values.only)}
-          row={(p) => <PersonRow key={p.assignment_id} person={p} showRole />}
-          words={(p) => `${p.full_name} ${p.role}`}
-          choices={roles.toSorted().map((role) => [role, role])}
-        />
-      );
-    }
     default:
       return null;
   }
 }
 
-export function HomeView({ actions }: { actions: ReactNode }) {
+/** Where work is late, with the main reason. The Departments page has the rest. */
+function Behind() {
+  const { data, isError } = useOverview();
+  const late = data?.departments.filter((d) => d.overdue > 0) ?? [];
+  return (
+    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-5 pt-3.5 pb-1.5">
+      <h2 className="mb-1 text-lg font-bold">Why we are behind</h2>
+      {late.length === 0 ? (
+        <Empty>
+          {data ? "No department has late steps." : isError ? "This could not be loaded." : "Loading…"}
+        </Empty>
+      ) : (
+        <ul className="-mx-2 divide-y divide-line">
+          {late.slice(0, SHOWN).map((d) => (
+            <Row
+              key={d.id}
+              to="/hr/departments"
+              name={d.name}
+              badge={<Badge tone="bad">{d.overdue} late</Badge>}
+              title={`${causeName[d.reasons[0]!.cause]}: ${d.reasons[0]!.steps} of ${d.overdue}`}
+              detail={`Waiting on ${d.held_by[0]!.name}`}
+            />
+          ))}
+        </ul>
+      )}
+      <Link
+        to="/hr/departments"
+        className="mt-auto flex min-h-9 items-center justify-center border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
+      >
+        See all reasons
+      </Link>
+    </section>
+  );
+}
+
+function HowPeopleAre() {
+  return (
+    <Loaded query={useOverview()}>
+      {(data) => (
+        <div data-tour="people" className="grid gap-4 lg:grid-cols-3">
+          <Stages data={data} />
+          <Rating data={data} />
+        </div>
+      )}
+    </Loaded>
+  );
+}
+
+export function HomeView({ actions, tour }: {
+  actions: ReactNode;
+  /** Shown over the page once all of it is there. */
+  tour: ReactNode;
+}) {
+  const settled = !useOverview().isPending;
+  const { values } = useFilters(["list"]);
   return (
     <Loaded query={useToday()}>
       {(today) => (
@@ -390,7 +441,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                 <Brief today={today} />
                 <Figures today={today} />
               </div>
-              <div className="grid gap-4 lg:grid-cols-3">
+              <div data-tour="lists" className="grid gap-4 lg:grid-cols-3">
                 <List
                   name="needs"
                   title="Needs you"
@@ -398,13 +449,7 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                   empty="Nothing needs you today."
                   row={needRow()}
                 />
-                <List
-                  name="help"
-                  title="Who needs help"
-                  items={today.stuck}
-                  empty="Everyone is doing well."
-                  row={helpRow()}
-                />
+                <Behind />
                 <List
                   name="week"
                   title="Next 7 days"
@@ -413,11 +458,11 @@ export function HomeView({ actions }: { actions: ReactNode }) {
                   row={weekRow(today.day)}
                 />
               </div>
-              <PeopleProgress people={today.progress} />
-              <Analysis />
+              <HowPeopleAre />
               <OpenList today={today} />
             </>
           )}
+          {settled && !values.list && tour}
         </div>
       )}
     </Loaded>

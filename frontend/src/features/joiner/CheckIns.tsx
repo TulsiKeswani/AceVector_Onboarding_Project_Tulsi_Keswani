@@ -129,8 +129,8 @@ function CheckInForm({ day }: { day: number }) {
           </p>
         )}
         <p className="rounded-lg bg-canvas px-4 py-3 text-sm text-muted">
-          Your rating also counts in a group average, shown only when at least three people have
-          answered. You cannot change your answers or who sees them after sending.
+          Your rating and what is in your way also count in group results, shown only when at least
+          three people have answered. What you write never does. You cannot change your answers or who sees them after sending.
         </p>
         <Button type="submit" busy={change.isPending} disabled={rating === null}>
           Send check-in

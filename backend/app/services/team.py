@@ -242,7 +242,7 @@ def joiner_card(
         designation=assignment.employee.designation,
         joining_date=assignment.joining_date,
         current_day=day,
-        phase=phase_for(day),
+        phase=phase_for(assignment.tasks, day),
         completion_percent=completion_percent(_manager_view(assignment)),
         expected_percent=expected_percent(assignment.tasks, today),
         band=readiness.band,

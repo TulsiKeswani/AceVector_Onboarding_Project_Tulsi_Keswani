@@ -1,75 +1,16 @@
-import { X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Button } from "../../components/ui";
+import { Button } from "./ui";
 
-interface Stop {
+export interface Stop {
   /** The part of the page it points at. Left out for the first and last words. */
   at?: string;
   title: string;
   text: string;
+  /** What AI does here and how to use it. Only where AI really does it. */
+  ai?: string;
 }
-
-const stops: Stop[] = [
-  {
-    title: "Welcome! Let us show you around",
-    text: "This is your place for your first 90 days. It takes one minute, and you can stop any time.",
-  },
-  {
-    at: "today",
-    title: "Start here every day",
-    text: "These are your tasks for today. Open one, and it tells you what to do in simple steps.",
-  },
-  {
-    at: "meetings",
-    title: "Your meetings",
-    text: "Each one says when it is, where to go, what it is about and who planned it.",
-  },
-  {
-    at: "overdue",
-    title: "Then look at what is late",
-    text: "Each late task says how to finish it. If someone else is holding it up, one button writes to them for you.",
-  },
-  {
-    at: "plan",
-    title: "Your full plan is here",
-    text: "You do not need to read it now. Open it when you want to see what comes later.",
-  },
-  {
-    at: "tab:/documents",
-    title: "Resources",
-    text: "Files, links and company guides that help you do your work. A red number means something new came.",
-  },
-  {
-    at: "tab:/my-manager",
-    title: "Your manager",
-    text: "The person you report to. They give you work, check it and tell you how you are doing.",
-  },
-  {
-    at: "tab:/my-buddy",
-    title: "Your buddy",
-    text: "A friendly colleague. Ask them the small things you do not want to ask your manager.",
-  },
-  {
-    at: "tab:/my-hr",
-    title: "HR",
-    text: "The team that looks after people: salary, leave, documents and company rules. You can write to them in private.",
-  },
-  {
-    at: "tab:/check-ins",
-    title: "Check-ins",
-    text: "A few short questions about how you feel. You answer them on days 7, 14, 30, 60 and 90.",
-  },
-  {
-    at: "ask",
-    title: "Stuck? Ask here",
-    text: "Type your question in your own words. You get an answer from your plan and the company guides.",
-  },
-  {
-    title: "That is all you need",
-    text: "Begin with the first task under Today. To see this again, press “Show me around”.",
-  },
-];
 
 /** Remembers on this computer that the tour was seen. Without storage it simply shows again. */
 export function useTour(person: string) {
@@ -114,10 +55,10 @@ function place(box: DOMRect | null, height: number): CSSProperties {
 }
 
 /** A walk through the real page, one part at a time. Shown on the first visit. */
-export function Tour({ onClose }: { onClose: () => void }) {
+export function Tour({ stops, onClose }: { stops: Stop[]; onClose: () => void }) {
   const [shown, setShown] = useState<Stop[]>([]);
   // Once the page is there. Parts that are not on this person's page are left out.
-  useEffect(() => setShown(stops.filter(({ at }) => !at || target(at))), []);
+  useEffect(() => setShown(stops.filter(({ at }) => !at || target(at))), [stops]);
   return shown.length > 0 ? <Walk shown={shown} onClose={onClose} /> : null;
 }
 
@@ -147,9 +88,14 @@ function Walk({ shown, onClose }: { shown: Stop[]; onClose: () => void }) {
       setHeight(card.current?.offsetHeight ?? 0);
     };
     measure();
+    // Parts of the page can still grow, such as a list that arrives late.
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    watch?.observe(document.body);
+    if (part) watch?.observe(part);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     return () => {
+      watch?.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
@@ -193,9 +139,17 @@ function Walk({ shown, onClose }: { shown: Stop[]; onClose: () => void }) {
             <X size={18} aria-hidden />
           </button>
         </div>
-        <p id="tour-text" aria-live="polite" className="mt-1">
-          {stop.text}
-        </p>
+        <div id="tour-text" aria-live="polite" className="mt-1 space-y-3">
+          <p>{stop.text}</p>
+          {stop.ai && (
+            <div className="rounded-lg bg-brand-soft p-3">
+              <p className="flex items-center gap-1.5 font-semibold text-brand">
+                <Sparkles size={16} aria-hidden /> AI helps you here
+              </p>
+              <p className="mt-1">{stop.ai}</p>
+            </div>
+          )}
+        </div>
         <div className="mt-4 flex items-center justify-between gap-2">
           <span className="text-sm text-muted">
             {index + 1} of {shown.length}

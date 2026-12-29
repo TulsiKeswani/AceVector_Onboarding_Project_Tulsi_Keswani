@@ -99,10 +99,10 @@ def _manager_and_hr(session: Session, assignment: OnboardingAssignment) -> list[
             created_at=note.created_at,
         )
         for note in support.hr_notes
-        # A private message has no “Got it” button, so opening the page is enough.
+        # A message from HR's queue has no “Got it” button, so opening the page is enough.
         if (
             _since(assignment.hr_seen_at, note.created_at)
-            if note.confidential
+            if note.from_queue
             else not note.acknowledged
         )
     ]

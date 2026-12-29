@@ -37,7 +37,7 @@ export function materialProblem(rows: MaterialRow[]): string | null {
 }
 
 const givers: Record<GivenBy, string> = {
-  company: "Same for everyone, add it now",
+  company: "Same for everyone in this role, add it now",
   hr: "HR gives each joiner theirs",
   manager: "Manager gives each joiner theirs",
 };

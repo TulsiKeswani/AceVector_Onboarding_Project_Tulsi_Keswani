@@ -120,7 +120,7 @@ def test_who_is_stuck_says_what_is_missing_and_who_must_act(hr):
 def test_hr_decisions_come_before_routine_work(hr):
     needs = hr.data("/hr/today")["needs"]
     assert (needs[0]["kind"], needs[0]["joiner_name"]) == ("approval", "Sneha Iyer")
-    assert needs[0]["title"] == "Approve 2 messages to Ananya Sharma"
+    assert needs[0]["title"] == "Approve 3 messages to Sneha Iyer and Divya Rao"
     held, it = [n for n in needs if n["kind"] == "step" and n["joiner_name"] == "Sneha Iyer"]
     assert held["task_id"] and "Mark it as done if it took place" in held["detail"]
     assert it["task_id"] and "Waiting on IT support" in it["detail"]
@@ -383,9 +383,11 @@ def test_a_sent_message_without_a_result_comes_back(hr, session):
     for item in items:
         item.sent_at = datetime.now(UTC) - timedelta(days=4)
     session.commit()
-    first = waiting()[0]
-    assert first["title"] == "Message to Ananya Sharma has no result yet"
-    assert first["detail"].startswith("Sent 4 days ago.")
+    assert {n["title"] for n in waiting()} == {
+        "Message to Sneha Iyer has no result yet",
+        "Message to Divya Rao has no result yet",
+    }
+    assert all(n["detail"].startswith("Sent 4 days ago.") for n in waiting())
 
 
 def test_an_alert_the_manager_ignored_is_raised(hr, session):

@@ -3,11 +3,11 @@ import { useState } from "react";
 
 import { api } from "../../api/client";
 import { useChange, useHrOptions } from "../../api/hooks";
-import type { EscalationDraft, HrJoinerDetail, Invite, InviteEmail } from "../../api/types";
+import type { EscalationDraft, HrJoinerDetail, Invite, InviteEmail, Party } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
 import { SourceNote } from "../../components/SourceNote";
 import { useToast } from "../../components/Toast";
-import { Button, Drawer, Field, Loaded, inputStyle } from "../../components/ui";
+import { Button, Drawer, Empty, Field, Loaded, inputStyle } from "../../components/ui";
 
 interface Props {
   joiner: HrJoinerDetail;
@@ -84,25 +84,68 @@ export function WelcomeEmail({ joiner, onClose }: Props) {
   );
 }
 
+const isWho: Partial<Record<Party, string>> = {
+  joiner: "new joiner",
+  manager: "hiring manager",
+  buddy: "buddy",
+};
+
 export function DraftEscalation({ joiner, onClose }: Props) {
+  const people = joiner.can_write_to;
   const change = useChange();
   const toast = useToast();
+  const [party, setParty] = useState(people[0]?.party);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
+  const reader = people.find((p) => p.party === party);
   const draft = useMutation({
     mutationFn: () =>
-      api.post<EscalationDraft>(`/hr/joiners/${joiner.assignment_id}/escalation-draft`),
+      api.post<EscalationDraft>(`/hr/joiners/${joiner.assignment_id}/escalation-draft?send_to=${party}`),
     onSuccess: (found) => {
       setReason(found.reason);
       setMessage(found.message);
     },
     onError: (error) => toast(error.message, "error"),
   });
+  const title = `Escalate for ${firstName(joiner.full_name)}`;
+  if (!reader) {
+    return (
+      <Drawer title={title} onClose={onClose}>
+        <Empty>
+          The late steps are waiting on HR or IT, so there is nobody to write to. Open each step
+          under Overdue and compliance to move it forward.
+        </Empty>
+      </Drawer>
+    );
+  }
   return (
-    <Drawer title={`Escalate for ${firstName(joiner.full_name)}`} onClose={onClose}>
-      <p>
-        The message goes to {joiner.manager_name}, but only after you approve it under Escalations.
-      </p>
+    <Drawer title={title} onClose={onClose}>
+      {people.length > 1 ? (
+        <Field label="Send to" hint="Only people who are holding up a late step.">
+          <select
+            value={party}
+            onChange={(event) => {
+              setParty(event.target.value as Party);
+              // The words were about the other person's steps.
+              setReason("");
+              setMessage("");
+              draft.reset();
+            }}
+            className={inputStyle}
+          >
+            {people.map((p) => (
+              <option key={p.party} value={p.party}>
+                {p.name} ({isWho[p.party]})
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : (
+        <p>
+          To {reader.name} ({isWho[reader.party]})
+        </p>
+      )}
+      <p className="text-muted">It is sent only after you approve it under Escalations.</p>
       <div>
         <Button look="secondary" busy={draft.isPending} onClick={() => draft.mutate()}>
           {draft.data ? "Write it again" : "Write a draft for me"}
@@ -127,7 +170,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
           change.save(
             {
               path: `/hr/joiners/${joiner.assignment_id}/escalations`,
-              body: { reason, message },
+              body: { send_to: party, reason, message },
               success: "Added to your escalations. Approve it to send it.",
             },
             onClose,
@@ -143,7 +186,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
             className={inputStyle}
           />
         </Field>
-        <Field label={`Message to ${joiner.manager_name}`}>
+        <Field label={`Message to ${reader.name}`}>
           <textarea
             rows={6}
             required

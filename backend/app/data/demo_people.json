@@ -98,12 +98,14 @@
         "manager_buddy_calls",
         "joining_readiness",
         "joining_essentials",
+        "support_directory",
         "business_orientation",
         "workspace_setup",
         "meet_buddy_team",
         "job_training",
         "posh_pii_training",
         "kra_alignment",
+        "week4_cohort",
         "business_overview",
         "survey_30"
       ],
@@ -147,6 +149,7 @@
         "manager_buddy_calls",
         "joining_readiness",
         "joining_essentials",
+        "support_directory",
         "business_orientation",
         "workspace_setup"
       ],
@@ -177,12 +180,14 @@
         "manager_buddy_calls",
         "joining_readiness",
         "joining_essentials",
+        "support_directory",
         "business_orientation",
         "workspace_setup",
         "meet_buddy_team",
         "job_training",
         "posh_pii_training",
         "kra_alignment",
+        "week4_cohort",
         "role_shadowing",
         "business_overview",
         "go_live",
@@ -228,7 +233,8 @@
         "success_measures",
         "manager_buddy_calls",
         "joining_readiness",
-        "joining_essentials"
+        "joining_essentials",
+        "support_directory"
       ],
       "surveys": [
         {
@@ -255,6 +261,7 @@
         "manager_buddy_calls",
         "joining_readiness",
         "joining_essentials",
+        "support_directory",
         "business_orientation",
         "workspace_setup",
         "meet_buddy_team",

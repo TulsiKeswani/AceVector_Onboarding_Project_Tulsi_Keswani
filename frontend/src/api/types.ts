@@ -97,6 +97,22 @@ export interface Material {
   size_bytes: number | null;
 }
 
+/** A link or file that HR adds once for every role. */
+export interface CompanyDocument extends Pick<Material, "title" | "url" | "file_name" | "size_bytes"> {
+  id: string;
+  changed_at: string;
+  /** The step it belongs to. */
+  step_title: string | null;
+  /** That step, when it shows the document too. */
+  task_id: string | null;
+}
+
+export interface HrCompanyDocuments {
+  documents: (Omit<CompanyDocument, "task_id"> & { changed_by: string })[];
+  steps: { key: string; title: string }[];
+  can_add_files: boolean;
+}
+
 export interface TaskMaterial extends Material {
   given: boolean;
   /** Whether the person looking is the one who gives it. */
@@ -118,6 +134,8 @@ export interface Task {
   requires_review: boolean;
   survey_checkpoint: number | null;
   responsible: Party;
+  /** Who makes sure it gets done. */
+  accountable: Party;
   waiting_on: Party | null;
   materials: TaskMaterial[];
   shared: SharedItem[];
@@ -260,6 +278,8 @@ export interface MentoredJoiner {
   tasks: Task[];
   questions: Question[];
   calls: Call[];
+  /** What HR sent this buddy about their own part. */
+  from_hr: { id: string; body: string; sent_at: string }[];
 }
 
 export interface Mentoring {
@@ -484,7 +504,9 @@ export interface Escalation {
   severity: "high" | "medium";
   /** The manager must not hear about it, so its message goes to the joiner. */
   confidential: boolean;
-  send_to: "manager" | "joiner";
+  /** Whoever the late steps wait on. */
+  send_to: Party;
+  send_to_name: string;
   reason: string;
   message: string;
   tasks: string[];
@@ -499,6 +521,12 @@ export interface Escalation {
   resolution: string | null;
   /** Planned with this joiner, whatever it is about. */
   call: HrCall | null;
+}
+
+/** Someone HR can write to, because a late step waits on them. */
+export interface Recipient {
+  party: Party;
+  name: string;
 }
 
 export interface EscalationDraft {
@@ -615,10 +643,50 @@ export interface Template extends TemplateSummary {
   tasks: TemplateTask[];
 }
 
+export interface PersonSteps {
+  assignment_id: string;
+  full_name: string;
+  /** Steps of the stage they are in now. */
+  completed: number;
+  total: number;
+  current_day: number;
+  /** The stage they should have reached by now. Null when they are where they should be. */
+  expected_phase: Phase | null;
+}
+
 export interface PhaseProgress {
   phase: Phase;
   completed: number;
   total: number;
+}
+
+/** What holds up a late step, read from its record. */
+export type DelayCause =
+  | "no_time"
+  | "not_confirmed"
+  | "session_ahead"
+  | "not_checked"
+  | "not_given"
+  | "no_buddy"
+  | "cannot_sign_in"
+  | "sent_back"
+  | "started"
+  | "not_started";
+
+export interface DayProgress {
+  day: string;
+  percent: number;
+  planned: number;
+  joiners: number;
+}
+
+/** Something that may lower the check-in scores. */
+export interface RatingReason {
+  theme: Exclude<Blocker, "none">;
+  /** Enough joiners chose it in a check-in. How many is never said. */
+  named: boolean;
+  /** Joiners whose plan shows it, from work records alone. */
+  joiners: number;
 }
 
 export interface Overview {
@@ -629,7 +697,10 @@ export interface Overview {
   overdue: number;
   overdue_by_owner: { owner: Party; tasks: number; joiners: number }[];
   without_buddy: number;
-  phases: PhaseProgress[];
+  /** Everyone is in one stage, until its steps are done. Whoever should have moved on is first. */
+  phases: (PhaseProgress & { people: PersonSteps[] })[];
+  /** The steps of every joiner, whichever stage they are in. */
+  plan_phases: PhaseProgress[];
   departments: {
     id: string;
     name: string;
@@ -643,12 +714,16 @@ export interface Overview {
     completed_last_7_days: number;
     completed_previous_7_days: number;
     survey_average: number | null;
+    /** Why its steps are late and who they wait on, most first. */
+    reasons: { cause: DelayCause; steps: number }[];
+    held_by: { owner: Party; name: string; steps: number; oldest_days: number }[];
+    /** Oldest first. */
+    daily_progress: DayProgress[];
   }[];
-  surveys: { responses: number; min_responses: number; average: number | null; blockers: Blocker[] };
+  surveys: { responses: number; min_responses: number; average: number | null; reasons: RatingReason[] };
   feedback: { given: number; joiners: number; joiners_without: number };
-  stages: Record<Stage, number>;
   /** Share of all running plans done at the end of each day, oldest first. */
-  daily_progress: { day: string; percent: number; planned: number; joiners: number }[];
+  daily_progress: DayProgress[];
   pulse_alerts: number;
   pending_escalations: number;
 }
@@ -687,6 +762,18 @@ export interface SentNote {
   read: boolean;
 }
 
+/** Why one step is late, and what HR can send to move it. */
+export interface LateStep {
+  task_id: string;
+  cause: DelayCause;
+  owner: Party;
+  owner_name: string;
+  days_late: number;
+  /** Ready to send. Null when a message would not help, or the work is HR's own. */
+  message: string | null;
+  messaged_at: string | null;
+}
+
 export interface HrJoinerDetail extends HrJoiner {
   /** What the manager gave them, newest first. */
   can_share_files: boolean;
@@ -700,7 +787,11 @@ export interface HrJoinerDetail extends HrJoiner {
   call: HrCall | null;
   check_ins: HrCheckIn[];
   escalations: Escalation[];
+  /** Empty when only HR or IT has something late. */
+  can_write_to: Recipient[];
   tasks: Task[];
+  /** Mandatory steps first, then the latest. */
+  late: LateStep[];
   feedback_count: number;
   support: (Pick<Intervention, "id" | "type" | "status" | "scheduled_at" | "created_at"> & {
     /** Only for a request to IT or HR. */
@@ -721,6 +812,8 @@ export interface WorkItem {
   is_compliance: boolean;
   due_date: string;
   is_overdue: boolean;
+  /** Why it is late. */
+  cause: DelayCause | null;
   reminded_at: string | null;
   for_hr: boolean;
 }

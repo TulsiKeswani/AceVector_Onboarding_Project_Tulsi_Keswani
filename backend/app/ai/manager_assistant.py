@@ -13,6 +13,20 @@ from pydantic import BaseModel, ConfigDict
 
 from app.ai.client import Label, Provider, generate
 from app.ai.joiner_assistant import LINK, redact
+from app.ai.lookup import (
+    CHECKED_RULE,
+    Found,
+    Person,
+    checked,
+    fits,
+    is_whole,
+    look_up,
+    mention,
+    numbers_in,
+    right_owners,
+    says_all,
+    without,
+)
 from app.models import OnboardingAssignment, TaskInstance
 from app.models.enums import AlertStatus, InterventionType, ReadinessBand, TaskParty
 from app.schemas.manager import (
@@ -23,14 +37,18 @@ from app.schemas.manager import (
     TeamAnswerOut,
 )
 from app.services.progress import is_overdue, waiting_on
+from app.services.risk import SignalCode
 from app.services.team import manager_steps, needs_manager_now
 
-ASK_SYSTEM = """You help a manager see which of their new joiners need attention and why.
+ASK_SYSTEM = f"""You help a manager see which of their new joiners need attention and why.
 Use only the JOINERS facts provided. Never invent a fact, number, date, link or person.
 Joiners are named only by labels such as J1. Always write the label and never guess a name.
 Joiners are people: call them "they", never "it", "he" or "she".
-Reply in plain English in at most 90 words, without markdown or numbered lists.
-Start with the joiner who most needs help. Say what is late and who it is waiting on.
+Answer exactly what is asked, completely, in plain English and at most 120 words, without
+markdown or numbered lists. "You" is the manager. Write the titles of tasks exactly as given.
+When asked who needs help, start with the joiner who most needs it, and say what is late and who
+each task is waiting on.
+{CHECKED_RULE}
 Never blame a joiner for a task that waits on someone else. Never compare or rank people.
 List the labels you relied on in "evidence". If the facts do not answer the question,
 set can_answer to false.
@@ -42,14 +60,24 @@ Use only the PLAN and SIGNALS. Never invent a fact, date, time, link, promise or
 never add an action or item the PLAN does not state.
 "message" says only what the PLAN says, nothing from the SIGNALS. It is from the manager ("I") to
 the joiner ("you"): warm, clear, at most 35 words, with no greeting, name or signature. Name the
-tasks in the PLAN. Never mention risk, scores, alerts or their check-in rating.
-"reason" tells the manager in one sentence why this helps, calling the joiner "they".
-List the signals used in "evidence"."""
+tasks in the PLAN. Never mention risk, scores,
+alerts or their check-in rating.
+Example: "You are waiting on IT support for Team Laptop. I am raising it for you."
+Name every task in the PLAN, with its title exactly as given.
+"reason" tells the manager in one sentence why this helps. It calls the new joiner "the joiner".
+List the signals used in "evidence", or leave it empty when there are none."""
 
 _JOINER = re.compile(r"\bJ\d{1,3}\b")
 _WRONG_PRONOUN = re.compile(r"\b(its|he|she|his|her|him)\b", re.IGNORECASE)
-_LONG_NUMBER = re.compile(r"\d{2,}")
-_MUST_NOT_SAY = re.compile(r"\b(at risk|alerts?|scores?|rating|rated|signals?)\b", re.IGNORECASE)
+_MUST_NOT_SAY = re.compile(
+    r"\b(at risk|alerts?|scores?|rating|rated|signals?|"
+    # Promises and things that the plan does not hold.
+    r"the (?:manager|joiner)|tickets?|ensure|guarantee|promptly|immediately|today|tomorrow)\b",
+    re.IGNORECASE,
+)
+# These signals repeat the late steps, which already name who each one waits on.
+SHOWN_AS_LATE = {SignalCode.JOINER_OVERDUE, SignalCode.OTHERS_OVERDUE}
+UNSURE = "I could not find an exact answer to that. This is what the records show."
 _BAND = {
     ReadinessBand.ON_TRACK: "on track",
     ReadinessBand.AT_RISK: "at risk",
@@ -85,10 +113,8 @@ class JoinerFact:
     label: str
     assignment_id: uuid.UUID
     name: str
-    band: ReadinessBand
-    needs_attention: bool
-    summary: str
     text: str
+    person: Person
 
 
 @dataclass(frozen=True)
@@ -111,6 +137,12 @@ def late_tasks(tasks: Sequence[TaskInstance], today: date) -> dict[TaskParty, li
     return late
 
 
+def late_training(tasks: Sequence[TaskInstance], today: date) -> list[str]:
+    return [
+        t.definition.title for t in tasks if t.definition.is_compliance and is_overdue(t, today)
+    ]
+
+
 def _manager_tasks(assignment: OnboardingAssignment, today: date) -> list[str]:
     return [t.definition.title for t in assignment.tasks if needs_manager_now(t, today)]
 
@@ -129,7 +161,9 @@ def gather_team(
     for number, card in enumerate(cards, start=1):
         assignment, label = by_id[card.assignment_id], f"J{number}"
         signals = "; ".join(s.detail for s in card.signals)
-        late = _late_text(late_tasks(manager_steps(assignment), today))
+        steps = manager_steps(assignment)
+        late_steps = late_tasks(steps, today)
+        late = _late_text(late_steps)
         to_do = _manager_tasks(assignment, today)
         alert_open = card.alert_status == AlertStatus.OPEN
         text = (
@@ -144,10 +178,21 @@ def gather_team(
             label,
             card.assignment_id,
             card.full_name,
-            card.band,
-            card.band != ReadinessBand.ON_TRACK or alert_open,
-            signals,
             text,
+            Person(
+                label=label,
+                role=card.designation,
+                day=card.current_day,
+                done=card.completion_percent,
+                planned=card.expected_percent,
+                band=card.band,
+                late=late_steps,
+                training=late_training(steps, today),
+                to_do=to_do,
+                has_buddy=assignment.buddy_id is not None,
+                needs_help=card.band != ReadinessBand.ON_TRACK or alert_open,
+                notes="; ".join(s.detail for s in card.signals if s.code not in SHOWN_AS_LATE),
+            ),
         )
         people = [(card.full_name, label)]
         if assignment.buddy is not None:
@@ -161,22 +206,36 @@ def gather_team(
 
 
 def _numbers(text: str) -> set[str]:
-    return set(_LONG_NUMBER.findall(text))
+    # "One" is an ordinary word too, so it is not counted as a number.
+    return set(numbers_in(text)) - {"1"}
 
 
-def _grounded(draft: TeamDraft, known: TeamFacts, prompt: str) -> bool:
+def _people(known: TeamFacts) -> list[Person]:
+    return [fact.person for fact in known.joiners.values()]
+
+
+def _grounded(draft: TeamDraft, known: TeamFacts, found: Found | None, prompt: str) -> bool:
     if not draft.can_answer:
-        return True
+        # Right only for a private question. Otherwise the next model is asked.
+        return found is not None and found.private
     labels = known.joiners.keys()
+    waits: dict[str, set[TaskParty]] = {}
+    for person in _people(known):
+        for party, titles in (*person.late.items(), (TaskParty.MANAGER, person.to_do)):
+            for title in titles:
+                waits.setdefault(title, set()).add(party)
     return (
-        bool(draft.answer.strip())
+        is_whole(draft.answer)
         and len(draft.answer) <= 1200
         and not LINK.search(draft.answer)
         and not _WRONG_PRONOUN.search(draft.answer)
         and bool(draft.evidence)
         and set(draft.evidence) <= labels
         and set(_JOINER.findall(draft.answer)) <= labels
-        and _numbers(_JOINER.sub("", draft.answer)) <= _numbers(prompt)
+        and _numbers(draft.answer) <= _numbers(prompt)
+        and right_owners(draft.answer, waits, TaskParty.MANAGER)
+        and fits(draft.answer, found, labels)
+        and not (found is not None and found.private)
     )
 
 
@@ -184,53 +243,66 @@ def _cite(fact: JoinerFact) -> JoinerCitationOut:
     return JoinerCitationOut(assignment_id=fact.assignment_id, name=fact.name)
 
 
-def answer_by_rules(question: str, known: TeamFacts) -> TeamAnswerOut:
+def _with_names(text: str, known: TeamFacts) -> str:
+    return _JOINER.sub(lambda m: known.joiners[m[0]].name, text).strip()
+
+
+def answer_by_rules(question: str, known: TeamFacts, found: Found | None) -> TeamAnswerOut:
     """Used when no AI service gives a usable answer."""
-    asked = set(_JOINER.findall(redact(question, known.private_names)))
-    chosen = [f for f in known.joiners.values() if f.label in asked]
-    if not chosen:
-        chosen = [f for f in known.joiners.values() if f.needs_attention][:3]
-    if chosen:
-        answer = " ".join(
-            f"{f.name} is {_BAND[f.band]}{f': {f.summary}' if f.summary else ''}." for f in chosen
-        )
-    elif known.joiners:
-        answer = "Everyone on your team is on track. Nobody needs extra attention right now."
-    else:
+    people = _people(known)
+    labels: tuple[str, ...] = ()
+    if not people:
         answer = "You do not have any new joiners right now."
+    elif found is not None:
+        answer, labels = found.text, found.labels
+    else:
+        # No rule fits, so say so before giving what is known.
+        named = [p for p in people if mention(p.label).search(question)][:3]
+        best = look_up("Who needs help?", people, TaskParty.MANAGER)
+        answer = " ".join(p.about(TaskParty.MANAGER) for p in named) or (best.text if best else "")
+        answer = f"{UNSURE} {answer}"
+        labels = tuple(p.label for p in named) or (best.labels if best else ())
     return TeamAnswerOut(
-        answer=answer, citations=[_cite(f) for f in chosen], source="fallback", degraded=True
+        answer=_with_names(answer, known),
+        citations=[_cite(known.joiners[label]) for label in labels],
+        source="fallback",
+        degraded=True,
     )
 
 
 def answer_team_question(
     question: str, known: TeamFacts, providers: list[Provider]
 ) -> TeamAnswerOut:
+    question = redact(question, known.private_names)
+    found = look_up(question, _people(known), TaskParty.MANAGER)
     if not known.joiners:
-        return answer_by_rules(question, known)
+        return answer_by_rules(question, known, None)
     facts = "\n".join(f"{f.label}: {f.text}" for f in known.joiners.values())
-    prompt = f"JOINERS\n{facts}\n\nQUESTION\n{redact(question, known.private_names)}"
+    prompt = f"JOINERS\n{facts}{checked(found)}\n\nQUESTION\n{question}"
     result = generate(
         providers,
         ASK_SYSTEM,
         prompt,
         TeamDraft,
-        lambda draft: _grounded(draft, known, prompt),
+        lambda draft: _grounded(draft, known, found, prompt),
         {"evidence": list(known.joiners)},
+        lambda draft: not draft.can_answer,
     )
     if result is None:
-        return answer_by_rules(question, known)
+        return answer_by_rules(question, known, found)
     draft, source = result
     if not draft.can_answer:
+        if found is not None and not found.private:
+            return answer_by_rules(question, known, found)
         return TeamAnswerOut(
-            answer="I could not find that in your team's onboarding records.",
+            answer=found.text if found else "I could not find that in your team's records.",
             citations=[],
             source=source,
             degraded=False,
         )
     used = dict.fromkeys([*draft.evidence, *_JOINER.findall(draft.answer)])
     return TeamAnswerOut(
-        answer=_JOINER.sub(lambda m: known.joiners[m[0]].name, draft.answer).strip(),
+        answer=_with_names(draft.answer, known),
         citations=[_cite(known.joiners[label]) for label in used],
         source=source,
         degraded=False,
@@ -243,10 +315,12 @@ class SupportFacts:
     type: InterventionType
     plan: str
     message: str
+    # The tasks the plan is about. The message must name them.
+    tasks: tuple[str, ...] = ()
 
 
 def _titles(tasks: list[str]) -> str:
-    return " and ".join(tasks[:2])
+    return tasks[0] if len(tasks) == 1 else f"{', '.join(tasks[:-1])} and {tasks[-1]}"
 
 
 def choose_support(
@@ -296,18 +370,23 @@ def gather_support(
         late_tasks(manager_steps(assignment), today), _manager_tasks(assignment, today)
     )
     signals = {f"S{n}": s for n, s in enumerate(card.signals, start=1)}
-    return SupportFacts(signals, kind, plan, message)
+    late = late_tasks(manager_steps(assignment), today)
+    every = dict.fromkeys(
+        [t for titles in late.values() for t in titles] + _manager_tasks(assignment, today)
+    )
+    return SupportFacts(signals, kind, plan, message, tuple(t for t in every if t in plan))
 
 
 def _usable(draft: SupportDraft, known: SupportFacts, prompt: str) -> bool:
     message = draft.message
     return (
-        bool(message.strip() and draft.reason.strip())
+        is_whole(message)
+        and is_whole(re.sub(r"\s*\(?\bS\d\b\)?", "", draft.reason))
+        and says_all(message, known.tasks)
         and len(message) <= 600
         and len(draft.reason) <= 400
         and not LINK.search(message + draft.reason)
-        and not _MUST_NOT_SAY.search(message)
-        and bool(draft.evidence)
+        and not _MUST_NOT_SAY.search(without(message, known.tasks))
         and set(draft.evidence) <= known.signals.keys()
         and _numbers(message + draft.reason) <= _numbers(prompt)
     )
@@ -325,10 +404,8 @@ def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraf
         source="fallback",
         degraded=True,
     )
-    if not details:
-        return by_rules
     signals = "\n".join(f"{label}: {signal.detail}" for label, signal in known.signals.items())
-    prompt = f"PLAN\n{known.plan}\n\nSIGNALS\n{signals}"
+    prompt = f"PLAN\n{known.plan}\n\nSIGNALS\n{signals or 'None. This is a regular check-in.'}"
     result = generate(
         providers,
         DRAFT_SYSTEM,
@@ -344,7 +421,7 @@ def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraf
         type=known.type,
         message=draft.message.strip(),
         reason=re.sub(r"\s*\(?\bS\d\b\)?", "", draft.reason).strip(),
-        evidence=[known.signals[label] for label in dict.fromkeys(draft.evidence)],
+        evidence=[known.signals[x] for x in dict.fromkeys(draft.evidence or known.signals)],
         generated_at=datetime.now(UTC),
         source=source,
         degraded=False,

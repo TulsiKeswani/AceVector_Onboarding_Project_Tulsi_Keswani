@@ -52,11 +52,16 @@ from app.schemas.hr import (
     HrJoinerDetailOut,
     HrJoinerOut,
     HrNoteSentOut,
+    LateStepOut,
     ManagerChoiceOut,
     OptionsOut,
     OverviewOut,
     OwnerCountOut,
+    PersonStepsOut,
+    RatingReasonOut,
+    RecipientOut,
     Stage,
+    StageStepsOut,
     SuggestedNoteOut,
     SupportStatusOut,
     SurveyInsightOut,
@@ -65,24 +70,35 @@ from app.schemas.hr import (
 )
 from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
-from app.services.journey import assignment_details, phase_for, survey_is_open, task_out
+from app.services import delays
+from app.services.delays import owner_name
+from app.services.journey import (
+    assignment_details,
+    phase_by_date,
+    phase_for,
+    survey_is_open,
+    task_out,
+)
 from app.services.meetings import planned_hr_calls
 from app.services.progress import (
     completion_percent,
     current_day,
     expected_percent,
     is_overdue,
+    reminder_sent,
     waiting_on,
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
 from app.services.shared import items_of
-from app.services.survey_insights import Answer, summarise
+from app.services.survey_insights import Answer, named_blockers, summarise
 from app.services.surveys import CHECKPOINTS
 from app.services.team import COMING_UP, active_alerts, buddy_candidates, history
 
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
 PROGRESS_DAYS = 30
+# Own late steps at once that mean too much to do, and when a first feedback should be there.
+PILED_UP, FEEDBACK_BY_DAY = 3, 7
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
@@ -150,7 +166,8 @@ def stage_for(day: int) -> Stage:
 
 
 def _answer(survey: PulseSurvey) -> Answer:
-    return Answer(survey.rating, survey.visibility == SurveyVisibility.PRIVATE)
+    private = survey.visibility == SurveyVisibility.PRIVATE
+    return Answer(survey.rating, private, survey.blocker_tag)
 
 
 def _bands(joiners: Joiners, settings: Settings) -> dict[ReadinessBand, int]:
@@ -167,6 +184,42 @@ def _phases(tasks: Sequence[TaskInstance]) -> list[PhaseProgressOut]:
         )
         for phase in Phase
         for group in [[t for t in tasks if t.definition.phase == phase]]
+    ]
+
+
+def _stage_steps(joiners: Joiners, today: date) -> list[StageStepsOut]:
+    """How far the people in each stage are with it. Everyone is in exactly one stage."""
+    people: dict[Phase, list[PersonStepsOut]] = {phase: [] for phase in Phase}
+    for a in joiners:
+        day = current_day(a.joining_date, today)
+        now, expected = phase_for(a.tasks, day), phase_by_date(day)
+        steps = next(p for p in _phases(a.tasks) if p.phase == now)
+        people[now].append(
+            PersonStepsOut(
+                assignment_id=a.id,
+                full_name=a.employee.full_name,
+                completed=steps.completed,
+                total=steps.total,
+                current_day=day,
+                expected_phase=expected if expected != now else None,
+            )
+        )
+    return [
+        StageStepsOut(
+            phase=phase,
+            completed=sum(p.completed for p in group),
+            total=sum(p.total for p in group),
+            # Whoever should have moved on comes first, then the most steps remaining.
+            people=sorted(
+                group,
+                key=lambda p: (
+                    p.expected_phase is None,
+                    p.completed - p.total,
+                    p.full_name.casefold(),
+                ),
+            ),
+        )
+        for phase, group in people.items()
     ]
 
 
@@ -254,12 +307,49 @@ def _department(group: Joiners, survey_average: float | None, settings: Settings
         slowest_phase=late.most_common(1)[0][0] if late else None,
         completed_last_7_days=_completed_between(tasks, end - week, end),
         completed_previous_7_days=_completed_between(tasks, end - 2 * week, end - week),
+        reasons=delays.reasons(tasks, today),
+        held_by=delays.held_by(group, today),
+        daily_progress=_daily_progress(group, settings),
         survey_average=survey_average,
     )
 
 
+def missed_session(task: TaskInstance, today: date) -> bool:
+    """Time a manager or buddy should have spent with someone who has already joined."""
+    definition = task.definition
+    with_people = definition.responsible in {TaskParty.MANAGER, TaskParty.BUDDY}
+    return with_people and definition.due_day > 0 and is_overdue(task, today)
+
+
+def _signs(assignment: OnboardingAssignment, has_feedback: bool, today: date) -> set[BlockerTag]:
+    """What in this plan could make onboarding hard. Never looks at a check-in."""
+    late = [t for t in assignment.tasks if is_overdue(t, today)]
+    waits = Counter(waiting_on(t) for t in late)
+    signs = {
+        BlockerTag.MISSING_SUPPORT: any(missed_session(t, today) for t in late),
+        BlockerTag.ACCESS_DELAY: waits[TaskParty.IT] > 0,
+        BlockerTag.WORKLOAD: waits[TaskParty.JOINER] >= PILED_UP,
+        BlockerTag.UNCLEAR_EXPECTATIONS: not has_feedback
+        and current_day(assignment.joining_date, today) > FEEDBACK_BY_DAY,
+    }
+    return {theme for theme, seen in signs.items() if seen}
+
+
+def _reasons(
+    joiners: Joiners, with_feedback: set[uuid.UUID], minimum: int, today: date
+) -> list[RatingReasonOut]:
+    seen = Counter(s for a in joiners for s in _signs(a, a.id in with_feedback, today))
+    named = named_blockers([_answer(a.surveys[-1]) for a in joiners if a.surveys], minimum)
+    found = [
+        RatingReasonOut(theme=theme, named=theme in named, joiners=seen[theme])
+        for theme in BlockerTag
+        if theme in named or seen[theme]
+    ]
+    return sorted(found, key=lambda r: (not r.named, -r.joiners))
+
+
 def _surveys(
-    groups: dict[str, list[OnboardingAssignment]], minimum: int
+    groups: dict[str, list[OnboardingAssignment]], minimum: int, reasons: list[RatingReasonOut]
 ) -> tuple[SurveyInsightOut, dict[str, float | None]]:
     latest = {name: [a.surveys[-1] for a in group if a.surveys] for name, group in groups.items()}
     result = summarise(
@@ -267,12 +357,11 @@ def _surveys(
         minimum,
     )
     answers = [s for found in latest.values() for s in found]
-    named = Counter(s.blocker_tag for s in answers if s.blocker_tag != BlockerTag.NONE)
     insight = SurveyInsightOut(
         responses=len(answers),
         min_responses=minimum,
         average=result.overall,
-        blockers=[tag for tag, count in named.most_common() if count >= minimum],
+        reasons=reasons,
     )
     return insight, result.by_department
 
@@ -281,17 +370,17 @@ def overview(
     session: Session, joiners: Joiners, settings: Settings, pending: int = 0, pulse_alerts: int = 0
 ) -> OverviewOut:
     today, tasks, groups = settings.today(), _all_tasks(joiners), _by_department(joiners)
-    surveys, averages = _surveys(groups, settings.survey_min_cohort)
-    given = [
-        count
-        for (count,) in session.execute(
-            select(func.count())
+    given = {
+        assignment_id: count
+        for assignment_id, count in session.execute(
+            select(Feedback.assignment_id, func.count())
             .where(Feedback.assignment_id.in_([a.id for a in joiners]))
             .group_by(Feedback.assignment_id)
         )
-    ]
+    }
+    minimum = settings.survey_min_cohort
+    surveys, averages = _surveys(groups, minimum, _reasons(joiners, set(given), minimum, today))
     owners = overdue_by_owner(joiners, today)
-    stages = Counter(stage_for(current_day(a.joining_date, today)) for a in joiners)
     return OverviewOut(
         active_joiners=len(joiners),
         completion_percent=completion_percent(tasks),
@@ -300,15 +389,17 @@ def overview(
         overdue=sum(o.tasks for o in owners),
         overdue_by_owner=owners,
         without_buddy=sum(a.buddy_id is None for a in joiners),
-        phases=_phases(tasks),
-        departments=[
-            _department(group, averages[name], settings) for name, group in groups.items()
-        ],
+        phases=_stage_steps(joiners, today),
+        plan_phases=_phases(_all_tasks(joiners)),
+        departments=sorted(
+            (_department(group, averages[name], settings) for name, group in groups.items()),
+            # Most late work for each joiner first, so a big department is not behind by size.
+            key=lambda d: (-d.overdue / d.joiners, d.completion_percent - d.expected_percent),
+        ),
         surveys=surveys,
         feedback=FeedbackInsightOut(
-            given=sum(given), joiners=len(given), joiners_without=len(joiners) - len(given)
+            given=sum(given.values()), joiners=len(given), joiners_without=len(joiners) - len(given)
         ),
-        stages={stage: stages[stage] for stage in Stage},
         daily_progress=_daily_progress(joiners, settings),
         pulse_alerts=pulse_alerts,
         pending_escalations=pending,
@@ -343,7 +434,7 @@ def joiner_row(
         buddy_name=assignment.buddy.full_name if assignment.buddy else None,
         joining_date=assignment.joining_date,
         current_day=day,
-        phase=phase_for(day),
+        phase=phase_for(tasks, day),
         stage=stage_for(day),
         completion_percent=completion_percent(tasks),
         expected_percent=expected_percent(tasks, today),
@@ -463,6 +554,8 @@ def joiner_detail(
     assignment: OnboardingAssignment,
     settings: Settings,
     escalations: list[EscalationOut],
+    can_write_to: list[RecipientOut],
+    late: list[LateStepOut],
 ) -> HrJoinerDetailOut:
     alert = _alerts(session, [assignment]).get(assignment.id)
     support = session.scalars(
@@ -502,7 +595,9 @@ def joiner_detail(
         call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
+        can_write_to=can_write_to,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
+        late=late,
         feedback_count=session.scalar(
             select(func.count()).where(Feedback.assignment_id == assignment.id)
         )
@@ -521,16 +616,6 @@ def joiner_detail(
         notes=notes,
         history=history(session, titles, HISTORY_ROWS),
     )
-
-
-def owner_name(owner: TaskParty, assignment: OnboardingAssignment) -> str:
-    if owner == TaskParty.JOINER:
-        return assignment.employee.full_name
-    if owner == TaskParty.MANAGER:
-        return assignment.manager.full_name
-    if owner == TaskParty.BUDDY and assignment.buddy is not None:
-        return assignment.buddy.full_name
-    return "IT support" if owner == TaskParty.IT else "HR team"
 
 
 def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
@@ -555,7 +640,8 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_compliance=task.definition.is_compliance,
                     due_date=task.due_date,
                     is_overdue=is_overdue(task, today),
-                    reminded_at=task.reminded_at,
+                    cause=delays.cause_of(task, today),
+                    reminded_at=reminder_sent(task),
                     for_hr=owner in HR_PARTIES,
                 )
             )
@@ -593,13 +679,9 @@ def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[Sug
     for a in joiners:
         name = a.employee.full_name.split()[0]
         late = sorted((t for t in a.tasks if is_overdue(t, today)), key=lambda t: t.due_date)
-        training = [t.definition.title for t in late if t.definition.is_compliance]
+        # Only what waits on this manager. Everyone else is told about their own part.
         yours = [t.definition.title for t in late if waiting_on(t) == TaskParty.MANAGER]
         reasons, draft = [], []
-        if training:
-            reasons.append(f"Mandatory training is overdue: {_join(training)}")
-            draft.append(f"{_join(training)} is mandatory and overdue for {name}.")
-            draft.append("Please help them set aside time for it this week.")
         if yours:
             reasons.append(f"Overdue and waiting on the manager: {_join(yours)}")
             draft.append(f"{name} is waiting on you for {_join(yours)}. Could you look at it?")

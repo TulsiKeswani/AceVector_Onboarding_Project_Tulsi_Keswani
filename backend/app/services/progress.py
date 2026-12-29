@@ -116,19 +116,34 @@ def _held_up_by_session(task: TaskInstance) -> bool:
     return day is None or (day > task.due_date and session_is_ahead(task))
 
 
-def waiting_on(task: TaskInstance) -> TaskParty | None:
-    """Who has to act next. Keeps joiners from being blamed for other people's delays."""
+def _next_party(task: TaskInstance) -> TaskParty | None:
     if task.status == TaskStatus.COMPLETED:
         return None
     if task.status == TaskStatus.SUBMITTED:
         return task.definition.accountable
     if givers := asked_givers(task):
         return givers[0]
-    if task.definition.responsible == TaskParty.BUDDY and task.assignment.buddy_id is None:
-        return TaskParty.MANAGER
     if _held_up_by_session(task) or to_confirm(task):
         return task.definition.accountable
     return task.definition.responsible
+
+
+def waiting_on(task: TaskInstance) -> TaskParty | None:
+    """Who has to act next. Every message and reminder about a step goes to them.
+
+    It also keeps joiners from being blamed for other people's delays.
+    """
+    party = _next_party(task)
+    if party == TaskParty.BUDDY and task.assignment.buddy_id is None:
+        return TaskParty.MANAGER  # They choose the buddy, and stand in until then.
+    return party
+
+
+def reminder_sent(task: TaskInstance) -> datetime | None:
+    """When whoever has to act now was reminded. An older one, to someone else, is over."""
+    if task.reminded_party is not None and task.reminded_party != waiting_on(task):
+        return None
+    return task.reminded_at
 
 
 def _percent(part: int, whole: int) -> int:

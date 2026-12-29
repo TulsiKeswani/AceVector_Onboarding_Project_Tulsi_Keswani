@@ -75,11 +75,12 @@ acevector-onboarding/
 - **`hr_calls`:** `id`, `assignment_id`, `created_by`, `topic`, `starts_at`, `place`, `status` (`planned` | `done` | `cancelled`), `changed_at`. One planned call per joiner. Never in a manager response, and the audit log leaves out the topic.
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
 - **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
-- **`escalations`:** Drafts for HR to approve: reason, message, who or what wrote it, and `status` (pending, sent, resolved or dismissed).
+- **`escalations`:** Drafts for HR to approve: reason, message, `send_to` (the joiner, manager or buddy whom the late steps wait on), `sent_to` (the person who received it), who or what wrote it, and `status` (pending, sent, resolved or dismissed).
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
 - **`task_explanations`:** The guide to a template task (`guide`, `source`). Steps from the catalog use the company's own text in `app/data/task_guides.json`, matched by wording so a rewritten step never shows the wrong guide. AI writes one only for steps made up by HR or a manager; it is checked for invented names, files and links, saved once, and replaced by simple rules when AI is not available.
 - **`shared_items`:** Files and links from the manager: `assignment_id`, `task_id` (empty for the whole plan), `kind` (`link` | `file`), `title`, and either `url` or the private `storage_key` with name, type and size. Open to the joiner, their manager and HR only.
 - **`template_files`:** Files added to a plan once, for every joiner who gets the step. Open to HR, whoever writes a plan with it, and a joiner and manager whose own plan has it. Deleted with a discarded draft.
+- **`company_documents`:** Links and files that HR adds once for every role: `title` (unique), `step_key` (the shared step it belongs to, or empty), and either `url` or the private `storage_key` with name, type and size, and who changed it last. Every joiner has them under Resources. They also show on the step in plans that began after the document was added, so a running plan is not changed. Only HR adds, replaces or removes one, which is audited; anyone signed in can open one.
 - **`joiner_documents`:** Files the joiner uploaded for a step: `task_id`, `name` (which of the papers in `template_tasks.documents` it is), the private `storage_key`, file name, type and size. Open to the joiner, and to the accountable person once the step is sent. Opening one is audited; file names are never logged.
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
@@ -91,7 +92,7 @@ acevector-onboarding/
 
 One static template per designation: Software Engineer, Product Engineer, Talent Acquisition Associate, People Operations Associate, Customer Success Associate, and Product Associate (live-change scenario).
 
-Each has 20 equally weighted tasks taken from AceVector's 22-activity reference plan. Two light activities are merged into neighbours: *Employee Support Directory* into *Welcome & Joining Essentials*, and *Week-4 Cohort* into *Functional Business Overview*. Job training, shadowing and business overview are specific to each designation.
+Each has 22 equally weighted tasks, one for every activity in AceVector's reference plan. HR sets the time of *Week-4 Cohort: CEO & Unscripted*, so it shows under the joiner's upcoming meetings. With 22 equal steps the sample joiners are at 77, 45, 91, 36 and 59 percent, the nearest to the brief's 75, 45, 90, 35 and 60. Job training, shadowing and business overview are specific to each designation.
 
 HR can add or edit a step. This saves a new version of the template for people added later; plans already running do not change. HR can also move one joiner to another role's template. Finished work and due dates are kept, and the change is recorded.
 
@@ -162,6 +163,8 @@ HR can add or edit a step. This saves a new version of the template for people a
 ### 6.4 AI Output Validation & Grounding
 - Every AI endpoint enforces a strict JSON schema (e.g., `summary`, `signals_used[]`, `evidence_ids[]`, `recommended_actions[]`, `requires_human_approval: true`, `confidence_band`).
 - Validate `evidence_ids` against IDs actually fetched for the caller's RBAC scope (prevents cross-tenant data leakage in prompts).
+- For common questions, `ai/lookup.py` works out the complete answer from the records. It is given to the model, and a reply that omits or contradicts any of it is rejected.
+- On any failed check, the next provider is asked before rules answer.
 - On schema failure, timeout, rate limit (`429`), or missing API key, return the deterministic rule-based summary with `source: "fallback"` and `degraded: true`.
 
 ---
@@ -225,6 +228,7 @@ Everyone else, including other managers, sees nothing.
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
    An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
+   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside the score come from work records.
 2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
 4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.

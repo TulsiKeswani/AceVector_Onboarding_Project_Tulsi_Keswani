@@ -150,12 +150,38 @@
       "done": "Everything is ready for your first day. You do not need to press anything. This step turns green when they have finished it."
     },
     "joining_essentials": {
-      "about": "Finish the last bits of paperwork and learn who to ask when you need something. Knowing the right person saves you a lot of time later.",
+      "about": "Finish the last bits of paperwork, so HR has everything they need from you.",
       "steps": [
         {
-          "do": "Ask HR if any form is left",
-          "how": "If HR gave you a form, read it, fill it in and give it back. Ask about any line you do not understand before you sign."
+          "do": "Go to the HR desk or write on the HR tab",
+          "how": "Say that today is your first day. HR tells you if anything is left."
         },
+        {
+          "do": "Read each form before you sign it",
+          "how": "Take your time. Ask about any line you do not understand."
+        },
+        {
+          "do": "Give the forms back to HR",
+          "how": "Keep a copy or a photo for yourself."
+        },
+        {
+          "do": "Mark this step as complete",
+          "how": "Press the button at the bottom."
+        }
+      ],
+      "words": [
+        {
+          "word": "Joining formalities",
+          "meaning": "The forms and signatures a company needs when someone starts."
+        }
+      ],
+      "example_title": "If you are not sure what is left, ask HR like this",
+      "example_text": "Hello, today is my first day. Is there any form or paper you still need from me?",
+      "done": "HR has told you that no forms are left."
+    },
+    "support_directory": {
+      "about": "This list tells you who helps with what. Knowing the right person saves you a lot of time later.",
+      "steps": [
         {
           "do": "Open “Employee Support Directory”",
           "how": "It is under “Read this”. It tells you who helps with what."
@@ -185,7 +211,7 @@
       ],
       "example_title": "When you ask IT for help, write it like this",
       "example_text": "Hello, my [laptop or app] is not working. I was trying to [what you were doing]. It shows [the message on the screen]. It started [when].",
-      "done": "No forms are left, and you know who to ask about pay, your laptop and your seat."
+      "done": "You know who to ask about pay, your laptop and your seat, and you have saved their contacts."
     },
     "business_orientation": {
       "about": "A session where HR tells you about the company: what it does, how people behave with each other, and the main rules. You mostly listen.",
@@ -380,6 +406,48 @@
       "example_text": "Thank you for your time today. These are the goals I understood:\n1. [goal], by [date]\n2. [goal], by [date]\nPlease tell me if I missed something.",
       "done": "You can name your main goals and how each one is measured. You do not need to press anything. This step turns green when they have finished it."
     },
+    "week4_cohort": {
+      "about": "New joiners meet the CEO together and talk openly about their first weeks. It is a friendly conversation, not a test.",
+      "steps": [
+        {
+          "do": "Check the time and place",
+          "how": "Look under “When and where”. If there is no time yet, HR still has to set it, and that delay is not your fault."
+        },
+        {
+          "do": "Think of one thing that surprised you",
+          "how": "It can be something good or something that was hard."
+        },
+        {
+          "do": "Prepare one question",
+          "how": "The example below can help you."
+        },
+        {
+          "do": "Join and listen",
+          "how": "You do not have to speak in front of everyone. Listening is fine too."
+        },
+        {
+          "do": "HR marks this step as done",
+          "how": "They do it after the session. You do not need to press anything."
+        }
+      ],
+      "words": [
+        {
+          "word": "Cohort",
+          "meaning": "The group of people who joined around the same time as you."
+        },
+        {
+          "word": "CEO",
+          "meaning": "The person who leads the whole company."
+        },
+        {
+          "word": "Unscripted",
+          "meaning": "Nothing is prepared or read out. People simply talk."
+        }
+      ],
+      "example_title": "Questions you can ask",
+      "example_text": "1. What do you hope the company will be known for?\n2. What did you learn in your own first months here?\n3. What can new people do to help?",
+      "done": "You met the CEO and the other new joiners, and you know more about where the company is going."
+    },
     "go_live": {
       "about": "After about a month, your manager looks back at your first weeks with you and confirms that you are ready to work more on your own. It is a talk, not an exam.",
       "steps": [
@@ -444,7 +512,7 @@
       "done": "You have sent the check-in."
     },
     "skip_level": {
-      "about": "A talk about your role and your future here. Often you also meet your manager’s manager. They want to hear how things are going. It is not a test.",
+      "about": "A talk with your manager and your manager’s manager about your role and your future here. They want to hear how things are going. It is not a test.",
       "steps": [
         {
           "do": "Wait for the invitation",
@@ -631,10 +699,6 @@
         "about": "You learn how the company’s products fit together and which part your team looks after. It helps you see why your work matters.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "Try the product like a customer",
             "how": "Ask your buddy for a test account. Click through the main screens and note what confuses you."
           },
@@ -656,10 +720,6 @@
           }
         ],
         "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          },
           {
             "word": "System",
             "meaning": "A program, or a group of programs, that does one job for the company."
@@ -767,10 +827,6 @@
         "about": "You learn who buys the product and how the team knows if a feature is a success.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "Find out who the customers are",
             "how": "Ask your manager for the two or three main kinds of customers and what each one needs."
           },
@@ -788,10 +844,6 @@
           }
         ],
         "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          },
           {
             "word": "Metric",
             "meaning": "A number that shows how well something is going, such as how many people use a feature."
@@ -903,10 +955,6 @@
         "about": "You learn what each department does and which people it hires. You need this to explain jobs to candidates.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "List the departments",
             "how": "Ask your buddy for the list and write one simple sentence on what each one does."
           },
@@ -923,12 +971,7 @@
             "how": "Press the button at the bottom."
           }
         ],
-        "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          }
-        ],
+        "words": [],
         "example_title": "Fill in these five lines",
         "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
         "done": "You can explain in one sentence what each department does and which jobs it hires for."
@@ -1039,10 +1082,6 @@
         "about": "You learn what each department does and what it needs from HR. Then you will know who is asking, and why, when a request arrives.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "List the departments",
             "how": "Ask your buddy for the list and write one simple sentence on what each one does."
           },
@@ -1059,12 +1098,7 @@
             "how": "Press the button at the bottom."
           }
         ],
-        "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          }
-        ],
+        "words": [],
         "example_title": "Fill in these five lines",
         "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
         "done": "You can say what each department does and what it needs from HR."
@@ -1167,10 +1201,6 @@
         "about": "You learn how the teams work together for customers, so you know who can help when a customer has a problem.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "Follow one customer from the start",
             "how": "Ask a teammate: how did this customer find us, who set things up, and who helps them now?"
           },
@@ -1187,12 +1217,7 @@
             "how": "Press the button at the bottom."
           }
         ],
-        "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          }
-        ],
+        "words": [],
         "example_title": "Fill in these five lines",
         "example_text": "Our company helps: [who]\nThey come to us because: [reason]\nMy team’s part is: [what your team does]\nWe work most with: [other teams]\nI still want to understand: [one question]",
         "done": "You know which team to ask for each kind of customer problem."
@@ -1295,10 +1320,6 @@
         "about": "You learn how the products earn money and which numbers the company watches. You need this to suggest good ideas later.",
         "steps": [
           {
-            "do": "Ask your manager when the leadership session is",
-            "how": "Leaders of the company explain where it is going. Put the time in your calendar."
-          },
-          {
             "do": "Ask how each product earns money",
             "how": "For example: does the customer pay once, every month, or for each sale?"
           },
@@ -1316,10 +1337,6 @@
           }
         ],
         "words": [
-          {
-            "word": "Leadership session",
-            "meaning": "A talk by the people who run the company."
-          },
           {
             "word": "Revenue",
             "meaning": "The money the company gets from its customers."

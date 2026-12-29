@@ -41,7 +41,7 @@ test("a role shows who needs most help and who does best, and links to the rest"
   expect(screen.queryByText("Chirag")).toBeNull();
   expect(screen.getByRole("link", { name: "View all 5" })).toHaveAttribute(
     "href",
-    "/hr?list=team&only=Software%20Engineer",
+    "/hr/candidates/progress?list=team&only=Software%20Engineer",
   );
   expect(screen.getByText("3 due")).toHaveClass("text-bad");
 });

@@ -6,9 +6,11 @@ import { Button, Empty, Pager, Popup, inputStyle } from "./ui";
 const SIZES = [7, 10, 12, 25, 50];
 
 /** A complete list in a window over the page, with search and as many rows at a time as the reader likes. */
-export function FullList<T>({ title, items, row, words, choices, values, offset, set, setOffset, onClose }: {
+export function FullList<T>({ title, items, head, row, words, choices, values, offset, set, setOffset, onClose }: {
   title: string;
   items: T[];
+  /** Column names, when the rows are lined up like a table. */
+  head?: ReactNode;
   row: (item: T) => ReactNode;
   /** The text of one item that a search looks through. */
   words: (item: T) => string;
@@ -92,7 +94,10 @@ export function FullList<T>({ title, items, row, words, choices, values, offset,
             )}
           </div>
         ) : (
-          <ul className="-mx-2 divide-y divide-line">{found.slice(start, start + size).map(row)}</ul>
+          <div className="-mx-2">
+            {head}
+            <ul className="divide-y divide-line">{found.slice(start, start + size).map(row)}</ul>
+          </div>
         )}
       </div>
     </Popup>

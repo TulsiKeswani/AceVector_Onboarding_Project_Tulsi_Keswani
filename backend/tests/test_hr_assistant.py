@@ -85,7 +85,7 @@ def test_ungrounded_answers_are_replaced_by_rules(ai, draft):
 def test_rules_can_answer_about_one_person(ai):
     hr, sent = ai("Meera Nair", None)
     answer = _ask(hr, "How is Priya doing?")
-    assert answer["answer"].startswith("Priya Nair: Product Engineer in Technology")
-    assert "manager Neha Kapoor" in answer["answer"]
-    assert "1 waiting on their buddy: Meet Your Buddy" in answer["answer"]
+    assert answer["answer"].startswith("Priya Nair is on track.")
+    assert "a Product Engineer in Technology" in answer["answer"]
+    assert "Meet Your Buddy & Team Lunch (waiting on their buddy)" in answer["answer"]
     assert sent == []

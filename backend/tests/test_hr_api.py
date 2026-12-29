@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import AuditLog, HrManagerNote, OnboardingAssignment, RiskAlert, User
-from app.models.enums import TaskStatus
+from app.models.enums import BlockerTag, TaskStatus
 
 READS = ["overview", "joiners", "work", "suggested-notes", "notes", "options"]
 
@@ -82,24 +82,54 @@ def test_private_details_never_reach_hr(hr, browser):
 def test_overview_matches_the_sample_joiners(hr):
     data = hr.data("/hr/overview")
     assert data["active_joiners"] == 5
-    assert data["completion_percent"] == 61  # The average of 75, 45, 90, 35 and 60.
+    assert data["completion_percent"] == 62  # The average of 77, 45, 91, 36 and 59.
     assert sum(data["bands"].values()) == 5
     assert data["overdue"] == sum(o["tasks"] for o in data["overdue_by_owner"])
     assert "it" in {o["owner"] for o in data["overdue_by_owner"]}
     assert data["without_buddy"] == 0
     assert [p["phase"] for p in data["phases"]] == ["pre_joining", "onboarding", "post_onboarding"]
-    assert sum(p["total"] for p in data["phases"]) == 100
+    plans = {j["assignment_id"]: j for j in hr.data("/hr/joiners?limit=100")}
+    for n, stage in enumerate(data["phases"]):
+        people = stage["people"]
+        assert {p["assignment_id"] for p in people} == {
+            key for key, j in plans.items() if j["phase"] == stage["phase"]
+        }
+        for key in ("completed", "total"):
+            assert sum(p[key] for p in people) == stage[key]
+            assert all(p[key] == plans[p["assignment_id"]]["phases"][n][key] for p in people)
+        order = [(p["expected_phase"] is None, p["completed"] - p["total"]) for p in people]
+        assert order == sorted(order)
+        # Nobody moves on while a step of an earlier stage is open.
+        for p in people:
+            before = plans[p["assignment_id"]]["phases"][:n]
+            assert all(b["completed"] == b["total"] for b in before)
+    # The steps of every joiner, also those of stages they have not reached.
+    for n, whole in enumerate(data["plan_phases"]):
+        assert whole["phase"] == data["phases"][n]["phase"]
+        for key in ("completed", "total"):
+            assert whole[key] == sum(j["phases"][n][key] for j in plans.values())
+    # Nobody is in two stages at once, and nobody is left out.
+    everyone = [p["assignment_id"] for stage in data["phases"] for p in stage["people"]]
+    assert sorted(everyone) == sorted(plans)
+    # Aarav is on day 33 with onboarding steps open, and HR sees they should have moved on.
+    behind = {
+        p["full_name"]: (stage["phase"], p["current_day"], p["expected_phase"])
+        for stage in data["phases"]
+        for p in stage["people"]
+        if p["expected_phase"]
+    }
+    assert behind == {"Aarav Mehta": ("onboarding", 33, "post_onboarding")}
     departments = {d["name"]: d for d in data["departments"]}
     assert {n: d["joiners"] for n, d in departments.items()} == {
         "Customer Success": 1,
         "HR": 2,
         "Technology": 2,
     }
-    assert departments["Technology"]["completion_percent"] == 60
+    assert departments["Technology"]["completion_percent"] == 61
     assert {n: d["completed"] for n, d in departments.items()} == {
-        "Customer Success": 12,
-        "HR": 25,
-        "Technology": 24,
+        "Customer Success": 13,
+        "HR": 28,
+        "Technology": 27,
     }
     assert sum(d["overdue"] for d in departments.values()) == data["overdue"]
 
@@ -118,13 +148,29 @@ def test_daily_progress_ends_at_the_overall_figure(hr):
 
 def test_survey_results_are_only_shown_for_groups(hr):
     data = hr.data("/hr/overview")
-    assert data["surveys"] == {
-        "responses": 4,
-        "min_responses": 3,
-        "average": 3.5,
-        "blockers": [],  # One person each, so naming them could point to someone.
-    }
+    reasons = data["surveys"].pop("reasons")
+    assert data["surveys"] == {"responses": 4, "min_responses": 3, "average": 3.5}
+    # One person each chose a blocker, so saying so could point to someone.
+    assert reasons and not any(r["named"] for r in reasons)
+    assert [r["joiners"] for r in reasons] == sorted((r["joiners"] for r in reasons), reverse=True)
     assert all(d["survey_average"] is None for d in data["departments"])
+
+
+def test_reasons_match_the_lists_they_open(hr):
+    found = {r["theme"]: r["joiners"] for r in hr.data("/hr/overview")["surveys"]["reasons"]}
+    stuck = hr.data("/hr/today")["stuck"]
+    assert found["missing_support"] == sum(bool(s["sessions"]) for s in stuck)
+    waiting = hr.data("/hr/work?due=overdue&owner=it&limit=100")
+    assert found["access_delay"] == len({w["assignment_id"] for w in waiting})
+
+
+def test_an_answer_or_comment_changes_no_reason_until_enough_people_agree(hr, assignment, session):
+    before = hr.data("/hr/overview")["surveys"]["reasons"]
+    survey = assignment("Kabir Malhotra").surveys[-1]
+    survey.blocker_tag, survey.comment = BlockerTag.WORKLOAD, "SECRET far too much to do"
+    session.commit()
+    assert hr.data("/hr/overview")["surveys"]["reasons"] == before
+    assert "SECRET" not in json.dumps([hr.data("/hr/overview"), hr.data("/hr/today")])
 
 
 # Joiners
@@ -138,7 +184,9 @@ def test_joiners_can_be_searched_and_filtered(hr):
     assert names("search=sneha") == {"Sneha Iyer"}
     assert names("search=ananya") == {"Sneha Iyer", "Rohan Gupta"}
     assert names("department=Technology") == {"Aarav Mehta", "Priya Nair"}
-    assert names("phase=post_onboarding") == {"Aarav Mehta", "Rohan Gupta"}
+    assert names("phase=post_onboarding") == {"Rohan Gupta"}
+    # Day 33, with onboarding steps still open.
+    assert "Aarav Mehta" in names("phase=onboarding")
     assert names("band=delayed") == {"Sneha Iyer"}
     assert names("search=100%25_") == set()
     page = hr.get("/api/hr/joiners?limit=2&offset=4").json()
@@ -201,8 +249,9 @@ def test_hr_approves_mandatory_training(hr, browser, assignment):
 
 def test_suggested_notes_explain_themselves_and_send_nothing(hr, session):
     notes = {n["joiner_name"]: n for n in hr.data("/hr/suggested-notes")}
-    assert notes["Sneha Iyer"]["manager_name"] == "Ananya Sharma"
-    assert "POSH" in notes["Sneha Iyer"]["reasons"][0]
+    assert notes["Aarav Mehta"]["manager_name"] == "Rahul Verma"
+    # Sneha's late steps wait on other people, so her manager is not asked about them.
+    assert "Sneha Iyer" not in notes
     assert "waiting on you" in notes["Aarav Mehta"]["draft"]
     assert "Rohan Gupta" not in notes
     assert all(n["requires_human_approval"] for n in notes.values())
@@ -216,7 +265,7 @@ def test_an_unanswered_alert_is_suggested_after_two_days(hr, assignment, session
 
     def reasons():
         found = hr.data("/hr/suggested-notes")
-        return " ".join(next(n["reasons"] for n in found if n["joiner_name"] == "Sneha Iyer"))
+        return " ".join(r for n in found if n["joiner_name"] == "Sneha Iyer" for r in n["reasons"])
 
     assert "no response" not in reasons()
     alert.created_at = datetime.now(UTC) - timedelta(days=3)
@@ -242,10 +291,15 @@ def test_a_note_reaches_the_manager_and_only_a_shared_one_reaches_the_joiner(hr,
     note = next(n for n in received if "check in" in n["body"])
     browser("Ananya Sharma").change(f"/manager/notes/{note['id']}/read")
     assert next(n for n in hr.data("/hr/notes") if n["id"] == note["id"])["read"] is True
-    suggestion = next(n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == "Sneha Iyer")
+    aarav = _row(hr, "Aarav Mehta")
+    about = {"manager_id": aarav["manager_id"], "assignment_id": aarav["assignment_id"]}
+    hr.change("/hr/notes", about | {"body": "Could you look at the late steps?"})
+    suggestion = next(
+        n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == "Aarav Mehta"
+    )
     assert suggestion["last_note_at"] is not None
     logs = session.scalars(select(AuditLog).where(AuditLog.entity_type == "hr_note")).all()
-    assert len(logs) == 3 and "check in" not in str([log.after for log in logs])
+    assert len(logs) == 4 and "check in" not in str([log.after for log in logs])
 
 
 def test_notes_are_checked(hr, session):
@@ -275,7 +329,7 @@ def test_a_new_product_joiner_appears_for_everyone(hr, browser, settings, sessio
         hr.change("/hr/joiners", body, key="add-devika-1").json()["data"] == (saved.json()["data"])
     )
     detail = _detail(hr, "Devika Shah")
-    assert (detail["designation"], len(detail["tasks"])) == ("Product Associate", 20)
+    assert (detail["designation"], len(detail["tasks"])) == ("Product Associate", 22)
     assert detail["email"] == "devika.shah@example.com"
     assert detail["can_sign_in"] is False
     # Their early steps would already be late, so they get two days to catch up.

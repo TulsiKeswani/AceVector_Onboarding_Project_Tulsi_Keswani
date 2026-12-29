@@ -7,8 +7,8 @@ import { ENDINGS, problemWith } from "./files";
 /** One button that sends a file as soon as it is chosen. */
 export function PickFile({ path, paper, label, about, tooBig, onSent }: {
   path: string;
-  /** Which of the things asked for this is, by name. */
-  paper?: string;
+  /** Which of the things asked for this is, by name. It may depend on the file. */
+  paper?: string | ((file: File) => string);
   label: string;
   /** The button in full, for someone who only hears it. */
   about: string;
@@ -26,9 +26,10 @@ export function PickFile({ path, paper, label, about, tooBig, onSent }: {
     if (refused) return;
     const id = `${file.name}:${file.size}:${file.lastModified}`;
     if (last.current?.file !== id) last.current = { file: id, key: crypto.randomUUID() };
+    const name = typeof paper === "function" ? paper(file) : paper;
     setBusy(true);
     try {
-      const saved = await api.upload<{ id: string }>(path, last.current.key, file, paper);
+      const saved = await api.upload<{ id: string }>(path, last.current.key, file, name);
       last.current = null;
       await onSent(saved, file);
     } catch (error) {

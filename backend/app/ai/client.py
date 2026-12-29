@@ -1,4 +1,4 @@
-"""Calls Groq, then Gemini. Returns None when neither gives a usable answer."""
+"""Calls Groq, then Gemini, until one gives a usable answer."""
 
 import logging
 import re
@@ -62,7 +62,10 @@ class GroqProvider:
             },
         )
         response.raise_for_status()
-        return str(response.json()["choices"][0]["message"]["content"])
+        choice = response.json()["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise ValueError("The answer was cut off.")
+        return str(choice["message"]["content"])
 
 
 @dataclass(frozen=True)
@@ -121,22 +124,29 @@ def generate[T: BaseModel](
     shape: type[T],
     is_valid: Callable[[T], bool],
     labels: dict[str, list[str]],
+    gives_up: Callable[[T], bool] = lambda draft: False,
 ) -> tuple[T, Source] | None:
     """First answer that matches the shape and passes the caller's checks, with its source.
 
     `labels` names the list fields that may only hold certain values, and those values.
+    When a model gives up, the next one is asked. If all others fail too, that draft is returned.
     """
     schema = shape.model_json_schema()
     for name, allowed in labels.items():
         if allowed:
             schema["properties"][name]["items"] = {"type": "string", "enum": allowed}
     system += f"\nReply only with a JSON object with the keys: {', '.join(shape.model_fields)}."
+    gave_up: tuple[T, Source] | None = None
     for provider in providers:
         for attempt in range(2):
             try:
                 draft = shape.model_validate_json(provider.complete(system, prompt, schema))
                 if is_valid(draft):
                     return draft, provider.name
+                if gives_up(draft):
+                    logger.warning("%s: said it cannot answer", provider.name)
+                    gave_up = draft, provider.name
+                    break
                 logger.warning("%s: answer failed the grounding checks", provider.name)
                 break
             except ValidationError:
@@ -149,4 +159,4 @@ def generate[T: BaseModel](
                 if attempt == 1 or not _is_temporary(exc):
                     break
                 time.sleep(RETRY_DELAY_SECONDS)
-    return None
+    return gave_up

@@ -1,8 +1,8 @@
 import { useState } from "react";
 
 import { PAGE_SIZE, useHrOptions, useWork } from "../../api/hooks";
-import type { Party, WorkItem } from "../../api/types";
-import { dayOf, ownerName, shortDate } from "../../components/format";
+import type { DelayCause, Party, WorkItem } from "../../api/types";
+import { causeName, dayOf, ownerName, shortDate } from "../../components/format";
 import { Badge, Card, Empty, Loaded, Pager, inputStyle } from "../../components/ui";
 import type { OpenHrJoiner } from "../../pages/HrDashboard";
 import { useFilters } from "./useFilters";
@@ -24,6 +24,7 @@ function Items({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
               </span>
               <span className="block text-sm">
                 Waiting on {item.owner_name}
+                {item.cause && ` · ${causeName[item.cause]}`}
                 {item.reminded_at && ` · Manager sent a reminder on ${dayOf(item.reminded_at)}`}
               </span>
             </span>
@@ -62,14 +63,16 @@ function ForHr({ onOpen }: { onOpen: OpenHrJoiner }) {
 }
 
 export function WorkView({ onOpen }: { onOpen: OpenHrJoiner }) {
-  const { values, offset, set, setOffset } = useFilters(["due", "owner", "department"]);
+  const { values, offset, set, setOffset } = useFilters(["due", "owner", "department", "cause"]);
+  // Someone who came for certain steps, from another page, sees those first.
+  const [cameFor] = useState(() => Object.values(values).some(Boolean));
   const departments = useHrOptions().data?.departments ?? [];
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">Work</h1>
-      <ForHr onOpen={onOpen} />
+      {!cameFor && <ForHr onOpen={onOpen} />}
       <Card title="Everyone's work">
-        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+        <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select
             aria-label="When it is due"
             value={values.due}
@@ -106,6 +109,19 @@ export function WorkView({ onOpen }: { onOpen: OpenHrJoiner }) {
               </option>
             ))}
           </select>
+          <select
+            aria-label="Why it is late"
+            value={values.cause}
+            onChange={(event) => set("cause", event.target.value)}
+            className={inputStyle}
+          >
+            <option value="">Any reason</option>
+            {(Object.keys(causeName) as DelayCause[]).map((cause) => (
+              <option key={cause} value={cause}>
+                {causeName[cause]}
+              </option>
+            ))}
+          </select>
         </div>
         <Loaded query={useWork(values, offset)}>
           {({ items, total }) => (
@@ -120,6 +136,7 @@ export function WorkView({ onOpen }: { onOpen: OpenHrJoiner }) {
           )}
         </Loaded>
       </Card>
+      {cameFor && <ForHr onOpen={onOpen} />}
     </div>
   );
 }

@@ -22,6 +22,7 @@ from app.models.enums import (
     EscalationStatus,
     InterventionStatus,
     InterventionType,
+    TaskParty,
 )
 from app.schemas.common import Pagination, Saved
 from app.schemas.joiner import (
@@ -56,11 +57,11 @@ def _shared_notes(assignment: OnboardingAssignment) -> Select[HrManagerNote]:
     )
 
 
-def _private_messages(session: Session, assignment: OnboardingAssignment) -> list[Escalation]:
-    """Private messages HR approved for this joiner."""
+def _from_queue(session: Session, assignment: OnboardingAssignment) -> list[Escalation]:
+    """Messages HR approved for this joiner: private ones, and about their own late steps."""
     query = select(Escalation).where(
         Escalation.assignment_id == assignment.id,
-        Escalation.confidential,
+        Escalation.sent_to == assignment.employee_id,
         Escalation.sent_at.is_not(None),
     )
     return list(session.scalars(query))
@@ -113,6 +114,7 @@ def write_to_hr(session: Session, actor: Actor, message: str) -> Saved:
         assignment_id=assignment.id,
         kind=EscalationKind.JOINER_MESSAGE,
         confidential=True,
+        send_to=TaskParty.JOINER,
         joiner_message=message,
         reason="Private message to HR",
         message=f"Hello {first}, thank you for telling us. Only HR can see your message, and your "
@@ -150,9 +152,14 @@ def support_of(session: Session, assignment: OnboardingAssignment) -> SupportOut
     ]
     notes += [
         HrNoteOut(
-            id=m.id, body=m.message, created_at=m.sent_at, acknowledged=True, confidential=True
+            id=m.id,
+            body=m.message,
+            created_at=m.sent_at,
+            acknowledged=True,
+            confidential=m.confidential,
+            from_queue=True,
         )
-        for m in _private_messages(session, assignment)
+        for m in _from_queue(session, assignment)
         # An answer to the joiner's own message is shown under that message.
         if m.sent_at and m.kind != EscalationKind.JOINER_MESSAGE
     ]

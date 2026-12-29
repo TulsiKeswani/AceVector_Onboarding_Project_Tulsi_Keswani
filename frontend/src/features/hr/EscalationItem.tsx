@@ -71,7 +71,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
   const canUseAi = !item.confidential && item.kind !== "low_check_in";
   const draft = useMutation({
     mutationFn: () =>
-      api.post<EscalationDraft>(`/hr/joiners/${item.assignment_id}/escalation-draft`),
+      api.post<EscalationDraft>(`/hr/joiners/${item.assignment_id}/escalation-draft?send_to=${item.send_to}`),
     onSuccess: (found) => {
       setMessage(found.message);
       toast(
@@ -120,8 +120,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
   );
 }
 
-const receiver = (item: Escalation) =>
-  item.send_to === "manager" ? item.manager_name : item.joiner_name;
+const receiver = (item: Escalation) => item.send_to_name;
 
 /** Whose name the message carries: whoever sent it, or until then whoever is about to. */
 function route(item: Escalation, me: string | undefined) {

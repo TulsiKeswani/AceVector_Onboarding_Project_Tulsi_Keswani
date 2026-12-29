@@ -30,6 +30,7 @@ const task: Task = {
   requires_review: false,
   survey_checkpoint: null,
   responsible: "joiner",
+  accountable: "manager",
   waiting_on: "joiner",
   materials: [{ title: "Repository link", given_by: "manager", url: null, file_id: null, file_name: null, size_bytes: null, given: false, can_give: false }],
   shared: [],
@@ -100,7 +101,7 @@ test("signed-out people see sign-in, and a wrong password is explained", async (
 const section = (name: string | RegExp) =>
   within(screen.getByRole("heading", { name }).closest("section")!);
 
-test("Home shows today, then what is late and how to finish it, and keeps the plan closed", async () => {
+test("Home shows today, then what is late and how to finish it, and links to the plan", async () => {
   const today: Task = { ...task, id: "t3", title: "Read the handbook", is_overdue: false, status: "in_progress" };
   const posh: Task = {
     ...task,
@@ -129,14 +130,86 @@ test("Home shows today, then what is late and how to finish it, and keeps the pl
   // A step held up by someone else, but not late in itself, is not listed as today's work.
   expect(section("Today's tasks").queryByText("Workspace Setup")).not.toBeInTheDocument();
 
-  const plan = screen.getByRole("heading", { name: "Your 90-day plan" }).closest("details")!;
-  expect(plan.open).toBe(false);
-  expect(plan).toHaveTextContent("0 of 4 steps done");
+  // The full plan has its own page, one press away.
+  expect(screen.getByText("0 of 4 steps done (35%)")).toBeVisible();
+  expect(screen.getByRole("link", { name: "View your 90-day plan" })).toHaveAttribute("href", "/journey/plan");
 
   await user.click(late.getByRole("link", { name: "Message HR: POSH Training" }));
   expect(await screen.findByRole("textbox", { name: "Private message to HR" })).toHaveValue(
     "Hello, My “POSH Training” is still pending, and no time has been set. Could you please plan it and tell me when it is?",
   );
+});
+
+test("the whole plan can be seen in one table, with who does and manages each step", async () => {
+  const letter = { title: "Welcome letter", url: "https://example.com/welcome", file_id: null, file_name: null, size_bytes: null };
+  const lunch: Task = {
+    ...task,
+    id: "t3",
+    title: "Team Lunch",
+    due_day: 45,
+    is_overdue: false,
+    responsible: "buddy",
+    waiting_on: "buddy",
+    materials: [{ ...letter, given_by: "company", given: true, can_give: false }],
+    session: { starts_at: "2026-02-20T07:30:00Z", place: "Cafe" },
+  };
+  const last: Task = { ...task, id: "t4", title: "Survey", due_day: 90, accountable: "hr", materials: [] };
+  const { user } = open("/journey/plan", {
+    ...signedIn,
+    "GET /me/journey": { ...journey, buddy: null, tasks: [...journey.tasks, lunch, last] },
+    "GET /company-documents": [
+      { id: "d1", title: "Code of Conduct", url: "https://example.com/code", file_name: null, size_bytes: null, changed_at: "2026-01-01T00:00:00Z", step_title: null, task_id: "t4" },
+      { id: "d2", title: "Leave policy", url: "https://example.com/leave", file_name: null, size_bytes: null, changed_at: "2026-01-01T00:00:00Z", step_title: null, task_id: null },
+    ],
+  });
+  await user.click(await screen.findByRole("button", { name: "View in table" }));
+  const table = within(await screen.findByRole("table", { name: "Steps of your plan" }));
+  const row = (name: string) => table.getByRole("button", { name }).closest("tr")!;
+  expect(row("Business Orientation")).toHaveTextContent(/You.*Ananya Sharma.*Repository link: your manager will add it/);
+  expect(row("Business Orientation")).toHaveTextContent("Overdue");
+  expect(row("Workspace Setup")).toHaveTextContent("IT support");
+  // Nobody has been chosen as their buddy yet.
+  expect(row("Team Lunch")).toHaveTextContent(/Your buddyNot chosen yet/);
+  expect(within(row("Team Lunch")).getByRole("link", { name: "Welcome letter" })).toHaveAttribute("href", letter.url);
+  expect(row("Survey")).toHaveTextContent("HR team");
+  expect(within(row("Survey")).getByRole("link", { name: "Code of Conduct" })).toBeVisible();
+  expect(table.queryByText("Leave policy")).not.toBeInTheDocument();
+  // A step opens over the table, and closing it leads back there.
+  await user.click(table.getByRole("button", { name: "Survey" }));
+  const step = await screen.findByRole("dialog", { name: "Survey" });
+  await user.click(within(step).getByRole("button", { name: "Close" }));
+  expect(screen.getByRole("table", { name: "Steps of your plan" })).toBeVisible();
+});
+
+test("the plan page sorts the steps by status, in the list and in the table", async () => {
+  const at = (id: string, title: string, status: Task["status"]): Task => ({ ...task, id, title, status });
+  const tasks = [at("a", "Laptop", "not_started"), at("b", "Handbook", "in_progress"), at("c", "Report", "submitted")];
+  const { user } = open("/", { ...signedIn, "GET /me/journey": { ...journey, tasks } });
+  await user.click(await screen.findByRole("link", { name: "View your 90-day plan" }));
+  const steps = () => within(screen.getByRole("tabpanel"));
+  expect(await screen.findByRole("tab", { name: "All (3)" })).toHaveAttribute("aria-selected", "true");
+  expect(steps().getAllByRole("button")).toHaveLength(3);
+
+  await user.click(screen.getByRole("tab", { name: "Not started (1)" }));
+  expect(steps().getAllByRole("button")).toHaveLength(1);
+  expect(steps().getByRole("button", { name: /Laptop/ })).toBeVisible();
+
+  // Work somebody is checking is not finished yet.
+  await user.click(screen.getByRole("tab", { name: "In progress (2)" }));
+  expect(steps().getByRole("button", { name: /Handbook/ })).toBeVisible();
+  expect(steps().getByRole("button", { name: /Report.*In review/ })).toBeVisible();
+
+  // The table keeps the chosen tab, and so does opening and closing a step.
+  await user.click(screen.getByRole("button", { name: "View in table" }));
+  await user.click(steps().getByRole("button", { name: "Handbook" }));
+  await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
+  expect(steps().getByRole("table")).toBeVisible();
+  expect(steps().queryByText("Laptop")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Completed (0)" }));
+  expect(steps().getByText(/No step is completed yet/)).toBeVisible();
+  await user.click(screen.getByRole("link", { name: "Back to Home" }));
+  expect(await screen.findByText("Hi Sneha")).toBeVisible();
 });
 
 test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {
@@ -152,6 +225,10 @@ test("the tour runs on the first visit, leaves out what is not there, and can be
   }
   expect(titles).toEqual(expect.arrayContaining(["Resources", "Your manager", "Your buddy", "HR"]));
   expect(titles).not.toContain("Then look at what is late");
+  await user.click(tour.getByRole("button", { name: "Back" }));
+  expect(tour.getByRole("heading")).toHaveTextContent("Stuck? Ask here");
+  expect(tour.getByText("AI helps you here")).toBeVisible();
+  await user.click(tour.getByRole("button", { name: "Next" }));
   await user.click(tour.getByRole("button", { name: "Start" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Show me around" }));
@@ -277,6 +354,7 @@ test("what is new is numbered on Home and its tab, and goes once it is opened", 
     ...signedIn,
     "GET /me/new": () => reply(news),
     "GET /me/shared": [item, link],
+    "GET /company-documents": [],
     "GET /me/resources?limit=20&offset=0": [],
     "POST /me/shared/s2/opened": () => {
       news = news.filter((n) => n.id !== "s2");
@@ -475,6 +553,19 @@ test("a buddy without a plan goes straight to their buddies", async () => {
   });
   expect(await screen.findByRole("heading", { name: "My buddies" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Home" })).not.toBeInTheDocument();
+});
+
+test("a buddy reads what HR sent them about their part", async () => {
+  const joiner = {
+    assignment_id: "a1", full_name: "Sneha Iyer", designation: "Associate", current_day: 9, tasks: [], questions: [], calls: [],
+    from_hr: [{ id: "m1", body: "Sneha is waiting on you for Team Lunch.", sent_at: "2026-01-20T10:00:00Z" }],
+  };
+  open("/", {
+    "GET /auth/me": { ...me, has_onboarding: false, is_buddy: true },
+    "GET /mentoring": { joiners: [joiner], slots: [] },
+  });
+  expect(await screen.findByText("Sneha is waiting on you for Team Lunch.")).toBeVisible();
+  expect(screen.getByText(/From HR/)).toBeVisible();
 });
 
 test("signing out clears the screen", async () => {

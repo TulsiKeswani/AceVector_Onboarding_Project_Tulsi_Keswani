@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useChange } from "../../api/hooks";
-import type { Material, Task, TaskMaterial } from "../../api/types";
+import type { CompanyDocument, Material, Task, TaskMaterial } from "../../api/types";
 import { useToast } from "../../components/Toast";
 import { Button, inputStyle } from "../../components/ui";
 import { PickFile } from "./PickFile";
@@ -20,6 +20,18 @@ export function OpenMaterial({ item }: { item: Material }) {
         url: item.url,
         file_name: item.file_name,
       }}
+    />
+  );
+}
+
+/** A link or file that HR added once for every role. */
+export function OpenCompanyDocument({ item }: {
+  item: Pick<CompanyDocument, "id" | "title" | "url" | "file_name">;
+}) {
+  return (
+    <OpenItem
+      path={`/company-documents/${item.id}/file`}
+      item={{ ...item, kind: item.url ? "link" : "file" }}
     />
   );
 }

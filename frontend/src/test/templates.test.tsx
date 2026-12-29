@@ -297,7 +297,7 @@ test("a manager writes the plan HR asked for and sends it back", async () => {
   });
   await user.click(screen.getByRole("button", { name: "Send to HR" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(2));
-});
+}, 15_000); // It types a whole plan, which is slow on a busy machine.
 
 test("a manager with nothing to write does not see the page in the menu", async () => {
   open("/plans", asManager(null));

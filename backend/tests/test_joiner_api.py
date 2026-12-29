@@ -41,11 +41,11 @@ def test_people_without_a_plan_get_a_clear_answer(browser):
 @pytest.mark.parametrize(
     ("name", "percent", "pace", "focus"),
     [
-        ("Aarav Mehta", 75, "waiting", "You have done your part"),
+        ("Aarav Mehta", 77, "waiting", "You have done your part"),
         ("Priya Nair", 45, "waiting", "Product Engineering Training"),
-        ("Rohan Gupta", 90, "on_pace", "You are all caught up"),
-        ("Sneha Iyer", 35, "catch_up", "POSH & PII Training"),
-        ("Kabir Malhotra", 60, "on_pace", "Functional Business Overview"),
+        ("Rohan Gupta", 91, "on_pace", "You are all caught up"),
+        ("Sneha Iyer", 36, "catch_up", "POSH & PII Training"),
+        ("Kabir Malhotra", 59, "on_pace", "Functional Business Overview"),
     ],
 )
 def test_journey_for_each_joiner(browser, name, percent, pace, focus):
@@ -53,8 +53,21 @@ def test_journey_for_each_joiner(browser, name, percent, pace, focus):
     assert journey["full_name"] == name
     assert (journey["completion_percent"], journey["pace"]) == (percent, pace)
     assert journey["focus"]["title"] == focus
-    assert len(journey["tasks"]) == 20
-    assert sum(p["completed"] for p in journey["phases"]) == percent / 5
+    assert len(journey["tasks"]) == 22
+    assert round(100 * sum(p["completed"] for p in journey["phases"]) / 22) == percent
+
+
+def test_each_step_says_who_does_it_and_who_manages_it(browser):
+    tasks = {t["title"]: t for t in browser("Sneha Iyer").data("/me/journey")["tasks"]}
+    found = {
+        name: (tasks[name]["responsible"], tasks[name]["accountable"])
+        for name in ("Workspace & Systems Setup", "Meet Your Buddy & Team Lunch", "Manager Brief")
+    }
+    assert found == {
+        "Workspace & Systems Setup": ("it", "hr"),
+        "Meet Your Buddy & Team Lunch": ("buddy", "manager"),
+        "Manager Brief": ("manager", "manager"),
+    }
 
 
 def test_journey_never_shows_risk_or_exception_tools(browser):
@@ -82,7 +95,7 @@ def test_completing_a_task_updates_progress(browser):
     assert task["actions"] == ["request_link", "start"]
     assert client.change(f"/tasks/{task['id']}/start").status_code == 200
     assert client.change(f"/tasks/{task['id']}/complete").json()["data"]["status"] == "completed"
-    assert client.data("/me/journey")["completion_percent"] == 40
+    assert client.data("/me/journey")["completion_percent"] == 41
 
 
 def test_joiner_cannot_finish_reviewed_or_other_peoples_tasks(browser):
@@ -210,7 +223,7 @@ def test_survey_completes_its_task_and_raises_risk(browser, session, assignment)
         "visibility": "share_with_hr",
     }
     assert client.change("/me/surveys", body).status_code == 200
-    assert client.data("/me/journey")["completion_percent"] == 75
+    assert client.data("/me/journey")["completion_percent"] == 77
     alert = session.scalars(select(RiskAlert).where(RiskAlert.assignment_id == a.id)).one()
     assert "pulse_low" in {s["code"] for s in alert.signals}
     logs = session.scalars(select(AuditLog)).all()

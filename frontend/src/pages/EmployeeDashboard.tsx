@@ -13,6 +13,7 @@ import { HrView } from "../features/joiner/HrView";
 import { JourneyView } from "../features/joiner/JourneyView";
 import { ManagerView } from "../features/joiner/ManagerView";
 import { MyBuddies } from "../features/joiner/MyBuddies";
+import { PlanView } from "../features/joiner/PlanView";
 import { TaskDrawer } from "../features/joiner/TaskDrawer";
 import { newsPage } from "../features/joiner/news";
 
@@ -45,9 +46,17 @@ export function EmployeeDashboard({ me }: { me: Me }) {
   const taskId = params.get("task");
   const tabs = [...useJoinerTabs(me.has_onboarding), ...(me.is_buddy ? [buddyTab] : [])];
 
+  const closeTask = () =>
+    setParams((now) => {
+      now.delete("task");
+      return now;
+    });
   const openTask = (id: string) => {
     setAsking(false);
-    setParams({ task: id });
+    setParams((now) => {
+      now.set("task", id);
+      return now;
+    });
   };
 
   return (
@@ -61,6 +70,7 @@ export function EmployeeDashboard({ me }: { me: Me }) {
             {me.has_onboarding && (
               <>
                 <Route path="/journey" element={<JourneyView me={me} onOpenTask={openTask} busy={taskId !== null || asking} />} />
+                <Route path="/journey/plan" element={<PlanView onOpenTask={openTask} />} />
                 <Route path={newsPage.manager} element={<ManagerView />} />
                 <Route path={newsPage.buddy} element={<BuddyView />} />
                 <Route path={newsPage.hr} element={<HrView />} />
@@ -80,9 +90,9 @@ export function EmployeeDashboard({ me }: { me: Me }) {
         <TaskDrawer
           key={taskId}
           taskId={taskId}
-          onClose={() => setParams({})}
+          onClose={closeTask}
           onAsk={() => {
-            setParams({});
+            closeTask();
             setAsking(true);
           }}
           sample={me.is_sample}

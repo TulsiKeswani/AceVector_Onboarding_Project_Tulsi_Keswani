@@ -7,7 +7,18 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-from app.api import assistant, auth, demo, hr, joiner, manager, mentoring, sharing, tasks
+from app.api import (
+    assistant,
+    auth,
+    company_documents,
+    demo,
+    hr,
+    joiner,
+    manager,
+    mentoring,
+    sharing,
+    tasks,
+)
 from app.api.deps import DbSession
 from app.core.errors import DomainError, RateLimitedError
 from app.core.middleware import RequestGuard, error_body
@@ -70,7 +81,13 @@ def create_app() -> FastAPI:
         allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Content-Type", "Idempotency-Key", "X-File-Name", "X-File-Title"],
+        allow_headers=[
+            "Content-Type",
+            "Idempotency-Key",
+            "X-File-Name",
+            "X-File-Title",
+            "X-Document-Name",
+        ],
     )
     app.add_middleware(RequestGuard, allowed_origins=settings.allowed_origins)
     _add_error_handlers(app)
@@ -80,6 +97,17 @@ def create_app() -> FastAPI:
         session.execute(text("SELECT 1"))
         return {"status": "ok"}
 
-    for module in (auth, joiner, mentoring, sharing, manager, demo, hr, tasks, assistant):
+    for module in (
+        auth,
+        joiner,
+        mentoring,
+        sharing,
+        company_documents,
+        manager,
+        demo,
+        hr,
+        tasks,
+        assistant,
+    ):
         app.include_router(module.router, prefix="/api")
     return app

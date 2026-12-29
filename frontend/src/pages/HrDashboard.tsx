@@ -1,4 +1,6 @@
 import {
+  ChartNoAxesColumn,
+  CircleHelp,
   FileStack,
   FlaskConical,
   House,
@@ -15,16 +17,20 @@ import { useEscalations, useSuggestedNotes, useTemplates, useWork } from "../api
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
+import { Tour, useTour } from "../components/Tour";
 import { Button, ButtonLink } from "../components/ui";
+import { CandidateProgress } from "../features/hr/CandidateProgress";
 import { CandidateView } from "../features/hr/CandidateView";
 import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
+import { DepartmentsView } from "../features/hr/DepartmentsView";
 import { EscalationsView } from "../features/hr/EscalationsView";
 import { HomeView } from "../features/hr/HomeView";
 import { HrNotesView } from "../features/hr/HrNotesView";
 import { NewCandidate } from "../features/hr/NewCandidate";
 import { TemplatesView } from "../features/hr/TemplatesView";
 import { WorkView } from "../features/hr/WorkView";
+import { hrStops } from "../features/hr/tourStops";
 
 export type OpenHrJoiner = (assignmentId: string, taskId?: string | null) => void;
 
@@ -53,6 +59,7 @@ function OldAddress() {
 
 export function HrDashboard({ me }: { me: Me }) {
   const [panel, setPanel] = useState<"ask" | "demo" | null>(null);
+  const [tour, setTour] = useTour(me.id);
   const navigate = useNavigate();
   const work = useWork({ for_hr: "true" });
   const waiting = useEscalations({ status: "pending" });
@@ -66,6 +73,7 @@ export function HrDashboard({ me }: { me: Me }) {
 
   const tabs = [
     { to: "/hr", label: "Home", icon: House, end: true },
+    { to: "/hr/departments", label: "Departments", icon: ChartNoAxesColumn },
     { to: "/hr/candidates", label: "Candidates", icon: Users },
     {
       to: "/hr/escalations",
@@ -89,22 +97,34 @@ export function HrDashboard({ me }: { me: Me }) {
   ];
   const homeActions = (
     <>
+      <Button look="quiet" onClick={() => setTour(true)}>
+        <CircleHelp size={16} aria-hidden /> Show me around
+      </Button>
       {me.demo_controls && (
         <Button look="quiet" onClick={() => setPanel("demo")}>
           <FlaskConical size={16} aria-hidden /> Demo controls
         </Button>
       )}
-      <ButtonLink look="accent" to="/hr/candidates/new">
-        <UserPlus size={16} aria-hidden /> Add candidate
-      </ButtonLink>
+      <span data-tour="add">
+        <ButtonLink look="accent" to="/hr/candidates/new">
+          <UserPlus size={16} aria-hidden /> Add candidate
+        </ButtonLink>
+      </span>
     </>
   );
 
   return (
     <SideShell me={me} tabs={tabs} onAsk={() => setPanel("ask")}>
       <Routes>
-        <Route path="/hr" element={<HomeView actions={homeActions} />} />
+        <Route path="/hr" element={
+            <HomeView
+              actions={homeActions}
+              tour={tour && !panel && <Tour stops={hrStops} onClose={() => setTour(false)} />}
+            />
+          } />
         <Route path="/hr/candidates" element={<CandidatesView />} />
+        <Route path="/hr/departments" element={<DepartmentsView />} />
+        <Route path="/hr/candidates/progress" element={<CandidateProgress />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
         <Route path="/hr/escalations" element={<EscalationsView />} />

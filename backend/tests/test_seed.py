@@ -21,11 +21,11 @@ from app.services.progress import completion_percent, current_day
 from app.services.risk import assess
 
 BRIEF = {
-    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 75),
+    "Aarav Mehta": ("Technology", "Software Engineer", "Rahul Verma", 77),
     "Priya Nair": ("Technology", "Product Engineer", "Neha Kapoor", 45),
-    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 90),
-    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 35),
-    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 60),
+    "Rohan Gupta": ("HR", "Talent Acquisition Associate", "Ananya Sharma", 91),
+    "Sneha Iyer": ("HR", "People Operations Associate", "Ananya Sharma", 36),
+    "Kabir Malhotra": ("Customer Success", "Customer Success Associate", "Vikram Singh", 59),
 }
 
 
@@ -39,7 +39,7 @@ def test_joiner_matches_the_brief(assignment, name):
         completion_percent(a.tasks),
     )
     assert actual == BRIEF[name]
-    assert len(a.tasks) == 20
+    assert len(a.tasks) == 22
 
 
 def test_scenarios_match_the_brief(task):
@@ -92,6 +92,40 @@ def test_seed_twice_adds_nothing(session, settings):
     before = counts()
     seed(session, settings)
     assert counts() == before
+
+
+def test_sample_joiners_from_before_get_the_steps_they_lack(session, settings, assignment):
+    lacking = ("support_directory", "week4_cohort")
+    someone = assignment("Kabir Malhotra")
+    for task in [t for a in _all(session) for t in a.tasks if t.definition.key in lacking]:
+        session.delete(task)
+    # Not one of the sample people any more, so their running plan stays as it is.
+    someone.employee.email = "someone@example.com"
+    session.flush()
+    session.expire_all()
+    kept = {t.id: (t.status, t.session_at) for a in _all(session) for t in a.tasks}
+
+    seed(session, settings)
+    session.expire_all()
+    plans = {a.employee.email: a for a in _all(session)}
+    assert len(plans.pop("someone@example.com").tasks) == 20
+    assert {len(a.tasks) for a in plans.values()} == {22}
+    after = {t.id: (t.status, t.session_at) for a in _all(session) for t in a.tasks}
+    assert kept.items() <= after.items()
+    done = {
+        (a.employee.full_name, t.definition.key): t
+        for a in _all(session)
+        for t in a.tasks
+        if t.definition.key in lacking and t.status == TaskStatus.COMPLETED
+    }
+    assert ("Sneha Iyer", "support_directory") in done
+    assert ("Sneha Iyer", "week4_cohort") not in done
+    cohort = done["Aarav Mehta", "week4_cohort"]
+    assert cohort.session_at and cohort.completed_at and cohort.completed_by
+
+
+def _all(session):
+    return session.scalars(select(OnboardingAssignment)).all()
 
 
 def test_demo_data_is_refused_in_production(session, settings):

@@ -6,15 +6,17 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 
 * **What they own:** Task progress (`not_started` -> `in_progress` -> `completed`, or -> `submitted` when the task requires review), reading contextual task micro-guides, requesting missing Just-in-Time (JIT) links, submitting pulse surveys, acknowledging support/interventions, and asking scoped questions or booking calls with their Buddy.
 * **What they do NOT control:** Rewriting the RACI template, silently shifting due dates, approving their own review-gated tasks, viewing peer rankings/leaderboards, or accessing other employees' data.
-* **Embedded Buddy boundary:** A Buddy is an existing employee—not a 4th portal. When a logged-in employee is assigned as `buddy_id` for a joiner, a scoped `My Buddies` section appears inside their existing Employee dashboard.
+* **Embedded Buddy boundary:** A Buddy is an existing employee—not a 4th portal. When a logged-in employee is assigned as `buddy_id` for a joiner, a scoped `My Buddies` section appears inside their existing Employee dashboard. What HR writes to a buddy about their own late step appears there too.
 
 ## 2. Core Features
 
 **One bar at the top** holds every page in a centred capsule: Home, Resources, Manager, Buddy, HR and Check-ins. A red number shows how much is new on each, until the joiner opens it. There is no side menu.
 
-**Home, built for a first visit:** progress, then **Today's tasks** (what is due and what was started), **Upcoming meetings** and **Overdue tasks**. Upcoming meetings puts sessions from the plan, one-to-ones, buddy calls and calls with HR in one list, soonest first, each with its date, time, place, what it is about and who planned it. It moves above the tasks on the day of a meeting. Each late step says how to finish it. When someone else is holding it up, one button opens a message to them with the words filled in, and the joiner sends it. A numbered list of what is new follows, and the full plan stays closed until it is opened. It is grouped by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. 
+**Home, built for a first visit:** progress, then **Today's tasks** (what is due and what was started), **Upcoming meetings** and **Overdue tasks**. Upcoming meetings puts sessions from the plan, one-to-ones, buddy calls and calls with HR in one list, soonest first, each with its date, time, place, what it is about and who planned it. It moves above the tasks on the day of a meeting. Each late step says how to finish it. When someone else is holding it up, one button opens a message to them with the words filled in, and the joiner sends it. A numbered list of what is new follows.
 
-**Guided tour:** On the first visit a short tour points at each real part of the page and says what a manager, a buddy and HR are for. It can be stopped at any time and seen again with **Show me around**.
+**90-day plan, on its own page:** **View your 90-day plan** on Home opens every step, grouped by day (`Before joining`, `Day 1–7`, `8–15`, `16–30`, `31–60`, `61–90`) with status, due date, who does it, and red for overdue. Tabs with counts show **All**, **Not started**, **In progress** (including work sent for review) or **Completed**. **View in table** shows the same steps in a table: each step with its date and status, who does it, who manages it (the person to report to) and every file or link attached, or who still has to add it.
+
+**Guided tour:** On the first visit a short tour points at each real part of the page and says what a manager, a buddy and HR are for. Where AI helps (questions, and guides for steps that a manager or HR made), it says what the AI does and how to use it. It can be stopped at any time and seen again with **Show me around**.
 
 1. **Top Pace & Phase Header (No Leaderboard):** Displays joining date, current day/phase (`Pre-joining`, `Onboarding D1–30`, `Post-onboarding D31–90`), completion %, personal pace vs. expected baseline, and an AI Backlog Guard brief.
 2. **Onboarding Timeline & Tasks Tab:**
@@ -25,7 +27,7 @@ The **New Joiner / Employee** owns day-to-day execution of their assigned, stati
 4. **Support, Buddy & Feedback Hub Tab:**
    * Manager & Buddy cards, Manager interventions (`1:1`, extra KT/resources, feedback notes, each saying which task it is about and what was sent), and HR notes that HR explicitly shared with the joiner, with `Acknowledge / Got it` toggles.
    * **Buddy Q&A** (`Ask Buddy`) and **Schedule Buddy Call** slot picker against the Buddy's published availability.
-5. **Docs, Policies & Resources Tab:** Role-scoped compliance/handbook docs plus a clearly tagged section for Manager-allocated support resources.
+5. **Docs, Policies & Resources Tab:** Role-scoped compliance/handbook docs, the company documents HR keeps for every role, plus a clearly tagged section for Manager-allocated support resources.
 6. **Pulse Surveys Tab:** Phase check-ins (`Day 7`, `Day 14`, `Day 30`, `Day 60`, `Day 90`) with `1..5` rating, blocker tag, and comment. The joiner chooses who reads each one: nobody, manager and HR, or HR only.
    * **Message HR privately** (Support tab): works on any day, not only at a check-in. Only HR can read it, and the joiner sees who answered.
 7. **Scoped AI Assistant Drawer:** Answers *"What should I complete this week?"*, cites task/doc evidence, and triggers deep links (e.g., open task drawer, request link, book buddy call).

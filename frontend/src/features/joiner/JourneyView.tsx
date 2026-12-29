@@ -1,75 +1,15 @@
-import {
-  Check,
-  ChevronDown,
-  Circle,
-  CircleDashed,
-  CircleHelp,
-  Clock,
-} from "lucide-react";
+import { CircleHelp } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { useJourney } from "../../api/hooks";
-import type { Journey, Me, PersonCard, Task } from "../../api/types";
-import {
-  byMilestone,
-  dateAndTime,
-  firstName,
-  partyName,
-  shortDate,
-  statusName,
-} from "../../components/format";
-import { Avatar, Badge, Card, Loaded } from "../../components/ui";
+import type { Journey, Me, PersonCard } from "../../api/types";
+import { firstName, shortDate } from "../../components/format";
+import { Tour, useTour } from "../../components/Tour";
+import { Avatar, ButtonLink, Card, Loaded } from "../../components/ui";
 import { Meetings, isToday } from "./Meetings";
 import { Overdue, Today } from "./TaskLists";
-import { Tour, useTour } from "./Tour";
 import { NewForYou } from "./news";
-
-const statusIcon = {
-  not_started: <Circle size={20} className="text-muted" aria-hidden />,
-  in_progress: <CircleDashed size={20} className="text-brand" aria-hidden />,
-  submitted: <Clock size={20} className="text-brand" aria-hidden />,
-  completed: (
-    <span className="grid size-5 place-items-center rounded-full bg-good text-white">
-      <Check size={13} strokeWidth={3} aria-hidden />
-    </span>
-  ),
-};
-
-/** Who does it, and who is holding it up if that is someone else. */
-function whoText({ responsible, waiting_on: waiting }: Task): string {
-  if (waiting && waiting !== "joiner") return `Waiting on ${partyName[waiting]}`;
-  if (responsible === "joiner") return "Your step";
-  const name = partyName[responsible];
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} does this`;
-}
-
-function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
-  const done = task.status === "completed";
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onOpen(task.id)}
-        className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-canvas"
-      >
-        <span className="shrink-0">{statusIcon[task.status]}</span>
-        <span className="min-w-0 flex-1">
-          <span className={`block font-medium ${done ? "text-muted" : ""}`}>{task.title}</span>
-          <span className="block text-sm text-muted">
-            {statusName[task.status]} · Due {shortDate(task.due_date)} · {whoText(task)}
-          </span>
-          {task.session && (task.status === "not_started" || task.status === "in_progress") && (
-            <span className="block text-sm font-medium">{dateAndTime(task.session.starts_at)}</span>
-          )}
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
-          {task.is_compliance && !done && <Badge tone="brand">Mandatory</Badge>}
-          {task.is_overdue && <Badge tone="bad">Overdue</Badge>}
-        </span>
-      </button>
-    </li>
-  );
-}
+import { joinerStops } from "./tourStops";
 
 function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
   const { current_day: day, completion_percent: percent, tasks } = journey;
@@ -106,54 +46,12 @@ function Hello({ journey, onHelp }: { journey: Journey; onHelp: () => void }) {
       >
         <div className="h-full rounded-full bg-white" style={{ width: `${percent}%` }} />
       </div>
-    </section>
-  );
-}
-
-/** Every step in day order. Closed at first, so nobody has to read 90 days to begin. */
-function Plan({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
-  const parts = byMilestone(tasks);
-  const current = parts.find(({ steps }) => steps.some((s) => s.status !== "completed"));
-  const finished = tasks.filter((t) => t.status === "completed").length;
-  return (
-    <details data-tour="plan" className="group/plan rounded-xl border border-line bg-white p-5">
-      <summary className="flex cursor-pointer list-none items-center gap-3">
-        <span className="mr-auto">
-          <h2 className="text-lg font-semibold">Your 90-day plan</h2>
-          <span className="text-sm text-muted">
-            {finished} of {tasks.length} steps done. Open it to see what comes later.
-          </span>
-        </span>
-        <ChevronDown size={20} aria-hidden className="text-muted group-open/plan:rotate-180" />
-      </summary>
-      <div className="mt-3 divide-y divide-line">
-        {parts.map(({ title, steps }) => {
-          const done = steps.filter((s) => s.status === "completed").length;
-          const late = steps.filter((s) => s.is_overdue).length;
-          return (
-            <details
-              key={title}
-              open={title === current?.title}
-              className="group py-1"
-            >
-              <summary className="flex cursor-pointer list-none items-center gap-3 py-3">
-                <h3 className="mr-auto font-semibold">{title}</h3>
-                {late > 0 && <span className="text-sm font-semibold text-bad">{late} overdue</span>}
-                <span className="text-sm text-muted">
-                  {done} of {steps.length} done
-                </span>
-                <ChevronDown size={18} aria-hidden className="text-muted group-open:rotate-180" />
-              </summary>
-              <ul className="-mx-2 divide-y divide-line">
-                {steps.map((task) => (
-                  <TaskRow key={task.id} task={task} onOpen={onOpen} />
-                ))}
-              </ul>
-            </details>
-          );
-        })}
+      <div data-tour="plan" className="mt-5 w-fit">
+        <ButtonLink to="/journey/plan" look="secondary">
+          View your 90-day plan
+        </ButtonLink>
       </div>
-    </details>
+    </section>
   );
 }
 
@@ -211,9 +109,8 @@ export function JourneyView({ me, onOpenTask, busy }: {
             {!meetingToday && meetings}
             <Overdue journey={journey} onOpen={onOpenTask} />
             <NewForYou />
-            <Plan tasks={journey.tasks} onOpen={onOpenTask} />
             <People journey={journey} />
-            {tour && !busy && <Tour onClose={() => setTour(false)} />}
+            {tour && !busy && <Tour stops={joinerStops} onClose={() => setTour(false)} />}
           </div>
         );
       }}

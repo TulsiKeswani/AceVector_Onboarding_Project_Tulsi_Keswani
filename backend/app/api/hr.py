@@ -19,6 +19,7 @@ from app.core.rate_limit import check_rate
 from app.email.client import Mailer
 from app.models import OnboardingAssignment
 from app.models.enums import (
+    DelayCause,
     EscalationKind,
     EscalationStatus,
     HrCallStatus,
@@ -176,7 +177,11 @@ def joiner(
     if escalations.sync(session, [assignment], settings):
         assignment = organisation.one_joiner(session, actor, assignment_id)
     found = escalations.for_joiner(session, assignment)
-    return ok(organisation.joiner_detail(session, actor, assignment, settings, found))
+    write_to = escalations.recipients(assignment, settings.today())
+    late = escalations.late_table(session, assignment, settings.today())
+    return ok(
+        organisation.joiner_detail(session, actor, assignment, settings, found, write_to, late)
+    )
 
 
 @router.post("/joiners/{assignment_id}/invite")
@@ -275,23 +280,26 @@ def draft_escalation(
     actor: CurrentActor,
     settings: AppSettings,
     providers: Providers,
+    send_to: TaskParty = TaskParty.MANAGER,
 ) -> Envelope[EscalationDraftOut]:
     """Only a suggestion: nothing is saved or sent."""
     count_ai_use(actor)
     assignment = organisation.one_joiner(session, actor, assignment_id)
-    known = escalation_writer.gather(assignment, settings.today())
+    known = escalation_writer.gather(assignment, send_to, settings.today())
     session.close()  # Do not hold a database connection while waiting for the AI.
     return ok(escalation_writer.write(known, providers))
 
 
 @router.post("/joiners/{assignment_id}/escalations")
 def raise_escalation(
-    assignment_id: uuid.UUID, body: EscalationIn, change: Change
+    assignment_id: uuid.UUID, body: EscalationIn, change: Change, settings: AppSettings
 ) -> Envelope[Saved]:
     return ok(
         change.run(
             body,
-            lambda: escalations.raise_item(change.session, change.actor, assignment_id, body),
+            lambda: escalations.raise_item(
+                change.session, change.actor, assignment_id, body, settings.today()
+            ),
         )
     )
 
@@ -449,6 +457,7 @@ def work(
     due: Literal["overdue", "soon"] | None = None,
     owner: TaskParty | None = None,
     department: Annotated[str | None, Query(max_length=100)] = None,
+    cause: DelayCause | None = None,
     for_hr: bool | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
@@ -459,6 +468,7 @@ def work(
         if (due is None or i.is_overdue == (due == "overdue"))
         and owner in (None, i.owner)
         and department in (None, i.department)
+        and cause in (None, i.cause)
         and for_hr in (None, i.for_hr)
     ]
     return ok(*page(items, limit, offset))

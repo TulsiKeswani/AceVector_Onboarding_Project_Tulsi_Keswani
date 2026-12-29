@@ -160,6 +160,12 @@ export function StepForm({ home, template, step, onClose }: {
         </Group>
         {!checkIn && (
           <Group title="What does the joiner get?">
+            {home === "/hr/templates" && (
+              <p className="text-sm text-muted">
+                For something every role needs, such as a policy, use “Company documents” on the
+                Plan templates page. You add it there only once.
+              </p>
+            )}
             <MaterialsField
               rows={materials}
               onChange={setMaterials}
