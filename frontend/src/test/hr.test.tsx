@@ -642,8 +642,8 @@ test("Home shows how many people are in each stage", async () => {
   expect(screen.getByText("1 person should have moved on by now")).toBeVisible();
   expect(screen.getAllByText("Nobody is here now")).toHaveLength(2);
   // How much of the whole plan everyone has done.
-  expect(screen.getByText("75%")).toHaveTextContent("75%9 of 12 steps");
-  expect(screen.getByText("25%")).toHaveTextContent("25%6 of 24 steps");
+  expect(screen.getByText("75%").parentElement).toHaveTextContent("9 of 12 steps 75%");
+  expect(screen.getByText("25%").parentElement).toHaveTextContent("6 of 24 steps 25%");
   expect(screen.getByText("No steps")).toBeVisible();
 });
 
