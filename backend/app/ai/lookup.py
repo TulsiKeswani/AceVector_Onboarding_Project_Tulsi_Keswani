@@ -452,6 +452,8 @@ def fits(text: str, found: Found | None, people: Collection[str] = ()) -> bool:
     others = set(people) - set(found.only or ()) if found.only is not None else set()
     return (
         says_all(text, found.must_say)
+        # A list squeezed into one paragraph is hard to read.
+        and len(text.splitlines()) >= len(found.text.splitlines())
         and not any(mention(label).search(text) for label in others)
         # "One" is an ordinary word too, so it is not counted as a number.
         and not (found.exact and set(numbers_in(text)) - {"1"} - set(numbers_in(found.text)))

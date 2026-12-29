@@ -7,7 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import delete
 
-from app.ai.lookup import dates_in, fits, is_whole, mention, right_owners
+from app.ai.lookup import Found, dates_in, fits, is_whole, mention, right_owners
 from app.models import TaskExplanation
 from app.models.enums import TaskParty
 from app.schemas.assistant import GuideStep, TaskGuide
@@ -275,6 +275,12 @@ def test_who_a_step_waits_on_must_be_right():
     assert not right_owners("Your buddy is waiting on you for Team Lunch.", waits, TaskParty.JOINER)
     # A title that holds the word "buddy" does not name the buddy.
     assert right_owners("They are waiting on IT for Meet Your Buddy.", waits, None)
+
+
+def test_a_list_stays_a_list():
+    found = Found("Finish A.\nRemind M1.", ("F1",), ("M1",))
+    assert fits("Finish A.\nThen remind M1.", found)
+    assert not fits("Finish A, then remind M1.", found)
 
 
 def test_everything_fits_when_no_rule_answers():
