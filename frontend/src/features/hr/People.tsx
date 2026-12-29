@@ -7,23 +7,30 @@ import { Card, Empty } from "../../components/ui";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** How many people are in each stage. */
-export function Stages({ stages }: { stages: Overview["stages"] }) {
+/** How many people are in each stage, and how much of its steps everyone together has done. */
+export function Stages({ data }: { data: Overview }) {
+  const { stages } = data;
   const people: [Phase, number, string][] = [
     ["pre_joining", stages.pre_joining, "before the first day"],
     ["onboarding", stages.day_1_15 + stages.day_16_30, "day 1 to 30"],
     ["post_onboarding", stages.day_31_60 + stages.day_61_90 + stages.after_90, "from day 31"],
   ];
+  const done = (phase: Phase) => {
+    const { completed = 0, total = 0 } = data.phases.find((p) => p.phase === phase) ?? {};
+    return { completed, total, percent: total ? Math.round((100 * completed) / total) : null };
+  };
   return (
     <ChartCard
       title="Where people are"
       table={{
-        columns: ["Stage", "People"],
-        rows: people.map(([phase, number, when]) => [`${processName[phase]}, ${when}`, number]),
+        columns: ["Stage", "People", "Steps done"],
+        rows: people.map(([phase, number, when]) => {
+          const { completed, total } = done(phase);
+          return [`${processName[phase]}, ${when}`, number, `${completed} of ${total}`];
+        }),
       }}
     >
       <Columns
-        tall
         max={countScale(people.map(([, number]) => number))}
         items={people.map(([phase, number, when]) => ({
           label: processName[phase],
@@ -32,6 +39,28 @@ export function Stages({ stages }: { stages: Overview["stages"] }) {
           tip: `${processName[phase]}, ${when}: ${count(number, "person").replace("persons", "people")}`,
         }))}
       />
+      <h3 className="mt-5 mb-2 font-semibold">Steps done by everyone</h3>
+      <ul className="space-y-2">
+        {people.map(([phase]) => {
+          const { completed, total, percent } = done(phase);
+          return (
+            <li key={phase}>
+              <span className="flex items-baseline justify-between gap-3">
+                {processName[phase]}
+                <span className="text-sm text-muted">
+                  {total > 0 && `${completed} of ${total} `}
+                  <span className="ml-1 text-base font-bold text-ink">
+                    {percent === null ? "No steps" : `${percent}%`}
+                  </span>
+                </span>
+              </span>
+              <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-canvas">
+                <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </ChartCard>
   );
 }

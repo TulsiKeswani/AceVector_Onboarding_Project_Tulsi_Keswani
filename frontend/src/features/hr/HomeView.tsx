@@ -409,7 +409,7 @@ function HowPeopleAre() {
     <Loaded query={useOverview()}>
       {(data) => (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Stages stages={data.stages} />
+          <Stages data={data} />
           <Rating data={data} />
         </div>
       )}

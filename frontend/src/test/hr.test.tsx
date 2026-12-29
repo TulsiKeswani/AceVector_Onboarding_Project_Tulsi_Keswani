@@ -599,6 +599,10 @@ test("Home shows how many people are in each stage", async () => {
   const link = await screen.findByRole("link", { name: /Onboarding, day 1 to 30: 4 people/ });
   expect(link).toHaveAttribute("href", "/hr/candidates?phase=onboarding");
   expect(screen.getByRole("link", { name: /Post-boarding, from day 31: 1 person/ })).toBeVisible();
+  // How much of each stage everyone together has done. A stage without steps has no percentage.
+  expect(screen.getByText("50%")).toBeVisible();
+  expect(screen.getByText(/^6 of 12/)).toBeVisible();
+  expect(screen.getAllByText("No steps")).toHaveLength(2);
 });
 
 test("the rating comes with likely reasons, and never says how many people chose one", async () => {
