@@ -216,8 +216,8 @@ def _people(known: TeamFacts) -> list[Person]:
 
 def _grounded(draft: TeamDraft, known: TeamFacts, found: Found | None, prompt: str) -> bool:
     if not draft.can_answer:
-        # Wrong when the records do have the answer, so the next model is asked.
-        return found is None or found.private
+        # Right only for a private question. Otherwise the next model is asked.
+        return found is not None and found.private
     labels = known.joiners.keys()
     waits: dict[str, set[TaskParty]] = {}
     for person in _people(known):
@@ -286,11 +286,14 @@ def answer_team_question(
         TeamDraft,
         lambda draft: _grounded(draft, known, found, prompt),
         {"evidence": list(known.joiners)},
+        lambda draft: not draft.can_answer,
     )
     if result is None:
         return answer_by_rules(question, known, found)
     draft, source = result
     if not draft.can_answer:
+        if found is not None and not found.private:
+            return answer_by_rules(question, known, found)
         return TeamAnswerOut(
             answer=found.text if found else "I could not find that in your team's records.",
             citations=[],

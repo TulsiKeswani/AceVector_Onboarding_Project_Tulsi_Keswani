@@ -80,6 +80,39 @@ def test_the_second_model_answers_when_the_first_wrongly_gives_up(ai, role):
     assert answer["source"] == "gemini"
 
 
+@pytest.mark.parametrize("role", PATHS)
+def test_rules_answer_when_both_models_wrongly_give_up(ai, role):
+    question, _, _, _ = COMPLETE[role]
+    gave_up = _draft(role, "", can_answer=False)
+    answer, sent = _ask(ai, role, question, gave_up, gave_up)
+    assert (answer["source"], answer["degraded"], len(sent)) == ("fallback", True, 2)
+
+
+@pytest.mark.parametrize("role", PATHS)
+def test_the_second_model_is_asked_when_no_rule_fits(ai, role):
+    question = "Who won the cricket match?"
+    gave_up = _draft(role, "", can_answer=False)
+    known = "Onboarding is going on." if role != "joiner" else "Your plan is open."
+    answer, sent = _ask(ai, role, question, gave_up, _draft(role, known))
+    assert (answer["source"], len(sent)) == ("gemini", 2)
+    # Nobody knows, and the models are up, so the answer is not shown as an outage.
+    answer, _ = _ask(ai, role, question, gave_up, gave_up)
+    assert "could not find that" in answer["answer"] and not answer["degraded"]
+
+
+@pytest.mark.parametrize(
+    ("text", "whole"),
+    [
+        ("Ananya Sharma is listed as the owner and.", False),
+        ("It is with the. Ask your buddy.", False),
+        ("Ask the person you are waiting on.", True),
+        ("Join Team A.", True),
+    ],
+)
+def test_a_sentence_that_stops_in_the_middle_is_noticed(text, whole):
+    assert is_whole(text) is whole
+
+
 def test_an_answer_that_was_cut_off_is_not_shown(ai):
     def handler(request):
         if "groq" not in request.url.host:
@@ -105,11 +138,14 @@ def test_an_answer_that_was_cut_off_is_not_shown(ai):
         ("joiner", "Tell me something", "Finish POSH & PII Training by 3 May 2030."),
         ("joiner", "Tell me something", "You have 45 tasks left."),
         ("joiner", "Tell me something", "POSH & PII Training is mandatory and"),
+        ("joiner", "Tell me something", "POSH & PII Training has your manager as the owner and."),
         ("joiner", "Tell me something", "Workspace & Systems Setup is waiting on your buddy."),
         ("manager", "Who has no buddy?", "J1 has no buddy yet."),
         ("manager", "What is waiting on me?", "J2 is waiting on you."),
         ("manager", "Tell me something", "J1 is waiting on you for Workspace & Systems Setup."),
         ("manager", "Tell me something", "J1 has seven late tasks."),
+        ("hr", "Tell me something", "Ask M1 about POSH & PII Training for J1."),
+        ("hr", "What HR interventions do you recommend this week?", "Remind the managers."),
         ("hr", "Who has no buddy?", "J1, J2 and J3 have no buddy."),
         ("hr", "What is waiting on IT?", "Nothing is waiting on IT support."),
         ("hr", "Which mandatory training is late?", "POSH & PII Training is late."),
@@ -153,6 +189,13 @@ def test_a_wrong_or_incomplete_answer_is_never_shown(ai, role, question, wrong):
         ("manager", "Which mandatory training is late?", ["Sneha Iyer (POSH & PII Training)"]),
         ("manager", "What is Sneha's salary?", ["could not find an exact answer"]),
         ("hr", "Which department is falling behind?", ["is the furthest behind", "wait on"]),
+        ("hr", "Which department is slowest and why?", ["is the furthest behind", "Reasons for"]),
+        (
+            "hr",
+            "What HR interventions do you recommend this week?",
+            ["finish what waits on the HR team: Business Orientation for Sneha", "Remind"],
+        ),
+        ("hr", "What should we do first?", ["finish what waits on the HR team"]),
         ("hr", "Who is waiting on IT?", ["Late and waiting on IT support: Sneha Iyer"]),
         ("hr", "Which managers have late steps?", ["Rahul Verma for Aarav Mehta"]),
         ("hr", "Which joiners are on track?", ["joiners are on track", "Rohan Gupta"]),

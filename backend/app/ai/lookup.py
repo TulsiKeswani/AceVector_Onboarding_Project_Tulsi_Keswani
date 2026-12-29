@@ -34,6 +34,10 @@ _DATE = re.compile(
 )
 _SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
 _ENDS = re.compile(r"[.!?][)\"'”’]*$")
+# No sentence ends with one of these, so the words after it are missing.
+_LEFT_OPEN = re.compile(
+    r"\b(?:and|or|but|nor|the|a|an|of|as|than|because|whose|their|your|our|its|is|are)[.!?](?=\W|$)"
+)
 
 # Who a step waits on, as an answer says it.
 _NAMED_PARTY = {
@@ -42,6 +46,10 @@ _NAMED_PARTY = {
     TaskParty.HR: re.compile(r"\bHR\b"),
     TaskParty.IT: re.compile(r"\bIT\b"),
 }
+# "Ask their manager about it": the person who is asked must be the one it waits on.
+_CHASING = re.compile(
+    r"\b(?:remind|ask|chase|nudge|contact|follow(?:ing)? up with|check(?:ing)? with)\b", re.I
+)
 _YOU = re.compile(r"\b(?:you|me)\b", re.IGNORECASE)
 _WAITING = re.compile(r"\b(?:waiting|waits?|depends?|depending|pending) (?:on|for|with)\b", re.I)
 # The same in a question. "it" is a word too, so IT must be in capitals or come at the end.
@@ -51,6 +59,8 @@ _ASKED_PARTY = {
     TaskParty.HR: re.compile(r"\bhr\b", re.IGNORECASE),
     TaskParty.IT: re.compile(r"\bIT\b|\bit(?: support| team|\?|$)"),
 }
+# A joiner may ask anyone for help.
+_NEVER_CHASE = (TaskParty.JOINER, None)
 _ASKED_ME = re.compile(r"\b(?:me|us|my side|our side|my approval)\b", re.IGNORECASE)
 _ASKS_WAITING = re.compile(
     r"\b(?:waiting|waits?|stuck|pending|blocked|depends?) (?:on|for|with|by|from)\b"
@@ -71,6 +81,8 @@ class Found:
     must_say: tuple[str, ...] = ()
     # The only people an answer may name, when it is a list of people.
     only: tuple[str, ...] | None = None
+    # An answer may give no number that is not in `text`.
+    exact: bool = False
     # The question asks for something that must not be shown.
     private: bool = False
 
@@ -103,8 +115,8 @@ def without(text: str, titles: Iterable[str]) -> str:
 
 
 def is_whole(text: str) -> bool:
-    """An answer that stops in the middle has no full stop."""
-    return bool(_ENDS.search(text.strip()))
+    """An answer that stops in the middle has no full stop, or has one after a word like "and"."""
+    return bool(_ENDS.search(text.strip())) and not _LEFT_OPEN.search(text)
 
 
 def dates_in(text: str) -> set[tuple[int, str]]:
@@ -128,21 +140,22 @@ def right_owners(
     # Longest first, so a title inside another one is not found by itself.
     titles = sorted(waits, key=len, reverse=True)
     for sentence in _SENTENCE.split(text):
-        if not _WAITING.search(sentence):
+        words = _WAITING if _WAITING.search(sentence) or reader in _NEVER_CHASE else _CHASING
+        if not words.search(sentence):
             continue
         named, rest = [], sentence
         for title in titles:  # One by one, to see which ones are there.
             rest, times = mention(title).subn("…", rest)
             if times:
                 named.append(title)
-        waiting = _WAITING.search(rest)
+        waiting = words.search(rest)
         if len(named) != 1 or waiting is None:
             continue
         after = rest[waiting.end() :]
         parties = {party for party, words in _NAMED_PARTY.items() if words.search(after)}
         if reader is not None and _YOU.search(after):
             parties.add(reader)
-        if len(parties) == 1 and not parties <= set(waits[named[0]]):
+        if parties and not parties & set(waits[named[0]]):
             return False
     return True
 
@@ -437,8 +450,11 @@ def fits(text: str, found: Found | None, people: Collection[str] = ()) -> bool:
     if found is None:
         return True
     others = set(people) - set(found.only or ()) if found.only is not None else set()
-    return says_all(text, found.must_say) and not any(
-        mention(label).search(text) for label in others
+    return (
+        says_all(text, found.must_say)
+        and not any(mention(label).search(text) for label in others)
+        # "One" is an ordinary word too, so it is not counted as a number.
+        and not (found.exact and set(numbers_in(text)) - {"1"} - set(numbers_in(found.text)))
     )
 
 

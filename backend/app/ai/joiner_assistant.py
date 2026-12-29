@@ -398,8 +398,7 @@ def _grounded(
     draft: AssistantDraft, question: str, known: JoinerFacts, found: Found | None, prompt: str
 ) -> bool:
     if not draft.can_answer:
-        # Wrong when the records do have the answer, so the next model is asked.
-        return found is None and _best_match(question, known) is None
+        return False  # The next model is asked.
     text = _clean(draft.answer, known)
     waits = {t.title: [t.waiting] if t.waiting else [] for t in known.tasks}
     return (
@@ -459,12 +458,15 @@ def answer_question(question: str, known: JoinerFacts, providers: list[Provider]
         AssistantDraft,
         lambda draft: _grounded(draft, question, known, found, prompt),
         {"evidence": [*known.facts, *known.people], "suggested_tasks": known.ready},
+        lambda draft: not draft.can_answer,
     )
     if result is None:
         return answer_by_rules(question, known, found)
 
     draft, source = result
     if not draft.can_answer:
+        if found is not None or _best_match(question, known) is not None:
+            return answer_by_rules(question, known, found)
         return AnswerOut(
             answer=f"{_NOT_FOUND} Your buddy, manager or the HR team can help.",
             citations=[],
