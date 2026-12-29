@@ -77,7 +77,7 @@ export function AskDrawer<T extends { answer: string; degraded: boolean }>({
         )}
         {ask.data && !ask.isPending && (
           <div className="space-y-4 rounded-lg bg-brand-soft p-4">
-            <p>{ask.data.answer}</p>
+            <p className="break-words whitespace-pre-line">{ask.data.answer}</p>
             {children(ask.data)}
             <SourceNote degraded={ask.data.degraded} from={from} />
           </div>

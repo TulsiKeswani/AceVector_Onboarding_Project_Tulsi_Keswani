@@ -460,7 +460,8 @@ def fits(text: str, found: Found | None, people: Collection[str] = ()) -> bool:
 
 CHECKED_RULE = (
     "CHECKED ANSWER, when given, is the complete and correct answer from the records. Say all of "
-    "it in your own words, with every person and title in it, and never contradict it."
+    "it in your own words, with every person and title in it, and never contradict it. "
+    "When it has several lines, keep each one on its own line."
 )
 
 

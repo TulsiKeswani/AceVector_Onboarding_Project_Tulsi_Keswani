@@ -408,7 +408,7 @@ def _what_to_do(known: HrFacts) -> Found:
         return Found("No step is late, so nobody needs a reminder this week.", ("F1",))
     labels = tuple(p.label for p in shown)
     return Found(
-        " ".join(text), labels, (*labels, *managers, *held.get(TaskParty.HR, ())), exact=True
+        "\n".join(text), labels, (*labels, *managers, *held.get(TaskParty.HR, ())), exact=True
     )
 
 
