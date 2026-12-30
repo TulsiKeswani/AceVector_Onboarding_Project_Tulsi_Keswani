@@ -28,6 +28,7 @@ import { EscalationsView } from "../features/hr/EscalationsView";
 import { HomeView } from "../features/hr/HomeView";
 import { HrNotesView } from "../features/hr/HrNotesView";
 import { NewCandidate } from "../features/hr/NewCandidate";
+import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
 import { WorkView } from "../features/hr/WorkView";
 import { hrStops } from "../features/hr/tourStops";
@@ -126,6 +127,7 @@ export function HrDashboard({ me }: { me: Me }) {
         <Route path="/hr/departments" element={<DepartmentsView />} />
         <Route path="/hr/candidates/progress" element={<CandidateProgress />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
+        <Route path="/hr/candidates/sheet" element={<CandidateSheet />} />
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
         <Route path="/hr/escalations" element={<EscalationsView />} />
         <Route path="/hr/templates" element={<TemplatesView />} />

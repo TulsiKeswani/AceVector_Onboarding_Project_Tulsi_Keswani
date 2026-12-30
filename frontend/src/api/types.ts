@@ -848,6 +848,42 @@ export interface HrOptions {
   } | null;
 }
 
+/** What an Excel or CSV file holds. The server keeps nothing of it. */
+export interface Sheet {
+  sheets: string[];
+  sheet: string;
+  columns: { index: number; name: string }[];
+  rows: { row: number; cells: string[] }[];
+  suggested: Partial<Record<string, number>>;
+}
+
+export type SheetMatch = "exact" | "guess" | "none";
+
+export interface CheckedPerson {
+  row: number;
+  full_name: string;
+  email: string;
+  role: string;
+  department: string;
+  already_added: boolean;
+  problem: string | null;
+  template_key: string | null;
+  template_match: SheetMatch;
+  department_id: string | null;
+  department_match: SheetMatch;
+  manager_id: string | null;
+}
+
+export interface CheckedSheet {
+  people: CheckedPerson[];
+  most_at_once: number;
+}
+
+export interface WaitingEmails {
+  people: { assignment_id: string; full_name: string; email: string; failed: boolean }[];
+  emails_per_hour: number;
+}
+
 export interface Invite {
   token: string;
   expires_at: string;

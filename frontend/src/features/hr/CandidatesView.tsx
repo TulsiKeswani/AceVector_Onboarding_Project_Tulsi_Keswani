@@ -1,4 +1,4 @@
-import { UserPlus } from "lucide-react";
+import { FileSpreadsheet, UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { PAGE_SIZE, useHrJoiners, useHrOptions } from "../../api/hooks";
@@ -14,6 +14,7 @@ import {
   Pager,
   inputStyle,
 } from "../../components/ui";
+import { WelcomeEmails } from "./sheet/WelcomeEmails";
 import { useFilters } from "./useFilters";
 
 const columns = [
@@ -154,11 +155,15 @@ export function CandidatesView() {
           <ButtonLink look="quiet" to="/hr/candidates/progress">
             Compare progress
           </ButtonLink>
+          <ButtonLink look="secondary" to="/hr/candidates/sheet">
+            <FileSpreadsheet size={16} aria-hidden /> Add from a sheet
+          </ButtonLink>
           <ButtonLink look="accent" to="/hr/candidates/new">
             <UserPlus size={16} aria-hidden /> Add candidate
           </ButtonLink>
         </div>
       </div>
+      <WelcomeEmails />
       <div role="search" className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <input
           type="search"

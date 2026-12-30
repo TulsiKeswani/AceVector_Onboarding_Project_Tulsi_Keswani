@@ -37,6 +37,7 @@ import type {
   Template,
   TemplateSummary,
   Today,
+  WaitingEmails,
   WorkItem,
 } from "./types";
 
@@ -138,6 +139,9 @@ export const usePlanWriters = (departmentId: string, role: string, template = ""
   useData<PlanWriter[]>(
     `/hr/plan-writers?${new URLSearchParams({ department_id: departmentId, role, ...(template && { template }) })}`,
   );
+/** Who still needs the email with their sign-up link. */
+export const useWaitingEmails = () =>
+  useData<WaitingEmails>("/hr/candidate-sheets/waiting-emails");
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
 
 interface ChangeRequest {
@@ -168,7 +172,10 @@ export function useChange() {
   });
   return {
     isPending: mutation.isPending,
-    save: (change: ChangeRequest, onSaved?: (saved: Saved) => void) =>
-      mutation.mutate({ ...change, key: crypto.randomUUID() }, { onSuccess: onSaved }),
+    save: (change: ChangeRequest, onSaved?: (saved: Saved) => void, onFailed?: () => void) =>
+      mutation.mutate(
+        { ...change, key: crypto.randomUUID() },
+        { onSuccess: onSaved, onError: onFailed },
+      ),
   };
 }
