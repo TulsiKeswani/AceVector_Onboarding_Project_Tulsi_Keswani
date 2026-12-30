@@ -161,7 +161,7 @@ test("the overview shows the figures, what needs the manager and who needs help"
   );
   expect(help.queryByText("Remind HR about POSH")).toBeNull();
   // The list says where everyone is in the plan, and whether that is in time.
-  const all = within(screen.getByRole("region", { name: "All new joiners" }));
+  const all = within(screen.getByRole("region", { name: "Your joinees" }));
   expect(all.getByText("Onboarding")).toBeInTheDocument();
   expect(all.getByText("Delayed")).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: /^Review: Shadow an Interview/ })).toHaveAttribute(
@@ -182,7 +182,7 @@ test("someone who is on time shows their stage without a warning", async () => {
     "href",
     "/manager/joiners/a2?do=one_on_one",
   );
-  const all = within(screen.getByRole("region", { name: "All new joiners" }));
+  const all = within(screen.getByRole("region", { name: "Your joinees" }));
   expect(all.getAllByText("Post-boarding")).toHaveLength(2);
   expect(all.getAllByText("On track")).toHaveLength(2);
 });

@@ -394,7 +394,7 @@ export function Overview() {
                 <WhoNeedsHelp joiners={joiners} />
               </div>
               <ShortList
-                title="All new joiners"
+                title="Your joinees"
                 items={joiners}
                 row={(joiner) => <JoinerRow key={joiner.assignment_id} joiner={joiner} />}
                 words={(joiner) => `${joiner.full_name} ${joiner.designation}`}
