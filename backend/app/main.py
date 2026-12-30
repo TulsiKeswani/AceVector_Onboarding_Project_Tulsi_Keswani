@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 from app.api import (
     assistant,
     auth,
+    candidate_sheets,
     company_documents,
     demo,
     hr,
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
         joiner,
         mentoring,
         sharing,
+        candidate_sheets,
         company_documents,
         manager,
         demo,
