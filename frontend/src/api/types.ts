@@ -339,6 +339,13 @@ export interface Signal {
   task_ids: string[];
 }
 
+/** One thing the manager can do for a joiner. */
+export interface NextStep {
+  text: string;
+  task_id: string | null;
+  opens: "task" | "buddy" | "one_on_one";
+}
+
 export interface JoinerCard {
   assignment_id: string;
   full_name: string;
@@ -352,6 +359,10 @@ export interface JoinerCard {
   signals: Signal[];
   overdue_joiner: number;
   overdue_others: number;
+  /** Those of the others that wait on this manager. */
+  overdue_you: number;
+  /** The most useful one first. */
+  next_steps: NextStep[];
   buddy_name: string | null;
   alert_status: AlertStatus | null;
 }

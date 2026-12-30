@@ -29,6 +29,11 @@ const card: JoinerCard = {
   signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"], task_ids: ["t9"] }],
   overdue_joiner: 3,
   overdue_others: 2,
+  overdue_you: 1,
+  next_steps: [
+    { text: "Review Shadow an Interview", task_id: "t1", opens: "task" },
+    { text: "Remind HR about POSH", task_id: "t9", opens: "task" },
+  ],
   buddy_name: "Divya Rao",
   alert_status: "open",
 };
@@ -148,11 +153,38 @@ test("the overview shows the figures, what needs the manager and who needs help"
   const help = within(screen.getByRole("region", { name: "Who needs help" }));
   expect(help.getByText("Delayed")).toBeInTheDocument();
   expect(help.getByText("Mandatory training is overdue: POSH")).toBeInTheDocument();
+  expect(help.getByText("5 late steps: 3 on Sneha, 1 on you, 1 on others")).toBeInTheDocument();
+  // One clear action for each person, not every one of them.
+  expect(help.getByRole("link", { name: "Review Shadow an Interview" })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a1?task=t1",
+  );
+  expect(help.queryByText("Remind HR about POSH")).toBeNull();
+  // The list says where everyone is in the plan, and whether that is in time.
+  const all = within(screen.getByRole("region", { name: "All new joiners" }));
+  expect(all.getByText("Onboarding")).toBeInTheDocument();
+  expect(all.getByText("Delayed")).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: /^Review: Shadow an Interview/ })).toHaveAttribute(
     "href",
     "/manager/joiners/a1?task=t1",
   );
   expect(await screen.findByRole("link", { name: /Alerts\s*1/ })).toBeInTheDocument();
+});
+
+test("someone who is on time shows their stage without a warning", async () => {
+  const fine = { ...card, band: "on_track" as const, alert_status: null, phase: "post_onboarding" as const, signals: [], overdue_joiner: 0, overdue_others: 0, overdue_you: 0, next_steps: [] };
+  const worried = { ...fine, assignment_id: "a2", full_name: "Rohan Gupta", alert_status: "open" as const, signals: [{ code: "pulse_low" as const, detail: "Day 30 check-in rated 2/5", tasks: [], task_ids: [] }], next_steps: [{ text: "Talk with them about how things are going", task_id: null, opens: "one_on_one" as const }] };
+  open("/", { ...signedIn, "GET /manager/joiners?limit=100": [worried, fine] });
+  const help = within(await screen.findByRole("region", { name: "Who needs help" }));
+  expect(help.queryByText("Sneha Iyer")).toBeNull();
+  expect(help.getByText("Day 30 check-in rated 2/5")).toBeInTheDocument();
+  expect(help.getByRole("link", { name: /^Talk with them/ })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a2?do=one_on_one",
+  );
+  const all = within(screen.getByRole("region", { name: "All new joiners" }));
+  expect(all.getAllByText("Post-boarding")).toHaveLength(2);
+  expect(all.getAllByText("On track")).toHaveLength(2);
 });
 
 test("a manager with no joiners sees a helpful message", async () => {
