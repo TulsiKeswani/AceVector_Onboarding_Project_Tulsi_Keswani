@@ -10,7 +10,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 
 ## 2. Core Features
 
-1. **Overview (`/manager`), own joiners only:** three figures (average progress, overdue tasks, upcoming 1:1s), a **Needs you** list, **Who needs help** with the reason, and all joiners. There is no ranking.
+1. **Overview (`/manager`), own joiners only:** three figures (average progress, overdue tasks, upcoming 1:1s), a **Needs you** list, **Who needs help**, and all joiners with their stage, progress and status. Each person who needs help comes with who their late steps wait on and one next action, such as "Set a time for Role Training". Rules choose it: first what only the manager can do, then who they can remind. There is no ranking.
 2. **Needs you:** only work that a manager must do. Joiners waiting for a link or a review come first, then late work: add a link, review submitted work, finish an own task, choose a Buddy, plan a Day-15 or Day-30 1:1, mark a 1:1 as done. Links are pasted right in the list.
 3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent. **Share files or links** gives the joiner several files and named links at once, for one step or the whole plan.
 4. **Review & Status Controls:**
@@ -22,7 +22,7 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
    * **Reminders:** `Remind HR` or `Remind the buddy` on late work that someone else holds up, once a day. Only whoever the step waits on sees the reminder. "Raise it with IT or HR" in Offer support also reaches HR.
 6. **1:1s:** plan, change the time, keep a private note, mark as done. HR sees only the date and status.
 7. **Alerts (`/manager/escalations`):** one alert per joiner with its reasons and tasks, and a drafted message with the time of the records it used. The manager edits and sends it, or closes the alert with a reason. Rules write the draft when AI is not available. Nothing is sent by itself.
-8. **HR Notes & Ask a question:** notes from HR, and an assistant that answers from the manager's own team only.
+8. **HR Notes & Ask a question:** notes from HR, and an assistant that answers from the manager's own team only. Asked how to support someone, it always answers with actions, never only with what is late.
 
 9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. A manager who cannot write it tells HR why, and HR asks someone else. HR publishes. Managers never change a published template or the company's own steps.
 
