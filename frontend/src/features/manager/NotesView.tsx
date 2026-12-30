@@ -14,7 +14,7 @@ export function NotesView() {
           ) : (
             notes.map((note) => (
               <Card key={note.id}>
-                <p className="break-words">{note.body}</p>
+                <p className="break-words whitespace-pre-line">{note.body}</p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-muted">
                     {note.author_name}, {dayOf(note.created_at)}
