@@ -350,3 +350,38 @@ def test_waiting_work_comes_in_pages(browser):
     assert page["data"] == everything[1:2]
     assert page["meta"]["pagination"] == {"limit": 1, "offset": 1, "total": len(everything)}
     assert manager.get("/api/manager/actions?limit=101").status_code == 422
+
+
+def test_each_joiner_comes_with_what_the_manager_can_do(browser, assignment):
+    def texts(manager, name):
+        cards = manager.data("/manager/joiners")
+        return [s["text"] for s in next(c for c in cards if c["full_name"] == name)["next_steps"]]
+
+    # A review comes first, because the joiner cannot go on without it.
+    assert texts(browser("Rahul Verma"), "Aarav Mehta") == [
+        "Review Shadow a Code Review",
+        "Finish Go-Live, Certification & Welcome Kit",
+    ]
+    ananya = browser("Ananya Sharma")
+    assert texts(ananya, "Rohan Gupta") == []
+    orientation, talk, workspace, lunch, _ = texts(ananya, "Sneha Iyer")
+    assert orientation == "Remind HR about Business Orientation"
+    # Mandatory training is named first.
+    assert talk == "Talk with them about POSH & PII Training and People Operations Training"
+    assert workspace == "Remind HR that Workspace & Systems Setup is waiting on IT support"
+    assert lunch == "Remind their buddy about Meet Your Buddy & Team Lunch"
+
+    # A reminder is not suggested again on the same day.
+    card = next(c for c in ananya.data("/manager/joiners") if c["full_name"] == "Sneha Iyer")
+    assert ananya.change(f"/tasks/{card['next_steps'][0]['task_id']}/remind", {}).status_code == 200
+    assert orientation not in texts(ananya, "Sneha Iyer")
+
+    # Without a buddy there is nobody to remind.
+    assignment("Sneha Iyer").buddy_id = None
+    left = texts(ananya, "Sneha Iyer")
+    assert "Choose a buddy" in left and lunch not in left
+
+
+def test_late_steps_on_the_manager_are_counted_as_theirs(browser):
+    (aarav,) = browser("Rahul Verma").data("/manager/joiners")
+    assert (aarav["overdue_joiner"], aarav["overdue_others"], aarav["overdue_you"]) == (0, 2, 2)

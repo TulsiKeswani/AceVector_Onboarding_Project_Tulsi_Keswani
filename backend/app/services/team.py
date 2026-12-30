@@ -48,6 +48,7 @@ from app.schemas.manager import (
     ManagerInterventionOut,
     ManagerNoteOut,
     NextMeetingOut,
+    NextStepOut,
     SignalOut,
     SurveyAnswerOut,
     TeamFiguresOut,
@@ -63,6 +64,7 @@ from app.services.progress import (
     expected_percent,
     is_overdue,
     needs_time,
+    reminder_sent,
     session_is_ahead,
     to_confirm,
     to_give,
@@ -249,6 +251,8 @@ def joiner_card(
         signals=_signals(assignment, readiness),
         overdue_joiner=mine,
         overdue_others=len(late) - mine,
+        overdue_you=late.count(TaskParty.MANAGER),
+        next_steps=next_steps(assignment, readiness, settings),
         buddy_name=assignment.buddy.full_name if assignment.buddy else None,
         alert_status=alert.status if alert else None,
     )
@@ -264,6 +268,81 @@ def list_joiners(
     cards.sort(key=lambda c: (_BAND_ORDER[c.band], -c.overdue_joiner - c.overdue_others))
     page = Pagination(limit=limit, offset=offset, total=len(cards))
     return cards[offset : offset + limit], page
+
+
+def _named(tasks: Sequence[TaskInstance]) -> tuple[str, list[str]]:
+    """The titles as part of a sentence, and which of them it holds."""
+    titles = [t.definition.title for t in tasks]
+    shown, more = titles[:3], len(titles) - 3
+    if more > 0:
+        return f"{', '.join(shown)} and {more} more", shown
+    return shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}", shown
+
+
+def _own_step(task: TaskInstance, today: date) -> NextStepOut:
+    title = task.definition.title
+    action = _action(task, today)
+    kind = action.kind if action else "task"
+    verb, text = {
+        "review": ("Review", f"Review {title}"),
+        "link": ("Give", f"Give what is needed for {title}"),
+        "session": ("Set", f"Set a time for {title}"),
+        "held": ("Mark", f"Mark {title} as done, if it took place"),
+    }.get(kind, ("Finish", f"Finish {title}"))
+    return NextStepOut(text=text, verb=verb, titles=[title], task_id=task.id)
+
+
+def next_steps(
+    assignment: OnboardingAssignment, readiness: Readiness, settings: Settings
+) -> list[NextStepOut]:
+    """What the manager can do for this joiner now, most useful first. Rules decide, not AI.
+
+    First what only the manager can do, then who they can move, and last what comes up soon.
+    """
+    today, timezone = settings.today(), ZoneInfo(settings.app_timezone)
+    steps = sorted(manager_steps(assignment), key=lambda t: (t.due_date, t.definition.position))
+    own = [t for t in steps if needs_manager_now(t, today)]
+    # A joiner who waits for a review or a link cannot go on. A shared step can also be moved by
+    # someone else, so it comes after the manager's own.
+    own.sort(
+        key=lambda t: (
+            t.status != TaskStatus.SUBMITTED and TaskParty.MANAGER not in asked_givers(t),
+            waiting_on(t) != TaskParty.MANAGER,
+        )
+    )
+    late: dict[TaskParty | None, list[TaskInstance]] = {}
+    # Mandatory training is named first.
+    for task in sorted(steps, key=lambda t: not t.definition.is_compliance):
+        if not is_overdue(task, today) or task in own or session_is_ahead(task):
+            continue
+        reminded = reminder_sent(task)
+        if reminded is None or reminded.astimezone(timezone).date() != today:
+            late.setdefault(waiting_on(task), []).append(task)
+
+    found = [_own_step(t, today) for t in own if is_overdue(t, today)]
+    if assignment.buddy_id is None:
+        found.append(NextStepOut(text="Choose a buddy", verb="Choose", opens="buddy"))
+
+    def remind(party: TaskParty, words: str) -> None:
+        if tasks := late.get(party):
+            names, titles = _named(tasks)
+            verb = "is" if len(tasks) == 1 else "are"
+            text = words.format(names=names, verb=verb)
+            found.append(NextStepOut(text=text, verb="Remind", titles=titles, task_id=tasks[0].id))
+
+    remind(TaskParty.HR, "Remind HR about {names}")
+    if tasks := late.get(TaskParty.JOINER):
+        names, titles = _named(tasks)
+        text = f"Talk with them about {names}"
+        found.append(NextStepOut(text=text, verb="Talk", titles=titles, opens="one_on_one"))
+    # IT does not sign in, so HR looks after its work.
+    remind(TaskParty.IT, "Remind HR that {names} {verb} waiting on IT support")
+    remind(TaskParty.BUDDY, "Remind their buddy about {names}")
+    found += [_own_step(t, today) for t in own if not is_overdue(t, today)]
+    if not found and readiness.needs_alert:
+        text = "Talk with them about how things are going"
+        found.append(NextStepOut(text=text, verb="Talk", opens="one_on_one"))
+    return found
 
 
 def _must_set_time(task: TaskInstance, today: date) -> bool:

@@ -125,7 +125,7 @@ def assess(
         add(SignalCode.JOINER_OVERDUE, min(8 * count, 24), detail, _ids(joiner_side))
     if other_side:
         count = len(other_side)
-        detail = f"Tasks overdue while waiting on others: {count}"
+        detail = f"Late tasks that do not wait on the joiner: {count}"
         add(SignalCode.OTHERS_OVERDUE, min(5 * count, 15), detail, _ids(other_side))
     if surveys:
         latest = max(surveys, key=lambda s: s.checkpoint_day)

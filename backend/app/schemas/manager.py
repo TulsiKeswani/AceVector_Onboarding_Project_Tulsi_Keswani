@@ -27,6 +27,17 @@ class SignalOut(BaseModel):
     task_ids: list[uuid.UUID] = []
 
 
+class NextStepOut(BaseModel):
+    """One thing the manager can do for a joiner, in words that say what to do."""
+
+    text: str
+    # What the words name, so that an answer built from them can be checked.
+    verb: str
+    titles: list[str] = []
+    task_id: uuid.UUID | None = None
+    opens: Literal["task", "buddy", "one_on_one"] = "task"
+
+
 class JoinerCardOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
@@ -40,6 +51,10 @@ class JoinerCardOut(BaseModel):
     signals: list[SignalOut]
     overdue_joiner: int
     overdue_others: int
+    # Those of the others that wait on this manager.
+    overdue_you: int
+    # The most useful one first.
+    next_steps: list[NextStepOut]
     buddy_name: str | None
     alert_status: AlertStatus | None
 
