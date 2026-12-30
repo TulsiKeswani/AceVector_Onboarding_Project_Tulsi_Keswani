@@ -23,6 +23,11 @@ export const hrStops: Stop[] = [
     text: "“Needs you” shows the 3 most urgent things. Each row opens the place where you can finish it. The complete list is on the To do page.",
   },
   {
+    at: "feelings",
+    title: "How joiners feel",
+    text: "The average score from check-ins. Press “See reasons” for what may be behind it. You never see anyone’s answers here.",
+  },
+  {
     at: "stages",
     title: "Where people are",
     text: "Press a stage to see who is in it and who should have moved on by now.",
@@ -35,7 +40,7 @@ export const hrStops: Stop[] = [
   {
     at: "tab:/hr/departments",
     title: "Departments",
-    text: "Which departments are behind, why, and who can move the work forward. It also shows how joiners feel, but never anyone’s answers.",
+    text: "Which departments are behind, why, and who can move the work forward.",
   },
   {
     at: "tab:/hr/candidates",

@@ -513,7 +513,7 @@ test("HR is shown around on the first visit, with what AI does and how to use it
   expect(screen.getByRole("dialog")).toBeVisible();
 });
 
-test("home shows only the four things that matter, and the list goes on in To do", async () => {
+test("home shows only the things that matter, and the list goes on in To do", async () => {
   open("/", { ...routes, "POST /hr/today/brief": written });
   expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Wednesday, 21 January" })).toBeVisible();
@@ -526,7 +526,7 @@ test("home shows only the four things that matter, and the list goes on in To do
     "/hr/candidates/a1?task=t1",
     "/hr/to-do",
   ]);
-  expect(cardsOnPage()).toEqual(["brief", "numbers", "needs", "stages"]);
+  expect(cardsOnPage()).toEqual(["brief", "numbers", "needs", "feelings", "stages"]);
   expect(screen.getByRole("link", { name: /Mandatory training\s*1\s*late, up to 3 days/ })).toHaveAttribute(
     "href",
     "/hr?list=help&only=training",
@@ -712,18 +712,26 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
 
 test("the rating comes with likely reasons, and never says how many people chose one", async () => {
   const surveys = { ...overview.surveys, responses: 4, average: 3.5 };
-  open("/hr/departments", { ...routes, "GET /hr/overview": { ...overview, surveys } });
+  const { user } = open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
   expect(await screen.findByText("3.5")).toBeVisible();
-  const reasons = within(screen.getByText("What may be pulling it down").parentElement!);
+  // The card keeps to the score until HR asks for more.
+  expect(screen.queryByText(/access or equipment/)).toBeNull();
+  await user.click(screen.getByRole("link", { name: "See reasons" }));
+  const reasons = within(screen.getByRole("dialog", { name: "What may be pulling the score down" }));
   const [access, support] = reasons.getAllByRole("listitem");
   expect(access).toHaveTextContent(/access or equipment.*Several joiners chose this in their check-in/);
   expect(within(support!).getByRole("link")).toHaveAttribute("href", "/hr?list=help&only=sessions");
+  // One pop-up takes the place of the other.
+  await user.click(within(support!).getByRole("link"));
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(screen.getByRole("dialog", { name: "Who needs help" })).toBeVisible();
 });
 
 test("the rating stays hidden while too few people have answered", async () => {
-  open("/hr/departments", routes);
+  const { user } = open("/hr", routes);
   expect(await screen.findByText(/shows once at least 3 people have answered/)).toBeVisible();
-  expect(screen.getByText("What may make onboarding hard")).toBeVisible();
+  await user.click(screen.getByRole("link", { name: "See reasons" }));
+  expect(screen.getByRole("dialog", { name: "What may make onboarding hard" })).toBeVisible();
 });
 
 test("departments that are on time are named without details", async () => {
@@ -1345,7 +1353,7 @@ test("HR chooses which cards and numbers Home shows, and it is saved", async () 
   await user.click(panel.getByRole("button", { name: "Move Needs you up" }));
   await user.selectOptions(panel.getByRole("combobox", { name: "Top left" }), "Late steps");
   // The page behind already shows it.
-  expect(cardsOnPage()).toEqual(["needs", "brief", "numbers", "week", "stages"]);
+  expect(cardsOnPage()).toEqual(["needs", "brief", "numbers", "feelings", "stages", "week"]);
   await user.click(panel.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Your Home page is saved")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -1361,7 +1369,7 @@ test("closing the Customize panel without saving changes nothing", async () => {
   await user.click(screen.getByRole("checkbox", { name: /Needs you/ }));
   expect(cardsOnPage()).not.toContain("needs");
   await user.click(screen.getByRole("button", { name: "Close" }));
-  expect(cardsOnPage()).toHaveLength(4);
+  expect(cardsOnPage()).toHaveLength(5);
   expect(calls("POST").filter(([url]) => url.includes("home-layout"))).toHaveLength(0);
 });
 
@@ -1423,7 +1431,7 @@ test("any saved layout is made to fit the page of today", () => {
 });
 
 test("every row of Home is full, whatever is hidden or moved", () => {
-  expect(arrange(usual).map((c) => c.span)).toEqual([4, 2, 6, 6]);
+  expect(arrange(usual).map((c) => c.span)).toEqual([4, 2, 3, 3, 6]);
   // A tall card never stands beside a short one, which would leave empty space.
   const some = ["behind", "stages", "week"].map((name) => ({ name, shown: true }));
   expect(arrange({ ...usual, cards: some as typeof usual.cards }).map((c) => c.span)).toEqual([6, 6, 6]);

@@ -4,7 +4,6 @@ import { useOverview } from "../../api/hooks";
 import type { DelayCause, Overview, Party } from "../../api/types";
 import { causeName } from "../../components/format";
 import { Badge, Empty, Loaded } from "../../components/ui";
-import { Rating } from "./People";
 import { Trends } from "./Trends";
 
 export type Department = Overview["departments"][number];
@@ -171,7 +170,6 @@ export function DepartmentsView() {
               {late.length > 0 && onTime.length > 0 && (
                 <p className="text-muted">No late steps in {onTime.map((d) => d.name).join(", ")}.</p>
               )}
-              <Rating data={data} />
             </div>
           );
         }}

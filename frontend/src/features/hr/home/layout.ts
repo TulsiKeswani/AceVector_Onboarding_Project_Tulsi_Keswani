@@ -5,10 +5,10 @@ export const cards = {
   brief: { title: "Today's brief", about: "The few things that matter most, by AI", wide: true, usual: true },
   numbers: { title: "Numbers", about: "Four numbers you choose", wide: false, usual: true },
   needs: { title: "Needs you", about: "The 3 most urgent things in To do", wide: false, usual: true },
+  feelings: { title: "How joiners feel", about: "Average rating, with likely reasons", wide: false, usual: true },
+  stages: { title: "Where people are", about: "How many people are in each stage", wide: false, usual: true },
   behind: { title: "Why we are behind", about: "Departments with late steps", wide: false, usual: false },
   week: { title: "Next 7 days", about: "First days, reviews and check-ins", wide: false, usual: false },
-  stages: { title: "Where people are", about: "How many people are in each stage", wide: false, usual: true },
-  feelings: { title: "How joiners feel", about: "Also on the Departments page", wide: true, usual: false },
 } as const;
 export type CardName = keyof typeof cards;
 
@@ -76,7 +76,7 @@ export function putNumber(layout: Layout, place: number, name: NumberName): Layo
 export type Span = 2 | 3 | 4 | 6;
 
 /** Much taller than the rest, so beside a short card they would leave it half empty. */
-const tall = (name: CardName) => name === "stages" || name === "feelings";
+const tall = (name: CardName) => name === "stages";
 
 /** The shown cards with the width of each. Every row is full, whatever is hidden or moved. */
 export function arrange(layout: Layout): { name: CardName; span: Span }[] {
