@@ -15,6 +15,7 @@ from app.ai.client import Label, Provider, generate
 from app.ai.joiner_assistant import LINK, redact
 from app.ai.lookup import (
     CHECKED_RULE,
+    MOST_ACTIONS,
     Found,
     Person,
     checked,
@@ -49,6 +50,7 @@ markdown or numbered lists. "You" is the manager. Write the titles of tasks exac
 When asked who needs help, start with the joiner who most needs it, and say what is late and who
 each task is waiting on.
 {CHECKED_RULE}
+When it says what you can do, give each action as an instruction that begins with the same verb.
 Never blame a joiner for a task that waits on someone else. Never compare or rank people.
 List the labels you relied on in "evidence". If the facts do not answer the question,
 set can_answer to false.
@@ -191,6 +193,12 @@ def gather_team(
                 to_do=to_do,
                 has_buddy=assignment.buddy_id is not None,
                 needs_help=card.band != ReadinessBand.ON_TRACK or alert_open,
+                actions=[s.text for s in card.next_steps],
+                action_words=[
+                    word
+                    for step in card.next_steps[:MOST_ACTIONS]
+                    for word in (step.verb, *step.titles)
+                ],
                 notes="; ".join(s.detail for s in card.signals if s.code not in SHOWN_AS_LATE),
             ),
         )
