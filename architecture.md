@@ -66,7 +66,7 @@ acevector-onboarding/
 
 ## 4. Core Data Model (Conceptual)
 
-- **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works.
+- **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works. `home_layout` is how an HR person arranged their Home page (card names, their order, and four numbers), and is empty for the usual one.
 - **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `materials` (what the joiner gets, as `title` and `given_by`: `company` | `manager` | `hr`, with the link or file when it is the company's), `documents` (what the joiner uploads), `needs_session`, `survey_checkpoint`, `due_day`).
 - **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
 - **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status. `session_at` and `session_place` (always set together) say when and where a session happens, and `reminded_at` is when the manager last chased it.
