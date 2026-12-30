@@ -1,6 +1,7 @@
 """Creates a joiner, their assignment and their tasks in the caller's transaction."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -42,55 +43,90 @@ def active_manager(
 
 
 def provision(session: Session, actor: Actor, joiner: NewJoiner) -> OnboardingAssignment:
+    return provision_all(session, actor, [joiner])[0]
+
+
+def provision_all(
+    session: Session, actor: Actor, joiners: Sequence[NewJoiner]
+) -> list[OnboardingAssignment]:
+    """Adds everyone or, if anything is wrong with one of them, nobody."""
     if actor.role != UserRole.HR:
         raise ForbiddenError("Only HR can add a new joiner.")
 
-    template = session.scalar(select(RaciTemplate).where(RaciTemplate.key == joiner.template_key))
-    if template is None or template.status != TemplateStatus.PUBLISHED or not template.tasks:
-        raise InvalidRequestError("Choose an existing onboarding template.")
-
-    manager = active_manager(session, joiner.manager_id, joiner.department_id)
-    if joiner.buddy_id is not None and not can_be_buddy(session, joiner.buddy_id):
-        raise InvalidRequestError("Choose an active employee who has finished onboarding.")
-
-    email = joiner.email.strip().lower()
-    if session.scalar(select(User.id).where(User.email == email)):
-        raise InvalidRequestError("Someone with this email already exists.")
-
-    employee = User(
-        email=email,
-        full_name=joiner.full_name.strip(),
-        role=UserRole.EMPLOYEE,
-        department_id=joiner.department_id,
-        designation=template.designation,
-        phone=joiner.phone,
-    )
-    session.add(employee)
-    session.flush()
-
-    assignment = OnboardingAssignment(
-        employee=employee,
-        manager=manager,
-        buddy_id=joiner.buddy_id,
-        template=template,
-        joining_date=joiner.joining_date,
-    )
-    earliest = joiner.earliest_due or date.min
-    assignment.tasks = [
-        TaskInstance(
-            definition=task, due_date=max(earliest, due_date_for(joiner.joining_date, task.due_day))
+    # Everything is looked up at once, so a long list does not mean many trips to the database.
+    templates = {
+        t.key: t
+        for t in session.scalars(
+            select(RaciTemplate).where(RaciTemplate.key.in_({j.template_key for j in joiners}))
         )
-        for task in template.tasks
-    ]
-    session.add(assignment)
+    }
+    emails = [j.email.strip().lower() for j in joiners]
+    known = set(session.scalars(select(User.email).where(User.email.in_(emails))))
+    managers: dict[tuple[uuid.UUID, uuid.UUID], User] = {}
+
+    assignments = []
+    for joiner, email in zip(joiners, emails, strict=True):
+        try:
+            template = templates.get(joiner.template_key)
+            if (
+                template is None
+                or template.status != TemplateStatus.PUBLISHED
+                or not template.tasks
+            ):
+                raise InvalidRequestError("Choose an existing onboarding template.")
+            pair = (joiner.manager_id, joiner.department_id)
+            if pair not in managers:
+                managers[pair] = active_manager(session, *pair)
+            if joiner.buddy_id is not None and not can_be_buddy(session, joiner.buddy_id):
+                raise InvalidRequestError("Choose an active employee who has finished onboarding.")
+            if email in known:
+                raise InvalidRequestError("Someone with this email already exists.")
+        except InvalidRequestError as error:
+            if len(joiners) == 1:
+                raise
+            name = joiner.full_name.strip()
+            raise InvalidRequestError(f"Nobody was added. {name}: {error}") from error
+        known.add(email)
+        assignments.append(_plan(joiner, email, template, managers[pair]))
+
+    session.add_all(assignments)
     session.flush()
-    audit.record(
-        session,
-        actor,
-        "assignment",
-        assignment.id,
-        "provision",
-        after={"template": template.key, "task_count": len(assignment.tasks)},
+    for assignment in assignments:
+        audit.record(
+            session,
+            actor,
+            "assignment",
+            assignment.id,
+            "provision",
+            after={"template": assignment.template.key, "task_count": len(assignment.tasks)},
+        )
+    session.flush()
+    return assignments
+
+
+def _plan(
+    joiner: NewJoiner, email: str, template: RaciTemplate, manager: User
+) -> OnboardingAssignment:
+    earliest = joiner.earliest_due or date.min
+    return OnboardingAssignment(
+        employee=User(
+            email=email,
+            full_name=joiner.full_name.strip(),
+            role=UserRole.EMPLOYEE,
+            department_id=joiner.department_id,
+            designation=template.designation,
+            phone=joiner.phone,
+        ),
+        # The id alone, so nothing is saved before everyone has been checked.
+        manager_id=manager.id,
+        buddy_id=joiner.buddy_id,
+        template_id=template.id,
+        joining_date=joiner.joining_date,
+        tasks=[
+            TaskInstance(
+                template_task_id=task.id,
+                due_date=max(earliest, due_date_for(joiner.joining_date, task.due_day)),
+            )
+            for task in template.tasks
+        ],
     )
-    session.flush()
-    return assignment
