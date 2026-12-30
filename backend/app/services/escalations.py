@@ -111,6 +111,23 @@ def check_recipient(assignment: OnboardingAssignment, party: TaskParty, today: d
         )
 
 
+def _as_list(first: str, late: Sequence[TaskInstance], party: TaskParty) -> str:
+    """Many steps are easier to read one below the other, and the reader must know every one."""
+    steps = "\n".join(
+        f"- {t.definition.title}{' (mandatory)' if t.definition.is_compliance else ''}"
+        for t in late
+    )
+    if party == TaskParty.JOINER:
+        return (
+            f"Hello {first}, these {len(late)} steps are late:\n{steps}\n"
+            "Please finish them this week, and tell us if something is in your way."
+        )
+    return (
+        f"{first} is waiting on you for {len(late)} steps:\n{steps}\n"
+        "Please look at them this week, and tell us if you need help."
+    )
+
+
 def words_for(
     assignment: OnboardingAssignment, late: Sequence[TaskInstance], party: TaskParty
 ) -> tuple[str, str]:
@@ -146,6 +163,8 @@ def words_for(
     if training:
         mandatory = "This" if len(training) == len(late) else _titles(training)
         message += f" {mandatory} is mandatory."
+    if len(late) > _SHOWN_STEPS:
+        message = _as_list(first, late, party)
     return reason, message
 
 

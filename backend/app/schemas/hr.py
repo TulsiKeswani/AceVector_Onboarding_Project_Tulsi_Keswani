@@ -356,6 +356,8 @@ class HrJoinerDetailOut(HrJoinerOut):
     call: HrCallOut | None
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
+    # What waits to be sent about them, as one message for each person.
+    messages: list["MessageCardOut"]
     can_write_to: list[RecipientOut]
     tasks: list[TaskOut]
     # Mandatory steps first, then the latest.

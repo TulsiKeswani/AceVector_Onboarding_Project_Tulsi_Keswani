@@ -53,6 +53,7 @@ from app.schemas.hr import (
     HrNoteSentOut,
     LateStepOut,
     ManagerChoiceOut,
+    MessageCardOut,
     OptionsOut,
     OverviewOut,
     OwnerCountOut,
@@ -549,6 +550,7 @@ def joiner_detail(
     assignment: OnboardingAssignment,
     settings: Settings,
     escalations: list[EscalationOut],
+    messages: list[MessageCardOut],
     can_write_to: list[RecipientOut],
     late: list[LateStepOut],
 ) -> HrJoinerDetailOut:
@@ -590,6 +592,7 @@ def joiner_detail(
         call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
+        messages=messages,
         can_write_to=can_write_to,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
         late=late,

@@ -182,10 +182,13 @@ def joiner(
     if escalations.sync(session, [assignment], settings):
         assignment = organisation.one_joiner(session, actor, assignment_id)
     found = escalations.for_joiner(session, assignment)
+    cards = hr_messages.cards(session, [assignment])
     write_to = escalations.recipients(assignment, settings.today())
     late = escalations.late_table(session, assignment, settings.today())
     return ok(
-        organisation.joiner_detail(session, actor, assignment, settings, found, write_to, late)
+        organisation.joiner_detail(
+            session, actor, assignment, settings, found, cards, write_to, late
+        )
     )
 
 

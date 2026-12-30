@@ -54,7 +54,7 @@ def one_text(
     assignment: OnboardingAssignment, items: Sequence[Escalation], party: TaskParty
 ) -> str:
     """Everything one person has to know about one joiner, without saying anything twice."""
-    if len(items) == 1:
+    if len(items) == 1 and (_written(items[0]) or not items[0].task_ids):
         return items[0].message
     written = [i for i in items if _written(i)]
     said = {x for i in written for x in i.task_ids}
@@ -65,9 +65,10 @@ def one_text(
     )
     by_rules = [escalations.words_for(assignment, late, party)[1]] if late else []
     by_rules += [i.message for i in items if i.kind in _REMINDERS and not _written(i)]
-    return "\n\n".join(
-        filter(None, [*dict.fromkeys(i.message for i in written), " ".join(by_rules)])
-    )
+    # A list ends with a line of its own, so what follows starts a new paragraph.
+    rules = ("\n\n" if any("\n" in text for text in by_rules) else " ").join(by_rules)
+    text = "\n\n".join(filter(None, [*dict.fromkeys(i.message for i in written), rules]))
+    return text or items[0].message
 
 
 def _part(assignment: OnboardingAssignment, items: Sequence[Escalation]) -> MessagePartOut:
