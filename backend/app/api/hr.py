@@ -44,10 +44,12 @@ from app.schemas.hr import (
     HrCallIn,
     HrJoinerDetailOut,
     HrJoinerOut,
-    HrNoteSentOut,
     InviteEmailOut,
     InviteOut,
+    MessageCardOut,
     MessageIn,
+    MessagesDismissIn,
+    MessagesSendIn,
     NewJoinerIn,
     NewTemplateIn,
     NoteIn,
@@ -58,8 +60,8 @@ from app.schemas.hr import (
     PlanWriterOut,
     PrivateMessageOut,
     ResolutionIn,
+    SentMessageOut,
     Stage,
-    SuggestedNoteOut,
     SwitchTemplateIn,
     TemplateRoleIn,
     TodayOut,
@@ -69,6 +71,7 @@ from app.services import (
     escalations,
     home_layout,
     hr_calls,
+    hr_messages,
     invites,
     meetings,
     organisation,
@@ -348,10 +351,12 @@ def escalation_queue(
     joiners: Joiners,
     status: EscalationStatus = EscalationStatus.PENDING,
     kind: EscalationKind | None = None,
+    confidential: bool | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[EscalationOut]]:
-    return ok(*escalations.list_queue(session, actor, status, kind, limit, offset))
+    found = escalations.list_queue(session, actor, status, kind, confidential, limit, offset)
+    return ok(*found)
 
 
 @router.post("/escalations/{item_id}/open")
@@ -476,23 +481,29 @@ def work(
     return ok(*page(items, limit, offset))
 
 
-@router.get("/suggested-notes")
-def suggested_notes(
-    session: DbSession,
-    joiners: Joiners,
-    settings: AppSettings,
-    limit: Limit = 20,
-    offset: Offset = 0,
-) -> Envelope[list[SuggestedNoteOut]]:
-    found = organisation.suggested_notes(session, joiners, settings.today())
-    return ok(*page(found, limit, offset))
+@router.get("/messages")
+def messages(
+    session: DbSession, joiners: Joiners, limit: Limit = 20, offset: Offset = 0
+) -> Envelope[list[MessageCardOut]]:
+    """What HR has to send, as one card for each person. Confidential items are not among them."""
+    return ok(*page(hr_messages.cards(session, joiners), limit, offset))
 
 
-@router.get("/notes")
-def notes(
-    session: DbSession, limit: Limit = 20, offset: Offset = 0
-) -> Envelope[list[HrNoteSentOut]]:
-    return ok(*organisation.list_notes(session, limit, offset))
+@router.post("/messages/send")
+def send_messages(body: MessagesSendIn, change: Change) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: hr_messages.send(change.session, change.actor, body)))
+
+
+@router.post("/messages/dismiss")
+def dismiss_messages(body: MessagesDismissIn, change: Change) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: hr_messages.dismiss(change.session, change.actor, body)))
+
+
+@router.get("/messages/sent")
+def sent_messages(
+    session: DbSession, actor: CurrentActor, limit: Limit = 20, offset: Offset = 0
+) -> Envelope[list[SentMessageOut]]:
+    return ok(*hr_messages.sent(session, actor, limit, offset))
 
 
 @router.post("/notes")
@@ -553,11 +564,10 @@ def _today(
     session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
 ) -> tuple[TodayOut, BriefFacts]:
     rows = organisation.joiner_rows(session, joiners, settings)
-    unanswered = organisation.unanswered_alerts(session, joiners)
     queue = escalations.everything(session, actor)
     asked = support.help_requests(session, joiners)
     calls = meetings.planned_hr_calls(session, [a.id for a in joiners])
-    found = today.build(joiners, rows, queue, unanswered, asked, calls, settings)
+    found = today.build(joiners, rows, queue, asked, calls, settings)
     overview = organisation.overview(session, joiners, settings)
     return found, gather_brief(overview, joiners, found, queue)
 

@@ -116,8 +116,14 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
     """One row for each low check-in, and one for all of the drafts about a joiner."""
     found: list[Ranked] = []
     messages: dict[uuid.UUID, list[EscalationOut]] = {}
+    outcomes = set()
     for item in items:
         if item.status == EscalationStatus.SENT:
+            # One message may be about several things, such as late steps and a missing buddy.
+            message = (item.assignment_id, item.send_to, item.sent_at)
+            if message in outcomes:
+                continue
+            outcomes.add(message)
             if follow_up := _follow_up(item, now):
                 found.append((0 if item.confidential else 7, 0, follow_up))
             continue
@@ -150,8 +156,13 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
         found.append((0 if item.confidential else 1, 0, need))
     for assignment_id, group in messages.items():
         first = min(group, key=lambda i: i.severity != "high")
-        people = " and ".join(dict.fromkeys(i.send_to_name for i in group))
-        many = f"{len(group)} messages" if len(group) > 1 else "a message"
+        *others, last = dict.fromkeys(
+            i.send_to_name
+            for i in sorted(group, key=lambda i: (i.severity != "high", i.send_to_name))
+        )
+        people = f"{', '.join(others)} and {last}" if others else last
+        number = len({i.send_to for i in group})
+        many = f"{number} messages" if number > 1 else "a message"
         urgent = first.severity == "high"
         need = NeedOut(
             kind="approval",
@@ -165,9 +176,7 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
     return found
 
 
-def _own_work(
-    assignment: OnboardingAssignment, unanswered: int | None, today: date, now: datetime
-) -> list[Ranked]:
+def _own_work(assignment: OnboardingAssignment, today: date, now: datetime) -> list[Ranked]:
     """What only HR can move for one joiner. HR also marks IT's steps, as IT does not sign in."""
     name = assignment.employee.full_name
     found: list[Ranked] = []
@@ -242,27 +251,6 @@ def _own_work(
             urgent=is_overdue(first, today),
         )
         found.append((rank, (first.due_date - today).days, need))
-    if unanswered:
-        manager = assignment.manager.full_name
-        need = NeedOut(
-            kind="reminder",
-            assignment_id=assignment.id,
-            joiner_name=name,
-            title=f"Remind {manager} about an alert",
-            detail=f"No response for {days(unanswered)}.",
-            urgent=False,
-        )
-        found.append((8, -unanswered, need))
-    if assignment.buddy_id is None and assignment.joining_date <= today + WEEK:
-        need = NeedOut(
-            kind="buddy",
-            assignment_id=assignment.id,
-            joiner_name=name,
-            title="No buddy chosen",
-            detail=f"{joining}. Ask {assignment.manager.full_name} to choose one.",
-            urgent=assignment.joining_date <= today,
-        )
-        found.append((9, (assignment.joining_date - today).days, need))
     return found
 
 
@@ -372,7 +360,6 @@ def build(
     joiners: Joiners,
     rows: Sequence[HrJoinerOut],
     queue: Sequence[EscalationOut],
-    unanswered: Mapping[uuid.UUID, int],
     asked: Sequence[SupportIntervention],
     calls: Mapping[uuid.UUID, HrCallOut],
     settings: Settings,
@@ -383,7 +370,7 @@ def build(
     by_id = {a.id: a for a in joiners}
     needs = _decisions(queue, now)
     for assignment in joiners:
-        needs += _own_work(assignment, unanswered.get(assignment.id), today, now)
+        needs += _own_work(assignment, today, now)
     needs += [_help_asked(item, by_id[item.assignment_id]) for item in asked]
     needs += [
         _call(call, by_id[assignment_id], now, zone)

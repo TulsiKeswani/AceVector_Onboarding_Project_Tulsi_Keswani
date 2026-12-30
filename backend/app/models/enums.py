@@ -125,6 +125,8 @@ class EscalationKind(StrEnum):
     LOW_CHECK_IN = "low_check_in"
     RAISED_BY_HR = "raised_by_hr"
     JOINER_MESSAGE = "joiner_message"
+    NO_BUDDY = "no_buddy"
+    ALERT_UNANSWERED = "alert_unanswered"
 
 
 class TemplateStatus(StrEnum):

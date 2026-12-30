@@ -180,27 +180,30 @@ def _no_access(today: TodayOut) -> Iterator[str]:
         yield f"{_people(len(locked))} cannot sign in{also if first else ' yet'}."
 
 
-def _escalations(waiting: Sequence[EscalationOut], now: datetime) -> Iterator[str]:
-    if not waiting:
+def _messages(items: Sequence[EscalationOut], now: datetime) -> Iterator[str]:
+    """HR sends one message to each person, so that is what is counted."""
+    if not items:
         return
+    age = max((now - i.created_at).days for i in items)
+    people = {i.receiver_id or i.id: i for i in sorted(items, key=lambda i: i.severity == "high")}
+    waiting = list(people.values())
     urgent = sum(i.severity == "high" for i in waiting)
     one = len(waiting) == 1
     kind = "urgent " if urgent == len(waiting) else ""
     some = f", {urgent} of them urgent" if urgent and not kind else ""
     yield (
-        f"{len(waiting)} {kind}{'escalation is' if one else 'escalations are'} waiting for your "
+        f"{len(waiting)} {kind}{'message is' if one else 'messages are'} waiting for your "
         f"approval{some}."
     )
-    age = max((now - i.created_at).days for i in waiting)
     if age:
-        yield f"The oldest escalation has waited {days(age)} for approval."
+        yield f"The oldest message has waited {days(age)} for approval."
     (name, number), *others = Counter(i.department for i in waiting).most_common()
     if one:
         return
     if not others:
-        yield f"All {number} escalations are about the {name} department."
+        yield f"All {number} messages are about the {name} department."
     elif others[0][1] < number:
-        yield f"{number} escalations are about the {name} department, more than any other."
+        yield f"{number} messages are about the {name} department, more than any other."
 
 
 def _training(late: Late, today: TodayOut) -> Iterator[str]:
@@ -294,12 +297,12 @@ def _slipping(overview: OverviewOut) -> Iterator[str]:
         yield f"{now} steps were finished in the past week, against {before} the week before."
 
 
-def _little_support(today: TodayOut) -> Iterator[str]:
+def _little_support(today: TodayOut, waiting: Sequence[EscalationOut]) -> Iterator[str]:
     missed = sum(bool(s.sessions) for s in today.stuck)
     if missed:
         have = "has" if missed == 1 else "have"
         yield f"{_people(missed)} {have} missed time with a manager or buddy."
-    ignored = sum(n.kind == "reminder" for n in today.needs)
+    ignored = sum(i.kind == EscalationKind.ALERT_UNANSWERED for i in waiting)
     if ignored:
         alerts = "risk alert has" if ignored == 1 else "risk alerts have"
         yield f"{ignored} {alerts} had no response from a manager."
@@ -324,14 +327,14 @@ def gather_brief(
     private, no_access = _check_ins(today), list(_no_access(today))
     ranked: list[tuple[bool, Iterable[str]]] = [
         (True, no_access),
-        (True, _escalations(waiting, datetime.now(UTC))),
+        (True, _messages(waiting, datetime.now(UTC))),
         (True, _training(late, today)),
         # Someone who cannot sign in is the same news.
         (False, [] if no_access else _not_ready(today)),
         (False, lagging[0] if lagging else []),
         (False, _slipping(overview)),
         (False, _blocker(late, today)),
-        (False, _little_support(today)),
+        (False, _little_support(today, waiting)),
         (False, lagging[1] if len(lagging) > 1 else []),
     ]
     found = [(urgent, facts) for urgent, texts in ranked if (facts := list(texts))]
@@ -363,7 +366,7 @@ def _brief(known: BriefFacts, sentences: Sequence[Sentence], source: Source | No
     if known.private:
         points.insert(0, BriefPointOut(text=known.private, urgent=True))
     if not points:
-        text = "Onboarding is going well. No step is late and no escalation is waiting."
+        text = "Onboarding is going well. No step is late and no message is waiting."
         points = [BriefPointOut(text=text, urgent=False)]
     return BriefOut(
         points=points,

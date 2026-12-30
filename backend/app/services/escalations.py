@@ -24,6 +24,7 @@ from app.models import (
     HrManagerNote,
     OnboardingAssignment,
     PulseSurvey,
+    RiskAlert,
     TaskInstance,
     User,
 )
@@ -48,7 +49,7 @@ from app.services import audit
 from app.services.delays import cause_of, owner_name
 from app.services.journey import assignment_details
 from app.services.meetings import planned_hr_calls
-from app.services.organisation import Joiners, hr_readiness, one_joiner
+from app.services.organisation import Joiners, hr_readiness, one_joiner, unanswered_alerts
 from app.services.progress import is_overdue, waiting_on
 from app.services.team import manager_steps
 
@@ -77,6 +78,12 @@ def late_steps(assignment: OnboardingAssignment, today: date) -> list[TaskInstan
 def waits_on(assignment: OnboardingAssignment, party: TaskParty, today: date) -> list[TaskInstance]:
     """The late steps this person is holding up."""
     return [t for t in late_steps(assignment, today) if waiting_on(t) == party]
+
+
+def waits_on_any(assignment: OnboardingAssignment, items: Sequence[Escalation]) -> bool:
+    """True while a step behind one of these items still waits on the person it is for."""
+    asked = {(x, i.send_to) for i in items for x in i.task_ids}
+    return any((str(t.id), waiting_on(t)) in asked for t in assignment.tasks)
 
 
 def recipients(assignment: OnboardingAssignment, today: date) -> list[RecipientOut]:
@@ -224,6 +231,41 @@ def _about_check_in(assignment: OnboardingAssignment, survey: PulseSurvey) -> tu
     )
 
 
+def _reminders(
+    assignment: OnboardingAssignment, alert: RiskAlert | None
+) -> list[tuple[EscalationKind, bool, str, str, str]]:
+    """What only the manager can do, late steps aside: what it is, whether it is needed now, why,
+    what to say, and how it ends."""
+    first = assignment.employee.full_name.split()[0]
+    since = f" since {alert.created_at.day} {alert.created_at:%b}" if alert else ""
+    return [
+        (
+            EscalationKind.NO_BUDDY,
+            assignment.buddy_id is None,
+            "No buddy has been chosen",
+            f"{first} does not have a buddy yet. Please choose one this week.",
+            "A buddy has been chosen.",
+        ),
+        (
+            EscalationKind.ALERT_UNANSWERED,
+            alert is not None,
+            f"An alert has had no response{since}",
+            f"There is an open alert for {first}. A short talk this week may help.",
+            "The alert has been answered.",
+        ),
+    ]
+
+
+def _covers(item: Escalation, alert: RiskAlert | None) -> bool:
+    """This reminder is open, or HR closed it. A newer alert is a new reason to write."""
+    if item.status in OPEN:
+        return True
+    if alert is not None and item.created_at < alert.created_at:
+        return False
+    # Closing by itself comes after HR's own decision, so then the times differ.
+    return item.decided_at is not None and item.decided_at == item.updated_at
+
+
 # Keeping the queue up to date
 
 
@@ -246,6 +288,7 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
     ids = [a.id for a in joiners]
     for item in session.scalars(select(Escalation).where(Escalation.assignment_id.in_(ids))):
         items.setdefault(item.assignment_id, []).append(item)
+    alerts = unanswered_alerts(session, joiners)
 
     for a in joiners:
         known = items.get(a.id, [])
@@ -257,20 +300,24 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
         calm = hr_readiness(a, settings).band == ReadinessBand.ON_TRACK
         groups = {
             EscalationKind.COMPLIANCE_OVERDUE: [t for t in late if t.definition.is_compliance],
-            EscalationKind.WORK_OVERDUE: []
-            if calm
-            else [t for t in late if not t.definition.is_compliance],
+            # Someone on track needs no reminder, but a manager who holds them up does.
+            EscalationKind.WORK_OVERDUE: [
+                t
+                for t in late
+                if not t.definition.is_compliance
+                and (not calm or waiting_on(t) == TaskParty.MANAGER)
+            ],
         }
         waiting = {str(t.id): waiting_on(t) for t in a.tasks}
         for (kind, tasks), party in product(groups.items(), REACHABLE):
             same = [i for i in known if i.kind == kind and i.send_to == party]
             # Something HR already decided on does not come back unless a new step is late.
             decided = {x for i in same if i.decided_by is not None for x in i.task_ids}
-            # Nor does something HR has already written to them about by hand.
+            # Nor does something HR has already written to them about in another message.
             told = {
                 x
                 for i in known
-                if i.kind == EscalationKind.RAISED_BY_HR and i.send_to == party and i.sent_at
+                if i.kind != kind and i.send_to == party and i.sent_at
                 for x in i.task_ids
             }
             decided |= told
@@ -307,6 +354,36 @@ def _find_changes(session: Session, joiners: Joiners, settings: Settings) -> _Ch
                         reason=reason,
                         message=message,
                         task_ids=[str(t.id) for t in new],
+                        source="fallback",
+                        updated_at=now,
+                    )
+                )
+
+        # HR's own draft closes too once nothing in it waits on its reader, as it cannot be sent.
+        for item in known:
+            own = item.kind == EscalationKind.RAISED_BY_HR
+            if not own or item.status != EscalationStatus.PENDING or not item.task_ids:
+                continue
+            if all(waiting.get(x) != item.send_to for x in item.task_ids):
+                who = owner_name(item.send_to, a)
+                changes.settle.append((item, f"This is no longer waiting on {who}."))
+
+        alert = alerts.get(a.id)
+        for kind, needed, reason, message, ending in _reminders(a, alert):
+            same = [i for i in known if i.kind == kind]
+            if not needed:
+                changes.settle += [(i, ending) for i in same if i.status in OPEN]
+            elif not any(
+                _covers(i, alert if kind != EscalationKind.NO_BUDDY else None) for i in same
+            ):
+                changes.add.append(
+                    Escalation(
+                        assignment_id=a.id,
+                        kind=kind,
+                        send_to=TaskParty.MANAGER,
+                        reason=reason,
+                        message=message,
+                        task_ids=[],
                         source="fallback",
                         updated_at=now,
                     )
@@ -386,7 +463,28 @@ _URGENT_FIRST: tuple[ColumnElement[Any], ...] = (
 )
 
 
-def _visible(actor: Actor) -> Select[Escalation]:
+_URGENT = {
+    EscalationKind.COMPLIANCE_OVERDUE,
+    EscalationKind.LOW_CHECK_IN,
+    EscalationKind.JOINER_MESSAGE,
+}
+
+
+def is_urgent(item: Escalation, assignment: OnboardingAssignment) -> bool:
+    """Late mandatory training is urgent, whoever noticed it."""
+    training = {str(t.id) for t in assignment.tasks if t.definition.is_compliance}
+    return item.kind in _URGENT or not training.isdisjoint(item.task_ids)
+
+
+def person_for(assignment: OnboardingAssignment, party: TaskParty) -> uuid.UUID | None:
+    return {
+        TaskParty.JOINER: assignment.employee_id,
+        TaskParty.MANAGER: assignment.manager_id,
+        TaskParty.BUDDY: assignment.buddy_id,
+    }.get(party)
+
+
+def visible(actor: Actor) -> Select[Escalation]:
     """Nobody gets HR powers over their own onboarding."""
     return (
         select(Escalation)
@@ -410,8 +508,8 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
         )
     }
     task_ids = {uuid.UUID(x) for i in items for x in i.task_ids}
-    titles = {
-        str(t.id): t.definition.title
+    steps = {
+        str(t.id): t.definition
         for t in session.scalars(
             select(TaskInstance)
             .where(TaskInstance.id.in_(task_ids))
@@ -421,11 +519,6 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
     calls = planned_hr_calls(session, ids)
     staff = {x for i in items for x in (i.decided_by, i.sent_by, i.sent_to) if x}
     people = {u.id: u.full_name for u in session.scalars(select(User).where(User.id.in_(staff)))}
-    high = {
-        EscalationKind.COMPLIANCE_OVERDUE,
-        EscalationKind.LOW_CHECK_IN,
-        EscalationKind.JOINER_MESSAGE,
-    }
     return [
         EscalationOut(
             id=i.id,
@@ -435,15 +528,18 @@ def _out(session: Session, items: Sequence[Escalation]) -> list[EscalationOut]:
             manager_name=joiners[i.assignment_id].manager.full_name,
             kind=i.kind,
             status=i.status,
-            severity="high" if i.kind in high else "medium",
+            severity="high"
+            if i.kind in _URGENT or any(steps[x].is_compliance for x in i.task_ids if x in steps)
+            else "medium",
             confidential=i.confidential,
             send_to=i.send_to,
             send_to_name=people[i.sent_to]
             if i.sent_to
             else owner_name(i.send_to, joiners[i.assignment_id]),
+            receiver_id=i.sent_to or person_for(joiners[i.assignment_id], i.send_to),
             reason=i.reason,
             message=i.message,
-            tasks=[titles[x] for x in i.task_ids if x in titles],
+            tasks=[steps[x].title for x in i.task_ids if x in steps],
             survey_id=i.survey_id,
             source=i.source,
             created_at=i.created_at,
@@ -464,13 +560,16 @@ def list_queue(
     actor: Actor,
     status: EscalationStatus,
     kind: EscalationKind | None,
+    confidential: bool | None,
     limit: int,
     offset: int,
 ) -> tuple[list[EscalationOut], Pagination]:
     """Confidential and mandatory items first, then the oldest."""
-    query = _visible(actor).where(Escalation.status == status)
+    query = visible(actor).where(Escalation.status == status)
     if kind is not None:
         query = query.where(Escalation.kind == kind)
+    if confidential is not None:
+        query = query.where(Escalation.confidential.is_(confidential))
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     order = _URGENT_FIRST
     if status != EscalationStatus.PENDING:
@@ -481,7 +580,7 @@ def list_queue(
 
 def everything(session: Session, actor: Actor) -> list[EscalationOut]:
     """All that is still open, however many there are, in the order of the queue."""
-    query = _visible(actor).where(Escalation.status.in_(OPEN)).order_by(*_URGENT_FIRST)
+    query = visible(actor).where(Escalation.status.in_(OPEN)).order_by(*_URGENT_FIRST)
     return _out(session, session.scalars(query).all())
 
 
@@ -542,7 +641,7 @@ def open_message(session: Session, actor: Actor, item_id: uuid.UUID) -> PrivateM
 def one_item(
     session: Session, actor: Actor, item_id: uuid.UUID, *, lock: bool = False
 ) -> Escalation:
-    query = _visible(actor).where(Escalation.id == item_id)
+    query = visible(actor).where(Escalation.id == item_id)
     if lock:
         query = query.with_for_update(of=Escalation).execution_options(populate_existing=True)
     item = session.scalar(query)
@@ -551,7 +650,7 @@ def one_item(
     return item
 
 
-def _decide(
+def decide(
     session: Session, actor: Actor, item: Escalation, status: EscalationStatus, action: str
 ) -> Saved:
     before, now = {"status": item.status.value}, datetime.now(UTC)
@@ -598,28 +697,25 @@ def raise_item(
     return Saved(id=item.id, status=item.status)
 
 
-def _still_pending(item: Escalation) -> None:
+def still_pending(item: Escalation) -> None:
     if item.status != EscalationStatus.PENDING:
         raise ConflictError("Someone has already decided on this. Please refresh.")
 
 
 def edit(session: Session, actor: Actor, item_id: uuid.UUID, message: str) -> Saved:
     item = one_item(session, actor, item_id, lock=True)
-    _still_pending(item)
+    still_pending(item)
     item.message, item.source, item.updated_at = message, "hr", datetime.now(UTC)
     audit.record(session, actor, "escalation", item.id, "edit")
     return Saved(id=item.id, status=item.status)
 
 
-def _receiver(session: Session, item: Escalation) -> uuid.UUID:
+def receiver_of(assignment: OnboardingAssignment, item: Escalation) -> uuid.UUID:
     """The person it goes to now, checked again as steps move while a draft waits."""
-    assignment = session.get_one(OnboardingAssignment, item.assignment_id)
+    if item.kind == EscalationKind.NO_BUDDY and assignment.buddy_id is not None:
+        raise ConflictError("A buddy has been chosen, so nothing was sent. Please refresh.")
     tasks = [t for t in assignment.tasks if str(t.id) in item.task_ids]
-    person = {
-        TaskParty.JOINER: assignment.employee_id,
-        TaskParty.MANAGER: assignment.manager_id,
-        TaskParty.BUDDY: assignment.buddy_id,
-    }.get(item.send_to)
+    person = person_for(assignment, item.send_to)
     if person is None or (tasks and all(waiting_on(t) != item.send_to for t in tasks)):
         raise ConflictError(
             f"This is no longer waiting on {owner_name(item.send_to, assignment)}, so it was not "
@@ -631,35 +727,60 @@ def _receiver(session: Session, item: Escalation) -> uuid.UUID:
 def approve(session: Session, actor: Actor, item_id: uuid.UUID, message: str) -> Saved:
     """Send the message HR has just read, to the one person it is for."""
     item = one_item(session, actor, item_id, lock=True)
-    _still_pending(item)
-    receiver = _receiver(session, item)
+    still_pending(item)
+    receiver = receiver_of(session.get_one(OnboardingAssignment, item.assignment_id), item)
     if message != item.message:
         item.message, item.source = message, "hr"
-    item.sent_at, item.sent_by, item.sent_to = datetime.now(UTC), actor.id, receiver
-    if item.send_to == TaskParty.MANAGER:
+    return mark_sent(session, actor, [item], receiver, datetime.now(UTC))
+
+
+def mark_sent(
+    session: Session,
+    actor: Actor,
+    items: Sequence[Escalation],
+    receiver: uuid.UUID,
+    now: datetime,
+) -> Saved:
+    """One message about one joiner. The items share its words, and a manager gets it once."""
+    first, note_id = items[0], None
+    if first.send_to == TaskParty.MANAGER:
         note = HrManagerNote(
             author_id=actor.id,
             manager_id=receiver,
-            assignment_id=item.assignment_id,
-            body=message,
+            assignment_id=first.assignment_id,
+            body=first.message,
         )
         session.add(note)
         session.flush()
-        item.note_id = note.id
-    return _decide(session, actor, item, EscalationStatus.SENT, "approve")
+        note_id = note.id
+    for item in items:
+        item.sent_at, item.sent_by, item.sent_to, item.note_id = now, actor.id, receiver, note_id
+        decide(session, actor, item, EscalationStatus.SENT, "approve")
+    return Saved(id=first.id, status=EscalationStatus.SENT)
 
 
 def resolve(session: Session, actor: Actor, item_id: uuid.UUID, note: str) -> Saved:
     item = one_item(session, actor, item_id, lock=True)
     if item.status not in OPEN:
         raise ConflictError("This is already closed. Please refresh.")
-    item.resolution = note
     action = "CONFIDENTIAL_RESOLVED" if item.confidential else "resolve"
-    return _decide(session, actor, item, EscalationStatus.RESOLVED, action)
+    # A message about several things is closed as one.
+    twins: Sequence[Escalation] = []
+    if item.note_id is not None:
+        same_message = select(Escalation).where(
+            Escalation.note_id == item.note_id,
+            Escalation.id != item.id,
+            Escalation.status == EscalationStatus.SENT,
+        )
+        twins = session.scalars(same_message.with_for_update()).all()
+    for one in [*twins, item]:
+        one.resolution = note
+        saved = decide(session, actor, one, EscalationStatus.RESOLVED, action)
+    return saved
 
 
 def dismiss(session: Session, actor: Actor, item_id: uuid.UUID, note: str) -> Saved:
     item = one_item(session, actor, item_id, lock=True)
-    _still_pending(item)
+    still_pending(item)
     item.resolution = note
-    return _decide(session, actor, item, EscalationStatus.DISMISSED, "dismiss")
+    return decide(session, actor, item, EscalationStatus.DISMISSED, "dismiss")

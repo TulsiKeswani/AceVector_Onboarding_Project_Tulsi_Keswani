@@ -280,6 +280,7 @@ class EscalationOut(BaseModel):
     confidential: bool
     send_to: TaskParty
     send_to_name: str
+    receiver_id: uuid.UUID | None
     reason: str
     message: str
     tasks: list[str]
@@ -384,17 +385,63 @@ class WorkItemOut(BaseModel):
     for_hr: bool
 
 
-class SuggestedNoteOut(BaseModel):
-    """A reminder prepared by rules. Nothing is sent until HR reviews and sends it."""
+class MessagePartOut(BaseModel):
+    """What one person has to know about one joiner, from every open item about it."""
 
     assignment_id: uuid.UUID
     joiner_name: str
-    manager_id: uuid.UUID
-    manager_name: str
-    reasons: list[str]
-    draft: str
-    last_note_at: datetime | None
+    department: str
+    send_to: TaskParty
+    item_ids: list[uuid.UUID]
+    message: str
+    can_use_ai: bool
+
+
+class MessageCardOut(BaseModel):
+    """All that waits to be sent to one person. Nothing goes out until HR approves it."""
+
+    # None when nobody has this part any more. It can then only be dismissed.
+    receiver_id: uuid.UUID | None
+    receiver_name: str
+    urgent: bool
+    parts: list[MessagePartOut]
     requires_human_approval: Literal[True] = True
+
+
+Items = Annotated[list[uuid.UUID], Field(min_length=1, max_length=50)]
+
+
+class MessagePartIn(RequestModel):
+    item_ids: Items
+    message: LongText
+
+
+class MessagesSendIn(RequestModel):
+    # Whoever HR saw on the card, so it never goes to a manager who came later.
+    receiver_id: uuid.UUID
+    parts: Annotated[list[MessagePartIn], Field(min_length=1, max_length=50)]
+
+
+class MessagesDismissIn(RequestModel):
+    item_ids: Items
+    note: LongText
+
+
+class SentMessageOut(BaseModel):
+    id: uuid.UUID
+    # None for something HR wrote directly, which has no outcome to follow.
+    status: EscalationStatus | None
+    receiver_name: str
+    joiner_name: str | None
+    assignment_id: uuid.UUID | None
+    message: str
+    confidential: bool
+    shared_with_joiner: bool
+    sent_at: datetime
+    sent_by: str | None
+    # None when it cannot be known.
+    read: bool | None
+    resolution: str | None
 
 
 class ChoiceOut(BaseModel):
@@ -748,8 +795,6 @@ class NeedOut(BaseModel):
         "step",
         "attach",
         "follow_up",
-        "reminder",
-        "buddy",
         "call",
     ]
     assignment_id: uuid.UUID

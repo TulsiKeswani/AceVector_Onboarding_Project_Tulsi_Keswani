@@ -120,7 +120,7 @@ def test_who_is_stuck_says_what_is_missing_and_who_must_act(hr):
 def test_hr_decisions_come_before_routine_work(hr):
     needs = hr.data("/hr/today")["needs"]
     assert (needs[0]["kind"], needs[0]["joiner_name"]) == ("approval", "Sneha Iyer")
-    assert needs[0]["title"] == "Approve 3 messages to Sneha Iyer and Divya Rao"
+    assert needs[0]["title"] == "Approve 2 messages to Sneha Iyer and Divya Rao"
     held, it = [n for n in needs if n["kind"] == "step" and n["joiner_name"] == "Sneha Iyer"]
     assert held["task_id"] and "Mark it as done if it took place" in held["detail"]
     assert it["task_id"] and "Waiting on IT support" in it["detail"]
@@ -183,7 +183,7 @@ def test_ai_reads_the_whole_picture_without_names_and_is_asked_once(ai, session)
 def test_the_brief_covers_every_area_with_the_most_urgent_first(hr):
     data = hr.data("/hr/today")
     points, figures = data["brief"]["points"], data["figures"]
-    waiting = [i for i in hr.data("/hr/escalations") if i["kind"] != "low_check_in"]
+    waiting = hr.data("/hr/messages?limit=100")
     texts = [p["text"] for p in points]
     assert texts[0].startswith(f"{len(waiting)} ") and "waiting for your approval" in texts[0]
     assert "urgent" in texts[0]
@@ -311,7 +311,7 @@ def test_when_all_is_well_the_brief_says_so_without_ai(ai, session):
     session.commit()
     brief = _brief(hr)
     assert [p["text"] for p in brief["points"]] == [
-        "Onboarding is going well. No step is late and no escalation is waiting."
+        "Onboarding is going well. No step is late and no message is waiting."
     ]
     assert (brief["degraded"], sent) == (False, [])
 
@@ -396,9 +396,13 @@ def test_an_alert_the_manager_ignored_is_raised(hr, session):
     alert = session.scalar(select(RiskAlert).where(RiskAlert.assignment_id == joiner.id))
     alert.status, alert.created_at = AlertStatus.OPEN, datetime.now(UTC) - timedelta(days=5)
     session.commit()
-    (need,) = [n for n in hr.data("/hr/today")["needs"] if n["kind"] == "reminder"]
-    assert need["title"] == "Remind Ananya Sharma about an alert"
-    assert need["detail"] == "No response for 5 days."
+    (need,) = [n for n in hr.data("/hr/today")["needs"] if "Ananya Sharma" in n["title"]]
+    assert (need["kind"], need["title"]) == (
+        "approval",
+        "Approve 3 messages to Sneha Iyer, Ananya Sharma and Divya Rao",
+    )
+    points = " ".join(p["text"] for p in hr.data("/hr/today")["brief"]["points"])
+    assert "4 messages are waiting" in points
 
 
 def test_a_joiners_late_steps_share_one_row(hr, session, settings):

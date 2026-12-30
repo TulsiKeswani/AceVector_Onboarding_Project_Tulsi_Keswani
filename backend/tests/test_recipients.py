@@ -73,8 +73,7 @@ def test_training_that_hr_has_not_planned_is_not_put_on_anyone_else(hr, detail, 
     found = detail("Sneha Iyer")
     assert _late(found)["POSH & PII Training"] == "hr"
     assert not [e for e in _drafts(found) if "POSH" in e["message"]]
-    notes = hr.data("/hr/suggested-notes")
-    assert not [n for n in notes if "POSH" in n["draft"]]
+    assert "POSH" not in str(hr.data("/hr/messages?limit=100"))
     needs = hr.data("/hr/today")["needs"]
     assert any(n["kind"] == "session" and "POSH" in n["title"] for n in needs)
 
@@ -97,7 +96,7 @@ def test_a_draft_follows_the_steps_until_hr_edits_it(hr, detail, session, task):
     training = task("Sneha Iyer", "job_training")
     training.assignment.buddy_id = None  # The manager stands in for the buddy.
     _no_time(session, training)
-    (draft,) = _drafts(detail("Sneha Iyer"), "manager")
+    draft = next(e for e in _drafts(detail("Sneha Iyer"), "manager") if e["tasks"])
     assert len(draft["tasks"]) == 2 and training.definition.title in draft["message"]
 
     def finish(step):
