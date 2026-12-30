@@ -1,14 +1,14 @@
 import type { HomeLayout } from "../../../api/types";
 
-/** Every card of the Home page, in its usual order. */
+/** Every card of the Home page, in its usual order. HR turns on the ones that are not usual. */
 export const cards = {
-  brief: { title: "Today's brief", about: "The few things that matter most, by AI", wide: true },
-  numbers: { title: "Numbers", about: "Four numbers you choose", wide: false },
-  needs: { title: "Needs you", about: "Work only HR can do", wide: false },
-  behind: { title: "Why we are behind", about: "Departments with late steps", wide: false },
-  week: { title: "Next 7 days", about: "First days, reviews and check-ins", wide: false },
-  stages: { title: "Where people are", about: "How many people are in each stage", wide: false },
-  feelings: { title: "How joiners feel", about: "Average rating and likely reasons", wide: true },
+  brief: { title: "Today's brief", about: "The few things that matter most, by AI", wide: true, usual: true },
+  numbers: { title: "Numbers", about: "Four numbers you choose", wide: false, usual: true },
+  needs: { title: "Needs you", about: "The 3 most urgent things in To do", wide: false, usual: true },
+  behind: { title: "Why we are behind", about: "Departments with late steps", wide: false, usual: false },
+  week: { title: "Next 7 days", about: "First days, reviews and check-ins", wide: false, usual: false },
+  stages: { title: "Where people are", about: "How many people are in each stage", wide: false, usual: true },
+  feelings: { title: "How joiners feel", about: "Also on the Departments page", wide: true, usual: false },
 } as const;
 export type CardName = keyof typeof cards;
 
@@ -28,7 +28,7 @@ export interface Layout {
 }
 
 export const usual: Layout = {
-  cards: (Object.keys(cards) as CardName[]).map((name) => ({ name, shown: true })),
+  cards: (Object.keys(cards) as CardName[]).map((name) => ({ name, shown: cards[name].usual })),
   numbers: ["on_track", "training", "sessions", "late_steps"],
 };
 

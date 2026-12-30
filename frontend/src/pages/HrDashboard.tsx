@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useEscalations, useMessages, useTemplates, useWork } from "../api/hooks";
+import { useEscalations, useMessages, useTemplates, useToday, useWork } from "../api/hooks";
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
@@ -23,6 +23,7 @@ import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
 import { DepartmentsView } from "../features/hr/DepartmentsView";
 import { HomeView } from "../features/hr/HomeView";
+import { peopleNeeds } from "../features/hr/NeedRow";
 import { NewCandidate } from "../features/hr/NewCandidate";
 import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
@@ -67,6 +68,7 @@ export function HrDashboard({ me }: { me: Me }) {
   const work = useWork({ due: "overdue", for_hr: "true" });
   const secret = useEscalations({ status: "pending", confidential: "true" });
   const messages = useMessages();
+  const people = peopleNeeds(useToday().data).length;
   const plans = useTemplates();
   const close = () => setPanel(null);
   const open: OpenHrJoiner = (assignmentId, taskId) => {
@@ -82,8 +84,8 @@ export function HrDashboard({ me }: { me: Me }) {
       to: "/hr/to-do",
       label: "To do",
       icon: ListTodo,
-      // Messages, and the steps of HR and IT that are already late.
-      count: [messages, secret, work].reduce((all, { data }) => all + (data?.total ?? 0), 0),
+      // Messages, people who need HR, and the steps of HR and IT that are already late.
+      count: [messages, secret, work].reduce((all, { data }) => all + (data?.total ?? 0), people),
     },
     {
       to: "/hr/templates",

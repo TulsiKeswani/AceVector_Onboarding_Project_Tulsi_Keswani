@@ -20,22 +20,22 @@ export const hrStops: Stop[] = [
   {
     at: "needs",
     title: "What to do next",
-    text: "“Needs you” is work for HR. Each row opens the place where you can finish it. The lists around it say why steps are late and what comes in the next 7 days.",
+    text: "“Needs you” shows the 3 most urgent things. Each row opens the place where you can finish it. The complete list is on the To do page.",
   },
   {
     at: "stages",
-    title: "Where people are, and how they feel",
-    text: "Press a stage to see who is in it and who should have moved on by now. The rating comes with likely reasons, but never with anyone’s answers.",
+    title: "Where people are",
+    text: "Press a stage to see who is in it and who should have moved on by now.",
   },
   {
     at: "customize",
     title: "Make this page yours",
-    text: "Press “Customize” to choose which cards and numbers you see, and in which order.",
+    text: "Press “Customize” to choose which cards and numbers you see. You can add “Next 7 days”, for example.",
   },
   {
     at: "tab:/hr/departments",
     title: "Departments",
-    text: "Which departments are behind, why, and who can move the work forward.",
+    text: "Which departments are behind, why, and who can move the work forward. It also shows how joiners feel, but never anyone’s answers.",
   },
   {
     at: "tab:/hr/candidates",
@@ -46,7 +46,7 @@ export const hrStops: Stop[] = [
   {
     at: "tab:/hr/to-do",
     title: "To do",
-    text: "All of your work in one place. “Messages to send” has one card for each person, and nothing goes out until you approve it. “HR’s own tasks” are steps you or IT must finish. “Sent” shows what was read and resolved. Confidential messages are marked, and the manager never sees them.",
+    text: "All of your work in one place. “Messages to send” has one card for each person, and nothing goes out until you approve it. “HR’s own tasks” are people who need you, and steps you or IT must finish. “Sent” shows what was read and resolved. Confidential messages are marked, and the manager never sees them.",
     ai: "Press “Edit”, then “Write with AI”, to change the words of a message about late steps. AI never reads confidential messages or check-ins.",
   },
   {

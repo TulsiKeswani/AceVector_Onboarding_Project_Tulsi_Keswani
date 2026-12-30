@@ -24,8 +24,8 @@ export function StepList({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJ
                 For {item.joiner_name}, {item.department} · Due {shortDate(item.due_date)}
               </span>
               <span className="block text-sm">
-                Waiting on {item.owner_name}
-                {item.cause && ` · ${causeName[item.cause]}`}
+                {item.asked_of_hr ??
+                  `Waiting on ${item.owner_name}${item.cause ? ` · ${causeName[item.cause]}` : ""}`}
                 {item.reminded_at && ` · Manager sent a reminder on ${dayOf(item.reminded_at)}`}
               </span>
             </span>

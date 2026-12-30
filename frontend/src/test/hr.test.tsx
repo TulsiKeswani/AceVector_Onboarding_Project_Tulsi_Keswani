@@ -291,6 +291,7 @@ const work: WorkItem = {
   cause: "no_time",
   reminded_at: null,
   for_hr: true,
+  asked_of_hr: null,
 };
 
 const manager: MessageCard = {
@@ -512,9 +513,10 @@ test("HR is shown around on the first visit, with what AI does and how to use it
   expect(screen.getByRole("dialog")).toBeVisible();
 });
 
-test("home shows what needs HR first, then what is coming", async () => {
+test("home shows only the four things that matter, and the list goes on in To do", async () => {
   open("/", { ...routes, "POST /hr/today/brief": written });
-  expect(await screen.findByRole("heading", { name: "Wednesday, 21 January" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Wednesday, 21 January" })).toBeVisible();
   const list = (name: RegExp) => within(screen.getByRole("heading", { name }).closest("section")!);
   const needs = list(/Needs you/).getAllByRole("link");
   expect(needs[0]).toHaveTextContent(/Kabir Malhotra.*Follow up on a low check-in/);
@@ -522,9 +524,9 @@ test("home shows what needs HR first, then what is coming", async () => {
     "/hr/to-do",
     "/hr/candidates/a1",
     "/hr/candidates/a1?task=t1",
-    "/hr?list=needs",
+    "/hr/to-do",
   ]);
-  expect(list(/Next 7 days/).getAllByRole("link")[0]).toHaveTextContent(/Devika Shah.*Today/);
+  expect(cardsOnPage()).toEqual(["brief", "numbers", "needs", "stages"]);
   expect(screen.getByRole("link", { name: /Mandatory training\s*1\s*late, up to 3 days/ })).toHaveAttribute(
     "href",
     "/hr?list=help&only=training",
@@ -612,15 +614,39 @@ test("a long list opens in a pop-up that turns pages, searches and changes size"
 });
 
 test("an open list survives a page that no longer exists", async () => {
-  open("/hr?list=needs&from=700&rows=abc", routes);
-  const popup = within(await screen.findByRole("dialog", { name: "Needs you" }));
-  expect(popup.getAllByRole("listitem")).toHaveLength(3);
+  open("/hr?list=help&from=700&rows=abc", routes);
+  const popup = within(await screen.findByRole("dialog", { name: "Who needs help" }));
+  expect(popup.getAllByRole("listitem")).toHaveLength(1);
 });
 
-test("three people or fewer need no pop-up", async () => {
-  open("/hr", routes);
-  expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
-  expect(screen.queryByRole("link", { name: /View complete list/ })).toBeNull();
+test("See all opens the part of To do that holds the most urgent thing", async () => {
+  open("/hr", { ...routes, "GET /hr/today": { ...today, needs: today.needs.slice(1) } });
+  expect(await screen.findByRole("link", { name: "See all in To do" })).toHaveAttribute(
+    "href",
+    "/hr/to-do?tab=tasks",
+  );
+});
+
+test("HR can add the next 7 days to Home, with the complete list one press away", async () => {
+  const { user } = open("/hr", { ...routes, "GET /hr/home-layout": saved(["week"]) });
+  expect(await screen.findByRole("link", { name: /Devika Shah.*Today/ })).toBeVisible();
+  await user.click(screen.getByRole("link", { name: "View complete list" }));
+  expect(screen.getByRole("dialog", { name: "Next 7 days" })).toBeVisible();
+});
+
+test("To do also has people who need HR, so nothing is only on Home", async () => {
+  const work2 = { ...work, task_id: "t2", asked_of_hr: "Set a time for the session" };
+  open("/hr/to-do?tab=tasks", { ...routes, [`GET /hr/work?for_hr=true&${page}`]: [work, work2] });
+  const people = within(
+    (await screen.findByRole("heading", { name: "People who need you" })).closest("section")!,
+  );
+  expect(people.getAllByRole("listitem")).toHaveLength(1);
+  expect(people.getByRole("link", { name: /Sign-up email failed/ })).toHaveAttribute(
+    "href",
+    "/hr/candidates/a1",
+  );
+  expect(screen.getByText("Set a time for the session")).toBeVisible();
+  expect(screen.getByRole("tab", { name: "HR’s own tasks (3)" })).toBeVisible();
 });
 
 test("a failed load offers another try", async () => {
@@ -686,7 +712,7 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
 
 test("the rating comes with likely reasons, and never says how many people chose one", async () => {
   const surveys = { ...overview.surveys, responses: 4, average: 3.5 };
-  open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
+  open("/hr/departments", { ...routes, "GET /hr/overview": { ...overview, surveys } });
   expect(await screen.findByText("3.5")).toBeVisible();
   const reasons = within(screen.getByText("What may be pulling it down").parentElement!);
   const [access, support] = reasons.getAllByRole("listitem");
@@ -695,7 +721,7 @@ test("the rating comes with likely reasons, and never says how many people chose
 });
 
 test("the rating stays hidden while too few people have answered", async () => {
-  open("/hr", routes);
+  open("/hr/departments", routes);
   expect(await screen.findByText(/shows once at least 3 people have answered/)).toBeVisible();
   expect(screen.getByText("What may make onboarding hard")).toBeVisible();
 });
@@ -710,8 +736,8 @@ test("departments that are on time are named without details", async () => {
   expect(screen.queryByText("Why steps are late")).toBeNull();
 });
 
-test("Home gives the main reason for each late department", async () => {
-  open("/hr", routes);
+test("Home can give the main reason for each late department", async () => {
+  open("/hr", { ...routes, "GET /hr/home-layout": saved(["behind"]) });
   const row = await screen.findByRole("link", { name: /HR.*5 late.*No time set for the session: 4 of 5/ });
   expect(row).toHaveAttribute("href", "/hr/departments");
   expect(screen.queryByText("How candidates are doing")).toBeNull();
@@ -830,9 +856,9 @@ test("the sent tab says what was read, and HR closes it with what was done", asy
 
 test("the menu has one count, and HR can write to a manager from To do", async () => {
   const { user, calls } = open("/hr/to-do", { ...routes, "POST /hr/notes": { id: "n1", status: "sent" } });
-  // One private item, one card and one late step.
+  // One private item, one card, one failed sign-up and one late step.
   const menu = within(await screen.findByRole("navigation", { name: "Main" }));
-  expect(await menu.findByRole("link", { name: /^To do ?3$/ })).toBeVisible();
+  expect(await menu.findByRole("link", { name: /^To do ?4$/ })).toBeVisible();
   expect(menu.getAllByRole("link")).toHaveLength(5);
   await user.click(screen.getByRole("button", { name: "Write a message" }));
   await user.selectOptions(await screen.findByLabelText(/^Manager/), "m1");
@@ -1319,13 +1345,13 @@ test("HR chooses which cards and numbers Home shows, and it is saved", async () 
   await user.click(panel.getByRole("button", { name: "Move Needs you up" }));
   await user.selectOptions(panel.getByRole("combobox", { name: "Top left" }), "Late steps");
   // The page behind already shows it.
-  expect(cardsOnPage()).toEqual(["needs", "brief", "numbers", "behind", "stages", "feelings"]);
+  expect(cardsOnPage()).toEqual(["needs", "brief", "numbers", "week", "stages"]);
   await user.click(panel.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Your Home page is saved")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
   const body = sentLayout();
   expect(body.numbers).toEqual(["late_steps", "training", "sessions", "on_track"]);
-  expect(body.cards).toContainEqual({ name: "week", shown: false });
+  expect(body.cards).toContainEqual({ name: "week", shown: true });
   expect(cardsOnPage()[0]).toBe("needs");
 });
 
@@ -1335,7 +1361,7 @@ test("closing the Customize panel without saving changes nothing", async () => {
   await user.click(screen.getByRole("checkbox", { name: /Needs you/ }));
   expect(cardsOnPage()).not.toContain("needs");
   await user.click(screen.getByRole("button", { name: "Close" }));
-  expect(cardsOnPage()).toHaveLength(7);
+  expect(cardsOnPage()).toHaveLength(4);
   expect(calls("POST").filter(([url]) => url.includes("home-layout"))).toHaveLength(0);
 });
 
@@ -1359,7 +1385,7 @@ test("hiding a card never hides that something is urgent", async () => {
   const urgent = today.needs.filter((n) => n.urgent).length;
   expect(
     await screen.findByRole("link", { name: new RegExp(`^${urgent} urgent things? needs? you$`) }),
-  ).toHaveAttribute("href", "/hr?list=needs");
+  ).toHaveAttribute("href", "/hr/to-do");
   expect(screen.getByRole("link", { name: "1 joiner late on mandatory training" })).toBeVisible();
 });
 
@@ -1369,7 +1395,7 @@ test("the shared sample account keeps its layout in this browser only", async ()
   expect(screen.getByText(/your layout stays in this browser/)).toBeVisible();
   await user.click(screen.getByRole("checkbox", { name: /Next 7 days/ }));
   await user.click(screen.getByRole("button", { name: "Save" }));
-  expect(cardsOnPage()).not.toContain("week");
+  expect(cardsOnPage()).toContain("week");
   expect(localStorage.getItem("hr-home-layout")).toContain("week");
   expect(calls("POST").filter(([url]) => url.includes("home-layout"))).toHaveLength(0);
   localStorage.removeItem("hr-home-layout");
@@ -1397,7 +1423,7 @@ test("any saved layout is made to fit the page of today", () => {
 });
 
 test("every row of Home is full, whatever is hidden or moved", () => {
-  expect(arrange(usual).map((c) => c.span)).toEqual([4, 2, 2, 2, 2, 2, 4]);
+  expect(arrange(usual).map((c) => c.span)).toEqual([4, 2, 6, 6]);
   // A tall card never stands beside a short one, which would leave empty space.
   const some = ["behind", "stages", "week"].map((name) => ({ name, shown: true }));
   expect(arrange({ ...usual, cards: some as typeof usual.cards }).map((c) => c.span)).toEqual([6, 6, 6]);

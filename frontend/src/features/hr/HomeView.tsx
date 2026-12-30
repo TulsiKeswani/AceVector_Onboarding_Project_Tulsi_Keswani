@@ -1,13 +1,14 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Lock, RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
+import { RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useOverview, useToday } from "../../api/hooks";
-import type { ComingUp, Me, Need, Stuck, Today } from "../../api/types";
+import type { ComingUp, Me, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, causeName, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Button, Empty, Loaded } from "../../components/ui";
 import { FullList } from "../../components/FullList";
+import { Row, needRow, toDoLink } from "./NeedRow";
 import { Rating, Stages } from "./People";
 import { Customize } from "./home/Customize";
 import { type CardName, type Layout, type NumberName, arrange, numbers } from "./home/layout";
@@ -16,7 +17,6 @@ import { useFilters } from "./useFilters";
 
 /** Rows on the page itself, however long the list is. */
 const SHOWN = 3;
-type ListName = "needs" | "week";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -202,7 +202,7 @@ function StillUrgent({ today, layout }: { today: Today; layout: Layout }) {
   const late = today.figures.training_late;
   const lines = [
     urgent > 0 && !shown("needs") && {
-      to: "/hr?list=needs",
+      to: toDoLink(today.needs.filter((n) => n.urgent)),
       text: `${count(urgent, "urgent thing")} ${urgent === 1 ? "needs" : "need"} you`,
     },
     late > 0 && !(shown("numbers") && layout.numbers.includes("training")) && {
@@ -222,9 +222,10 @@ function StillUrgent({ today, layout }: { today: Today; layout: Layout }) {
   );
 }
 
-/** The most urgent few of a list. The rest open in a pop-up, so the page keeps its shape. */
-function List<T>({ name, title, items, empty, row }: {
-  name: ListName;
+/** The most urgent few of a list. The rest are one click away, so the page keeps its shape. */
+function List<T>({ to, more, title, items, empty, row }: {
+  to: string;
+  more: string;
   title: string;
   items: T[];
   empty: string;
@@ -234,7 +235,6 @@ function List<T>({ name, title, items, empty, row }: {
     <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-5 pt-3.5 pb-1.5">
       <h2 className="mb-1 text-lg font-bold">
         {title}
-        {items.length > 0 && <span className="ml-2 text-base text-muted">{items.length}</span>}
       </h2>
       {items.length === 0 ? (
         <Empty>{empty}</Empty>
@@ -243,89 +243,15 @@ function List<T>({ name, title, items, empty, row }: {
       )}
       {items.length > 0 && (
         <Link
-          to={`/hr?list=${name}`}
+          to={to}
           className="mt-auto flex min-h-9 items-center justify-center gap-1 border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
         >
-          {items.length > SHOWN ? `View complete list (${items.length})` : "View details"}
+          {more}
         </Link>
       )}
     </section>
   );
 }
-
-function Row({ to, name, badge, title, detail, full }: {
-  to: string;
-  name: string;
-  badge?: ReactNode;
-  title: ReactNode;
-  detail: string;
-  /** In the pop-up there is room for every word. The page keeps to who and what. */
-  full?: boolean;
-}) {
-  return (
-    <li>
-      <Link
-        to={to}
-        title={full ? undefined : detail}
-        className="group flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-canvas"
-      >
-        <span className="min-w-0 flex-1 space-y-1 leading-snug">
-          <span className="flex items-center justify-between gap-3">
-            <span className="truncate font-semibold">{name}</span>
-            <span className="shrink-0">{badge}</span>
-          </span>
-          <span className={`block text-sm ${full ? "break-words" : "truncate text-muted"}`}>{title}</span>
-          {full && <span className="block text-sm break-words text-muted">{detail}</span>}
-        </span>
-        <ChevronRight size={18} aria-hidden className="shrink-0 text-muted group-hover:text-brand" />
-      </Link>
-    </li>
-  );
-}
-
-const needLink = (need: Need) =>
-  ({
-    message: "/hr/to-do",
-    check_in: "/hr/to-do",
-    approval: "/hr/to-do",
-    follow_up: "/hr/to-do?tab=sent",
-    sign_up: `/hr/candidates/${need.assignment_id}`,
-    call: `/hr/candidates/${need.assignment_id}`,
-    help: `/hr/candidates/${need.assignment_id}?tab=feedback`,
-    session: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
-    step: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
-    attach: `/hr/candidates/${need.assignment_id}?task=${need.task_id}`,
-  })[need.kind];
-
-const needAction: Record<Need["kind"], string> = {
-  message: "Reply",
-  check_in: "Follow up",
-  approval: "Review",
-  follow_up: "Check",
-  sign_up: "Fix now",
-  help: "Help",
-  session: "Set time",
-  step: "Update",
-  attach: "Attach",
-  call: "Open",
-};
-
-const needRow = (full?: boolean) => (need: Need) => (
-  <Row
-    key={`${need.kind}${need.assignment_id}${need.task_id}${need.title}${need.detail}`}
-    full={full}
-    to={needLink(need)}
-    name={need.joiner_name}
-    badge={<Badge tone={need.urgent ? "bad" : "neutral"}>{needAction[need.kind]}</Badge>}
-    title={
-      <>
-        {need.confidential && <Lock size={13} aria-label="Confidential" className="mr-1 inline" />}
-        {need.title}
-      </>
-    }
-    detail={need.detail}
-  />
-);
 
 const helpRow = (joiner: Stuck) => {
   const late = joiner.days_late > 0 && `${count(joiner.days_late, "day")} late`;
@@ -382,11 +308,6 @@ function OpenList({ today }: { today: Today }) {
   const { values, offset, set, setOffset, clear } = useFilters(["list", "only", "search", "rows"]);
   const shared = { values, offset, set, setOffset, onClose: clear };
   switch (values.list) {
-    case "needs":
-      return (
-        <FullList {...shared} title="Needs you" items={today.needs} row={needRow(true)}
-          words={(n) => `${n.joiner_name} ${n.title} ${n.detail}`} />
-      );
     case "help": {
       const chosen = only[values.only];
       return (
@@ -462,14 +383,14 @@ function HomeCard({ name, today, layout, wide }: {
       return <Figures today={today} chosen={layout.numbers} wide={wide} />;
     case "needs":
       return (
-        <List name="needs" title="Needs you" items={today.needs} empty="Nothing needs you today."
-          row={needRow()} />
+        <List to={toDoLink(today.needs)} more="See all in To do" title="Needs you" items={today.needs}
+          empty="Nothing needs you today." row={needRow()} />
       );
     case "behind":
       return <Behind />;
     case "week":
       return (
-        <List name="week" title="Next 7 days" items={today.coming_up}
+        <List to="/hr?list=week" more="View complete list" title="Next 7 days" items={today.coming_up}
           empty="No first days, reviews or check-ins this week." row={weekRow(today.day)} />
       );
     case "stages":

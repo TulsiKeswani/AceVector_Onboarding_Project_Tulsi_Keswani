@@ -829,6 +829,8 @@ export interface WorkItem {
   cause: DelayCause | null;
   reminded_at: string | null;
   for_hr: boolean;
+  /** What HR has to add, even if the step waits on someone else. */
+  asked_of_hr: string | null;
 }
 
 /** What one person has to know about one joiner, from every open item about it. */

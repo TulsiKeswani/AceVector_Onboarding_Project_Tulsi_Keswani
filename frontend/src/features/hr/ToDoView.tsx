@@ -8,6 +8,7 @@ import {
   useHrOptions,
   useMessages,
   useSentMessages,
+  useToday,
   useWork,
 } from "../../api/hooks";
 import type { SentMessage } from "../../api/types";
@@ -16,6 +17,7 @@ import { Button, Card, Drawer, Empty, Field, Loaded, Pager, Tabs, inputStyle } f
 import type { OpenHrJoiner } from "../../pages/HrDashboard";
 import { CloseForm, EscalationItem } from "./EscalationItem";
 import { MessageCard } from "./MessageCard";
+import { needRow, peopleNeeds } from "./NeedRow";
 import { NoteForm } from "./NoteForm";
 import { StepList } from "./StepsView";
 import { useFilters } from "./useFilters";
@@ -56,10 +58,33 @@ function MessagesToSend() {
   );
 }
 
+/** Sign-ups that failed, managers who asked for help, and calls of today. */
+function PeopleToHelp() {
+  const [offset, setOffset] = useState(0);
+  return (
+    <Loaded query={useToday()}>
+      {(today) => {
+        const items = peopleNeeds(today);
+        if (items.length === 0) return null;
+        // The list can get shorter while it is open.
+        const from = offset < items.length ? offset : 0;
+        return (
+          <Card title="People who need you">
+            <ul className="-mx-2 divide-y divide-line">
+              {items.slice(from, from + PAGE_SIZE).map(needRow(true))}
+            </ul>
+            <Pager total={items.length} size={PAGE_SIZE} offset={from} onChange={setOffset} />
+          </Card>
+        );
+      }}
+    </Loaded>
+  );
+}
+
 function OwnTasks({ onOpen }: { onOpen: OpenHrJoiner }) {
   const [offset, setOffset] = useState(0);
   return (
-    <Card>
+    <Card title="Steps to finish">
       <p className="mb-2 text-sm text-muted">
         Steps that HR or IT has to finish. IT does not sign in here, so you mark their steps as
         done.
@@ -204,7 +229,7 @@ export function ToDoView({ onOpen }: { onOpen: OpenHrJoiner }) {
   const tab = (values.tab in names ? values.tab : "messages") as Tab;
   const hidden = useEscalations(secret).data?.total;
   const messages = useMessages().data?.total;
-  const tasks = useWork(mine).data?.total;
+  const tasks = (useWork(mine).data?.total ?? 0) + peopleNeeds(useToday().data).length;
   const counted = (name: Tab, number?: number) => (number ? `${names[name]} (${number})` : names[name]);
   return (
     <div className="space-y-5">
@@ -229,7 +254,12 @@ export function ToDoView({ onOpen }: { onOpen: OpenHrJoiner }) {
       />
       <div role="tabpanel" aria-label={names[tab]} className="space-y-4">
         {tab === "messages" && <MessagesToSend />}
-        {tab === "tasks" && <OwnTasks onOpen={onOpen} />}
+        {tab === "tasks" && (
+          <>
+            <PeopleToHelp />
+            <OwnTasks onOpen={onOpen} />
+          </>
+        )}
         {tab === "sent" && <Sent />}
       </div>
       {writing && <WriteMessage onClose={() => setWriting(false)} />}
