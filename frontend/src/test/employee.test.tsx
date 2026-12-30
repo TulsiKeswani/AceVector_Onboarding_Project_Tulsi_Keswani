@@ -212,6 +212,19 @@ test("the plan page sorts the steps by status, in the list and in the table", as
   expect(await screen.findByText("Hi Sneha")).toBeVisible();
 });
 
+test("each part of the plan says how much of it is done, whichever tab is open", async () => {
+  const at = (id: string, due_day: number, status: Task["status"]): Task => ({ ...task, id, title: id, due_day, status });
+  const tasks = [at("a", -3, "completed"), at("b", 2, "completed"), at("c", 5, "submitted"), at("d", 6, "not_started")];
+  const { user } = open("/journey/plan", { ...signedIn, "GET /me/journey": { ...journey, tasks } });
+  expect(await screen.findByText("1 of 1 done")).toBeVisible();
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "Not started (1)" }));
+  expect(screen.queryByText("1 of 1 done")).not.toBeInTheDocument();
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "View in table" }));
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+});
+
 test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {
   localStorage.clear();
   const { user } = open("/", { ...signedIn, "GET /me/journey": { ...journey, tasks: [] } });

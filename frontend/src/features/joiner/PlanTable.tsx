@@ -6,6 +6,7 @@ import { byMilestone, dateAndTime, partyName, shortDate, statusName } from "../.
 import { Badge } from "../../components/ui";
 import { OpenCompanyDocument, OpenMaterial, stillToCome } from "../sharing/Materials";
 import { MyFiles } from "./news";
+import { PartProgress } from "./PartProgress";
 
 const columns = ["Step", "Date and status", "Who does it", "Who manages it", "Files and links"];
 // On a phone each cell is a line of a card, with its column name in front.
@@ -157,12 +158,14 @@ export function PlanTable({ journey, tasks, onOpen }: {
           >
             <tr className="block lg:table-row">
               <th
-                id={`${id}${index}`}
                 scope="rowgroup"
                 colSpan={columns.length}
                 className="block rounded-lg bg-canvas px-3 py-2 text-left font-semibold lg:table-cell"
               >
-                {title}
+                <span className="flex items-baseline justify-between gap-3">
+                  <span id={`${id}${index}`}>{title}</span>
+                  <PartProgress plan={journey.tasks} part={title} />
+                </span>
               </th>
             </tr>
             {steps.map((task) => (
