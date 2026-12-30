@@ -30,7 +30,7 @@ import { CandidatePhoto } from "./CandidatePhoto";
 import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 import { EscalationItem } from "./EscalationItem";
 import { PlannedCall, ScheduleCall } from "./HrCall";
-import { SentNotes } from "./HrNotesView";
+import { SentNotes } from "./SentNotes";
 import { LateSteps } from "./LateSteps";
 import { NoteForm } from "./NoteForm";
 
@@ -223,9 +223,9 @@ function Alerts({ joiner }: { joiner: HrJoinerDetail }) {
           <Signals signals={others} />
         </Card>
       )}
-      <h2 className="text-lg font-semibold">Escalations</h2>
+      <h2 className="text-lg font-semibold">Messages</h2>
       {joiner.escalations.length === 0 ? (
-        <Empty>No escalations for {firstName(joiner.full_name)}.</Empty>
+        <Empty>No messages about {firstName(joiner.full_name)}.</Empty>
       ) : (
         joiner.escalations.map((item) => (
           <EscalationItem key={item.id} item={item} showName={false} />

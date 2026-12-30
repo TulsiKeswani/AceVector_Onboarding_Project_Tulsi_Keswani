@@ -8,9 +8,10 @@ import type {
   HrJoiner,
   HrJoinerDetail,
   Me,
+  MessageCard,
   Need,
   Overview,
-  SuggestedNote,
+  SentMessage,
   Template,
   Today,
   WorkItem,
@@ -292,14 +293,35 @@ const work: WorkItem = {
   for_hr: true,
 };
 
-const suggestion: SuggestedNote = {
-  assignment_id: "a1",
+const manager: MessageCard = {
+  receiver_id: "m1",
+  receiver_name: "Ananya Sharma",
+  urgent: true,
+  parts: [
+    {
+      assignment_id: "a1",
+      joiner_name: "Sneha Iyer",
+      department: "HR",
+      send_to: "manager",
+      item_ids: ["x1", "x5"],
+      message: "POSH is overdue. Sneha does not have a buddy yet.",
+      can_use_ai: false,
+    },
+  ],
+};
+const sent: SentMessage = {
+  id: "x7",
+  status: "sent",
+  receiver_name: "Ananya Sharma",
   joiner_name: "Sneha Iyer",
-  manager_id: "m1",
-  manager_name: "Ananya Sharma",
-  reasons: ["Mandatory training is overdue: POSH"],
-  draft: "POSH is mandatory and overdue for Sneha.",
-  last_note_at: null,
+  assignment_id: "a1",
+  message: "Please choose a buddy.",
+  confidential: false,
+  shared_with_joiner: false,
+  sent_at: "2026-01-20T10:00:00Z",
+  sent_by: "Meera Nair",
+  read: true,
+  resolution: null,
 };
 
 const template: Template = {
@@ -436,12 +458,13 @@ const routes: Record<string, Reply> = {
   "GET /hr/overview": overview,
   "GET /hr/today": today,
   "GET /hr/home-layout": { layout: null },
-  [`GET /hr/escalations?status=pending&${page}`]: [escalation],
+  [`GET /hr/escalations?status=pending&confidential=true&${page}`]: [confidential],
+  [`GET /hr/messages?${page}`]: [manager],
+  [`GET /hr/messages/sent?${page}`]: [sent],
   "GET /hr/templates": [template],
   "GET /hr/templates/product_associate": template,
   [`GET /hr/work?for_hr=true&${page}`]: [work],
-  [`GET /hr/suggested-notes?${page}`]: [suggestion],
-  [`GET /hr/notes?${page}`]: [],
+  [`GET /hr/work?due=overdue&for_hr=true&${page}`]: [work],
   [`GET /hr/joiners?${page}`]: [joiner],
   "GET /hr/joiners/a1": detail,
   "GET /hr/options": {
@@ -477,7 +500,7 @@ test("HR is shown around on the first visit, with what AI does and how to use it
   expect(Object.keys(seen).filter((title) => seen[title])).toEqual([
     "Start with this brief",
     "Candidates",
-    "Escalations",
+    "To do",
     "Templates",
     "Ask a question",
   ]);
@@ -496,7 +519,7 @@ test("home shows what needs HR first, then what is coming", async () => {
   const needs = list(/Needs you/).getAllByRole("link");
   expect(needs[0]).toHaveTextContent(/Kabir Malhotra.*Follow up on a low check-in/);
   expect(needs.map((n) => n.getAttribute("href"))).toEqual([
-    "/hr/escalations?kind=low_check_in",
+    "/hr/to-do",
     "/hr/candidates/a1",
     "/hr/candidates/a1?task=t1",
     "/hr?list=needs",
@@ -620,7 +643,7 @@ test("the departments page says who is behind, why, and who the steps wait on", 
   expect(hr.getByText(/13 points behind, was 2 points behind a week ago/)).toBeVisible();
   expect(hr.getByRole("link", { name: "No time set for the session 4" })).toHaveAttribute(
     "href",
-    "/hr/work?due=overdue&department=HR&cause=no_time",
+    "/hr/steps?due=overdue&department=HR&cause=no_time",
   );
   expect(hr.getByRole("link", { name: "See all 5 late steps" })).toBeVisible();
   expect(hr.getByText("Ananya Sharma").closest("li")).toHaveTextContent("manager3, up to 6 days late");
@@ -700,8 +723,7 @@ test("the work list can be narrowed to one reason", async () => {
     [`GET /hr/work?due=overdue&cause=no_time&${page}`]: [work],
   });
   expect(await screen.findByLabelText("Why it is late")).toHaveValue("no_time");
-  const [first] = screen.getAllByRole("heading", { level: 2 });
-  expect(first).toHaveTextContent("Everyone's work");
+  expect(screen.getByRole("heading", { name: "Everyone’s open steps" })).toBeVisible();
   await waitFor(() => expect(calls("GET").some(([url]) => url.includes("cause=no_time"))).toBe(true));
 });
 
@@ -727,10 +749,9 @@ test("candidates can be filtered and opened", async () => {
   expect(screen.getByText("Email failed")).toBeVisible();
 });
 
-test("HR marks IT work as done from the work list", async () => {
+test("HR marks IT work as done from its own tasks", async () => {
   const { user, calls } = open("/hr/work", {
     ...routes,
-    [`GET /hr/work?${page}`]: [work],
     "POST /tasks/t1/complete": { id: "t1", status: "completed" },
   });
   const [mine] = await screen.findAllByRole("button", { name: /Set Up Workspace/ });
@@ -741,24 +762,92 @@ test("HR marks IT work as done from the work list", async () => {
   expect(calls("POST")[0]![0]).toBe("/api/tasks/t1/complete");
 });
 
-test("a suggested note is edited and only sent after review", async () => {
+test("one card holds everything for a manager, and goes only after HR reads it", async () => {
   const { user, calls } = open("/hr/notes", {
     ...routes,
-    "POST /hr/notes": { id: "n1", status: "sent" },
+    "POST /hr/messages/send": { id: "x1", status: "sent" },
   });
-  await user.click(await screen.findByRole("button", { name: "Review note about Sneha Iyer" }));
+  const card = within(await screen.findByRole("article", { name: "Message to Ananya Sharma" }));
+  expect(card.getByRole("link", { name: "Sneha Iyer" })).toHaveAttribute("href", "/hr/candidates/a1");
+  // It is not only about late work, which is all that AI may word.
+  await user.click(card.getByRole("button", { name: "Edit the message to Ananya Sharma" }));
+  expect(card.queryByRole("button", { name: "Write with AI" })).toBeNull();
+  await user.type(card.getByRole("textbox", { name: "Message about Sneha Iyer" }), " Thanks!");
+  await user.click(card.getByRole("button", { name: "Finish editing the message to Ananya Sharma" }));
+  expect(card.getByText(/Thanks!/)).toBeVisible();
   expect(calls("POST")).toHaveLength(0);
-  const box = screen.getByRole("textbox", { name: "Note to Ananya Sharma" });
-  expect(box).toHaveValue(suggestion.draft);
-  await user.type(box, " Thanks!");
-  await user.click(screen.getByRole("button", { name: "Send note" }));
-  expect(await screen.findByText("Note sent to Ananya Sharma")).toBeVisible();
+  await user.click(card.getByRole("button", { name: "Approve and send to Ananya Sharma" }));
+  expect(await screen.findByText("Sent to Ananya Sharma")).toBeVisible();
   expect(sentBody(calls("POST")[0]!)).toEqual({
-    manager_id: "m1",
-    assignment_id: "a1",
-    body: `${suggestion.draft} Thanks!`,
-    shared_with_joiner: false,
+    receiver_id: "m1",
+    parts: [{ item_ids: ["x1", "x5"], message: `${manager.parts[0]!.message} Thanks!` }],
   });
+});
+
+test("HR can dismiss the part about one person and keep the rest", async () => {
+  const other = { ...manager.parts[0]!, assignment_id: "a2", joiner_name: "Kabir Malhotra", item_ids: ["x9"] };
+  const { user, calls } = open("/hr/to-do", {
+    ...routes,
+    [`GET /hr/escalations?status=pending&confidential=true&${page}`]: [],
+    [`GET /hr/messages?${page}`]: [{ ...manager, parts: [other, manager.parts[0]!] }],
+    "POST /hr/messages/dismiss": { id: "x9", status: "dismissed" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Dismiss the part about Kabir Malhotra" }));
+  await user.type(screen.getByRole("textbox", { name: /Why is no action needed/ }), "Booked");
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toEqual({ item_ids: ["x9"], note: "Booked" });
+});
+
+test("a message nobody can receive any more can only be dismissed", async () => {
+  open("/hr/to-do", {
+    ...routes,
+    [`GET /hr/messages?${page}`]: [{ ...manager, receiver_id: null, receiver_name: "Their buddy" }],
+  });
+  const card = within(await screen.findByRole("article", { name: "Message to Their buddy" }));
+  expect(card.getByText(/can only be dismissed/)).toBeVisible();
+  expect(card.queryByRole("button", { name: /Approve and send/ })).toBeNull();
+});
+
+test("the sent tab says what was read, and HR closes it with what was done", async () => {
+  const { user, calls } = open("/hr/escalations?status=sent", {
+    ...routes,
+    [`GET /hr/messages/sent?${page}`]: [
+      sent,
+      { ...sent, id: "n1", status: null, joiner_name: null, assignment_id: null, read: false },
+    ],
+    "POST /hr/escalations/x7/resolve": { id: "x7", status: "resolved" },
+  });
+  expect(await screen.findByText(/Meera Nair, .* · Read$/)).toBeVisible();
+  expect(screen.getByText(/· Not read yet$/)).toBeVisible();
+  // What HR wrote directly has no outcome to follow.
+  await user.click(screen.getByRole("button", { name: /as resolved/ }));
+  await user.type(screen.getByRole("textbox", { name: /What was done/ }), "They chose one");
+  await user.click(screen.getByRole("button", { name: "Mark as resolved" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toEqual({ note: "They chose one" });
+});
+
+test("the menu has one count, and HR can write to a manager from To do", async () => {
+  const { user, calls } = open("/hr/to-do", { ...routes, "POST /hr/notes": { id: "n1", status: "sent" } });
+  // One private item, one card and one late step.
+  const menu = within(await screen.findByRole("navigation", { name: "Main" }));
+  expect(await menu.findByRole("link", { name: /^To do ?3$/ })).toBeVisible();
+  expect(menu.getAllByRole("link")).toHaveLength(5);
+  await user.click(screen.getByRole("button", { name: "Write a message" }));
+  await user.selectOptions(await screen.findByLabelText(/^Manager/), "m1");
+  await user.type(screen.getByLabelText("Note to Ananya Sharma"), "Thank you");
+  await user.click(screen.getByRole("button", { name: "Send note" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+});
+
+test("an empty To do page says so", async () => {
+  open("/hr/to-do", {
+    ...routes,
+    [`GET /hr/escalations?status=pending&confidential=true&${page}`]: [],
+    [`GET /hr/messages?${page}`]: [],
+  });
+  expect(await screen.findByText("No message is waiting to be sent.")).toBeVisible();
 });
 
 test("adding a candidate previews the plan and only sends what was chosen", async () => {
@@ -830,32 +919,28 @@ test("the audit trail names who did what, for escalations as well as steps", asy
   expect(screen.queryByText(/undefined/)).toBeNull();
 });
 
-test("an escalation is edited, approved and dismissed only by a person", async () => {
+test("a confidential message has its own card, and only a person sends or dismisses it", async () => {
   const { user, calls } = open("/hr/escalations", {
     ...routes,
-    [`GET /hr/escalations?status=pending&${page}`]: [confidential, escalation],
-    "POST /hr/escalations/x1/message": { id: "x1", status: "pending" },
-    "POST /hr/escalations/x1/approve": { id: "x1", status: "sent" },
-    "POST /hr/escalations/x1/dismiss": { id: "x1", status: "dismissed" },
+    "POST /hr/escalations/x2/message": { id: "x2", status: "pending" },
+    "POST /hr/escalations/x2/approve": { id: "x2", status: "sent" },
+    "POST /hr/escalations/x2/dismiss": { id: "x2", status: "dismissed" },
   });
   expect(await screen.findByText("CONFIDENTIAL — DO NOT NOTIFY MANAGER")).toBeVisible();
-  // The confidential message goes to the joiner, never to the manager.
-  expect(screen.getByRole("button", { name: "Approve and send to Sneha Iyer" })).toBeVisible();
-
-  const last = (name: string) => screen.getAllByRole("button", { name }).at(-1)!;
-  await user.click(last("Edit draft"));
-  const box = screen.getByRole("textbox", { name: "Message to Ananya Sharma" });
-  await user.type(box, " Thanks!");
+  await user.click(screen.getByRole("button", { name: "Edit draft" }));
+  expect(screen.queryByRole("button", { name: "Write with AI" })).toBeNull();
+  await user.type(screen.getByRole("textbox", { name: "Message to Sneha Iyer" }), " Thanks!");
   await user.click(screen.getByRole("button", { name: "Save draft" }));
   expect(await screen.findByText("Draft saved")).toBeVisible();
-  expect(sentBody(calls("POST")[0]!)).toEqual({ message: "POSH is overdue. Thanks!" });
+  expect(sentBody(calls("POST")[0]!)).toEqual({ message: "Can we talk? Thanks!" });
 
-  await user.click(screen.getByRole("button", { name: "Approve and send to Ananya Sharma" }));
-  expect(await screen.findByText("Sent to Ananya Sharma")).toBeVisible();
+  // The confidential message goes to the joiner, never to the manager.
+  await user.click(screen.getByRole("button", { name: "Approve and send to Sneha Iyer" }));
+  expect(await screen.findByText("Sent to Sneha Iyer")).toBeVisible();
 
-  await user.click(last("Dismiss"));
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
   await user.type(screen.getByRole("textbox", { name: /Why is no action needed/ }), "Booked");
-  await user.click(last("Dismiss"));
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
   await waitFor(() => expect(calls("POST")).toHaveLength(3));
   expect(sentBody(calls("POST")[2]!)).toEqual({ note: "Booked" });
 });
@@ -986,11 +1071,10 @@ test("a private message opens on a second step, and cards name the sender", asyn
   };
   const { user } = open("/hr/escalations?status=pending", {
     ...routes,
-    [`GET /hr/escalations?status=pending&${page}`]: [message, escalation],
+    [`GET /hr/escalations?status=pending&confidential=true&${page}`]: [message],
     "POST /hr/escalations/x3/open": { body: "I need to talk about my manager" },
   });
-  expect(await screen.findByText(/^From Meera Nair \(HR\) to Ananya Sharma$/)).toBeVisible();
-  expect(screen.getByText(/^From Meera Nair \(HR\) to Sneha Iyer, privately$/)).toBeVisible();
+  expect(await screen.findByText(/^From Meera Nair \(HR\) to Sneha Iyer, privately$/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Read their message" }));
   expect(screen.queryByText(/I need to talk/)).toBeNull();
   await user.click(screen.getByRole("button", { name: "Open message" }));
@@ -1078,9 +1162,9 @@ test("cancelling a planned call asks first", async () => {
 test("an escalation offers a call, or shows when it is", async () => {
   open("/hr/escalations", {
     ...routes,
-    [`GET /hr/escalations?status=pending&${page}`]: [
+    [`GET /hr/escalations?status=pending&confidential=true&${page}`]: [
       { ...confidential, call },
-      { ...escalation, joiner_name: "Kabir Malhotra" },
+      { ...confidential, id: "x8", joiner_name: "Kabir Malhotra" },
     ],
   });
   expect(await screen.findByRole("link", { name: "Open the call with Sneha" })).toHaveAttribute(
@@ -1126,7 +1210,7 @@ test("HR can only write to the people a late step waits on", async () => {
   expect(drawer.getByLabelText("Message to Isha Menon")).toHaveValue("");
   await user.click(drawer.getByRole("button", { name: "Write a draft for me" }));
   expect(await drawer.findByDisplayValue("Sneha is waiting on you")).toBeVisible();
-  await user.click(drawer.getByRole("button", { name: "Add to escalations" }));
+  await user.click(drawer.getByRole("button", { name: "Add to To do" }));
   const saved = () => calls("POST").find(([url]) => url === "/api/hr/joiners/a1/escalations");
   await waitFor(() => expect(saved()).toBeDefined());
   expect(JSON.parse(saved()![1].body as string)).toMatchObject({ send_to: "buddy" });

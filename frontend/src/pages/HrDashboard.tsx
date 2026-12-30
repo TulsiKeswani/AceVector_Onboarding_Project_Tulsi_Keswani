@@ -5,15 +5,13 @@ import {
   FlaskConical,
   House,
   ListTodo,
-  MessageSquareText,
-  ShieldAlert,
   UserPlus,
   Users,
 } from "lucide-react";
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useEscalations, useSuggestedNotes, useTemplates, useWork } from "../api/hooks";
+import { useEscalations, useMessages, useTemplates, useWork } from "../api/hooks";
 import type { HrAnswer, Me } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
@@ -24,13 +22,12 @@ import { CandidateView } from "../features/hr/CandidateView";
 import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
 import { DepartmentsView } from "../features/hr/DepartmentsView";
-import { EscalationsView } from "../features/hr/EscalationsView";
 import { HomeView } from "../features/hr/HomeView";
-import { HrNotesView } from "../features/hr/HrNotesView";
 import { NewCandidate } from "../features/hr/NewCandidate";
 import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
-import { WorkView } from "../features/hr/WorkView";
+import { StepsView } from "../features/hr/StepsView";
+import { ToDoView } from "../features/hr/ToDoView";
 import { hrStops } from "../features/hr/tourStops";
 
 export type OpenHrJoiner = (assignmentId: string, taskId?: string | null) => void;
@@ -51,20 +48,25 @@ function OldAddress() {
     return <Navigate to={`/hr/candidates/${joiner}${task ? `?task=${task}` : ""}`} replace />;
   }
   const moved: Record<string, string> = {
-    "/joiners": "/hr/candidates",
-    "/work": "/hr/work",
-    "/notes": "/hr/notes",
+    "/joiners": `/hr/candidates${search}`,
+    "/work": "/hr/to-do?tab=tasks",
+    "/hr/work": "/hr/to-do?tab=tasks",
+    "/notes": "/hr/to-do",
+    "/hr/notes": "/hr/to-do",
+    "/hr/escalations": params.get("status") === "sent" ? "/hr/to-do?tab=sent" : "/hr/to-do",
   };
-  return <Navigate to={{ pathname: moved[pathname] ?? "/hr", search }} replace />;
+  if (pathname.endsWith("/work") && search) return <Navigate to={`/hr/steps${search}`} replace />;
+  if (moved[pathname]) return <Navigate to={moved[pathname]} replace />;
+  return <Navigate to={{ pathname: "/hr", search }} replace />;
 }
 
 export function HrDashboard({ me }: { me: Me }) {
   const [panel, setPanel] = useState<"ask" | "demo" | null>(null);
   const [tour, setTour] = useTour(me.id);
   const navigate = useNavigate();
-  const work = useWork({ for_hr: "true" });
-  const waiting = useEscalations({ status: "pending" });
-  const suggested = useSuggestedNotes();
+  const work = useWork({ due: "overdue", for_hr: "true" });
+  const secret = useEscalations({ status: "pending", confidential: "true" });
+  const messages = useMessages();
   const plans = useTemplates();
   const close = () => setPanel(null);
   const open: OpenHrJoiner = (assignmentId, taskId) => {
@@ -77,23 +79,17 @@ export function HrDashboard({ me }: { me: Me }) {
     { to: "/hr/departments", label: "Departments", icon: ChartNoAxesColumn },
     { to: "/hr/candidates", label: "Candidates", icon: Users },
     {
-      to: "/hr/escalations",
-      label: "Escalations",
-      icon: ShieldAlert,
-      count: waiting.data?.total,
+      to: "/hr/to-do",
+      label: "To do",
+      icon: ListTodo,
+      // Messages, and the steps of HR and IT that are already late.
+      count: [messages, secret, work].reduce((all, { data }) => all + (data?.total ?? 0), 0),
     },
     {
       to: "/hr/templates",
       label: "Templates",
       icon: FileStack,
       count: plans.data?.filter((t) => ["returned", "declined"].includes(t.status)).length,
-    },
-    { to: "/hr/work", label: "Work", icon: ListTodo, count: work.data?.total },
-    {
-      to: "/hr/notes",
-      label: "Notes",
-      icon: MessageSquareText,
-      count: suggested.data?.items.filter((n) => !n.last_note_at).length,
     },
   ];
   const homeActions = (
@@ -130,10 +126,9 @@ export function HrDashboard({ me }: { me: Me }) {
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
         <Route path="/hr/candidates/sheet" element={<CandidateSheet />} />
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
-        <Route path="/hr/escalations" element={<EscalationsView />} />
+        <Route path="/hr/to-do" element={<ToDoView onOpen={open} />} />
+        <Route path="/hr/steps" element={<StepsView onOpen={open} />} />
         <Route path="/hr/templates" element={<TemplatesView />} />
-        <Route path="/hr/work" element={<WorkView onOpen={open} />} />
-        <Route path="/hr/notes" element={<HrNotesView />} />
         <Route path="*" element={<OldAddress />} />
       </Routes>
 

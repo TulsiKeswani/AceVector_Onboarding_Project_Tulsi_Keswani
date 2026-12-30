@@ -172,13 +172,13 @@ const themes: Record<
     title: "Waiting for access or equipment",
     sign: ["is waiting on IT support", "are waiting on IT support"],
     help: "Clear these steps with IT first.",
-    to: "/hr/work?due=overdue&owner=it",
+    to: "/hr/steps?due=overdue&owner=it",
   },
   workload: {
     title: "Too much to do at once",
     sign: ["has 3 or more late steps of their own", "have 3 or more late steps of their own"],
     help: "Ask the manager which step matters most.",
-    to: "/hr/work?due=overdue&owner=joiner",
+    to: "/hr/steps?due=overdue&owner=joiner",
   },
 };
 

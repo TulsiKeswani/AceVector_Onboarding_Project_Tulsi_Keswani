@@ -169,7 +169,7 @@ function figureFor(name: NumberName, { figures, stuck }: Today) {
     late_steps: {
       value: figures.late_steps,
       note: oldest ? `oldest ${count(oldest, "day")} late` : "everything is on time",
-      to: "/hr/work?due=overdue",
+      to: "/hr/steps?due=overdue",
     },
     finished_today: {
       value: figures.finished_today,
@@ -285,12 +285,10 @@ function Row({ to, name, badge, title, detail, full }: {
 
 const needLink = (need: Need) =>
   ({
-    message: "/hr/escalations?kind=joiner_message",
-    check_in: "/hr/escalations?kind=low_check_in",
-    approval: "/hr/escalations",
-    follow_up: "/hr/escalations?status=sent",
-    reminder: "/hr/notes",
-    buddy: "/hr/notes",
+    message: "/hr/to-do",
+    check_in: "/hr/to-do",
+    approval: "/hr/to-do",
+    follow_up: "/hr/to-do?tab=sent",
     sign_up: `/hr/candidates/${need.assignment_id}`,
     call: `/hr/candidates/${need.assignment_id}`,
     help: `/hr/candidates/${need.assignment_id}?tab=feedback`,
@@ -304,8 +302,6 @@ const needAction: Record<Need["kind"], string> = {
   check_in: "Follow up",
   approval: "Review",
   follow_up: "Check",
-  reminder: "Remind",
-  buddy: "Remind",
   sign_up: "Fix now",
   help: "Help",
   session: "Set time",

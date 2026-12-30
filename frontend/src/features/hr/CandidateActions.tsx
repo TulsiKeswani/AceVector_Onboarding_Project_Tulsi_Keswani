@@ -145,7 +145,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
           To {reader.name} ({isWho[reader.party]})
         </p>
       )}
-      <p className="text-muted">It is sent only after you approve it under Escalations.</p>
+      <p className="text-muted">It is sent only after you approve it under To do.</p>
       <div>
         <Button look="secondary" busy={draft.isPending} onClick={() => draft.mutate()}>
           {draft.data ? "Write it again" : "Write a draft for me"}
@@ -171,7 +171,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
             {
               path: `/hr/joiners/${joiner.assignment_id}/escalations`,
               body: { send_to: party, reason, message },
-              success: "Added to your escalations. Approve it to send it.",
+              success: "Added to To do. Approve it there to send it.",
             },
             onClose,
           );
@@ -201,7 +201,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
           busy={change.isPending}
           disabled={!reason.trim() || !message.trim()}
         >
-          Add to escalations
+          Add to To do
         </Button>
       </form>
     </Drawer>

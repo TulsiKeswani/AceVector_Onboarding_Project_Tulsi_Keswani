@@ -492,7 +492,9 @@ export type EscalationKind =
   | "work_overdue"
   | "low_check_in"
   | "raised_by_hr"
-  | "joiner_message";
+  | "joiner_message"
+  | "no_buddy"
+  | "alert_unanswered";
 export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
 
 /** The call HR has planned with a joiner. Managers never get this. */
@@ -829,14 +831,40 @@ export interface WorkItem {
   for_hr: boolean;
 }
 
-export interface SuggestedNote {
+/** What one person has to know about one joiner, from every open item about it. */
+export interface MessagePart {
   assignment_id: string;
   joiner_name: string;
-  manager_id: string;
-  manager_name: string;
-  reasons: string[];
-  draft: string;
-  last_note_at: string | null;
+  department: string;
+  send_to: Party;
+  item_ids: string[];
+  message: string;
+  can_use_ai: boolean;
+}
+
+/** All that waits to be sent to one person. */
+export interface MessageCard {
+  /** Null when nobody has this part any more. */
+  receiver_id: string | null;
+  receiver_name: string;
+  urgent: boolean;
+  parts: MessagePart[];
+}
+
+export interface SentMessage {
+  id: string;
+  /** Null for something HR wrote directly, which has no outcome to follow. */
+  status: EscalationStatus | null;
+  receiver_name: string;
+  joiner_name: string | null;
+  assignment_id: string | null;
+  message: string;
+  confidential: boolean;
+  shared_with_joiner: boolean;
+  sent_at: string;
+  sent_by: string | null;
+  read: boolean | null;
+  resolution: string | null;
 }
 
 export interface HrOptions {
@@ -933,8 +961,6 @@ export interface Need {
     | "step"
     | "attach"
     | "follow_up"
-    | "reminder"
-    | "buddy"
     | "call";
   assignment_id: string;
   task_id: string | null;

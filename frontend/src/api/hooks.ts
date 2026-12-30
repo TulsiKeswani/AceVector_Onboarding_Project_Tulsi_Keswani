@@ -22,6 +22,7 @@ import type {
   Journey,
   ManagerNote,
   Me,
+  MessageCard,
   Mentoring,
   NewItem,
   Overview,
@@ -29,9 +30,8 @@ import type {
   Resource,
   SampleAccount,
   Saved,
-  SentNote,
+  SentMessage,
   SharedItem,
-  SuggestedNote,
   Support,
   TeamFigures,
   Survey,
@@ -113,9 +113,10 @@ export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
   usePage<HrJoiner>("/hr/joiners", filters, offset);
 export const useWork = (filters: Record<string, string>, offset = 0) =>
   usePage<WorkItem>("/hr/work", filters, offset);
-export const useSuggestedNotes = (offset = 0) =>
-  usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
-export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+/** What HR has to send, one card for each person. */
+export const useMessages = (offset = 0) => usePage<MessageCard>("/hr/messages", {}, offset);
+export const useSentMessages = (offset: number) =>
+  usePage<SentMessage>("/hr/messages/sent", {}, offset);
 export const useHomeLayout = (on: boolean) =>
   useData<{ layout: HomeLayout | null }>("/hr/home-layout", on);
 export const useToday = () => useData<Today>("/hr/today");

@@ -44,26 +44,16 @@ export const hrStops: Stop[] = [
     ai: "To write about all late steps together, press “Draft escalation”, then “Write a draft for me”. AI writes the message to whoever is holding up the work. It is sent only after you approve it.",
   },
   {
-    at: "tab:/hr/escalations",
-    title: "Escalations",
-    text: "Messages that wait for your yes. Confidential ones are marked, and the manager never sees them.",
-    ai: "To change the words of a message about late steps, press “Edit draft”, then “Write with AI”. AI never reads confidential messages or check-ins.",
+    at: "tab:/hr/to-do",
+    title: "To do",
+    text: "All of your work in one place. “Messages to send” has one card for each person, and nothing goes out until you approve it. “HR’s own tasks” are steps you or IT must finish. “Sent” shows what was read and resolved. Confidential messages are marked, and the manager never sees them.",
+    ai: "Press “Edit”, then “Write with AI”, to change the words of a message about late steps. AI never reads confidential messages or check-ins.",
   },
   {
     at: "tab:/hr/templates",
     title: "Templates",
     text: "The 90-day plan of each role. Company documents, such as policies, are here too.",
     ai: "Open a role and press “Suggest steps”. AI gives ideas that suit the role, and only the ones you choose are added.",
-  },
-  {
-    at: "tab:/hr/work",
-    title: "Work",
-    text: "Every open step in one list. The ones that wait on HR or IT come first, and you mark them as done here.",
-  },
-  {
-    at: "tab:/hr/notes",
-    title: "Notes",
-    text: "Reminders to managers, prepared from what is stuck. Read one, change it if you like, and send it. You can see when it was read.",
   },
   {
     at: "ask",
