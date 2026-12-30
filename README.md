@@ -79,6 +79,7 @@ GitHub runs the same checks on every push. It also starts the Docker setup and s
 | `backend/app/services/team.py` | What a manager sees about their own team |
 | `backend/app/services/coaching.py` | Feedback, support, buddies and alerts |
 | `backend/app/services/organisation.py` | What HR sees across everyone |
+| `backend/app/services/hr_messages.py` | HR's To do page: one message for each person, and what was sent |
 | `backend/app/services/people_ops.py` | New joiners, sign-up links and HR notes |
 | `backend/app/services/survey_insights.py` | Group averages that protect small teams |
 | `backend/app/ai/` | AI services, grounding checks and rule-based answers |

@@ -36,7 +36,7 @@ Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 | Request | Where |
 | :--- | :--- |
 | Flag a missed POSH training | HR, **Demo controls**. The manager gets an alert. HR gets a draft to whoever the training waits on, or a task of its own if HR has not set a time |
-| Negative Day 30 feedback | HR, **Demo controls**. In this sample the joiner shares the answer, so the manager sees it and it enters HR's **Escalations** |
+| Negative Day 30 feedback | HR, **Demo controls**. In this sample the joiner shares the answer, so the manager sees it and a message is ready under HR's **To do** |
 | A new Product employee | HR, **Demo controls**, or **Add candidate**. They get the Product plan |
 | AI stops working | HR, **Demo controls**. Every AI feature still answers, using rules, and says so |
 
