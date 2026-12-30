@@ -800,6 +800,8 @@ export interface HrJoinerDetail extends HrJoiner {
   call: HrCall | null;
   check_ins: HrCheckIn[];
   escalations: Escalation[];
+  /** What waits to be sent about them, as one message for each person. */
+  messages: MessageCard[];
   /** Empty when only HR or IT has something late. */
   can_write_to: Recipient[];
   tasks: Task[];

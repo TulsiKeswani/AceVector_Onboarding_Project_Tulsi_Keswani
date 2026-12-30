@@ -32,6 +32,7 @@ import { EscalationItem } from "./EscalationItem";
 import { PlannedCall, ScheduleCall } from "./HrCall";
 import { SentNotes } from "./SentNotes";
 import { LateSteps } from "./LateSteps";
+import { MessageCard } from "./MessageCard";
 import { NoteForm } from "./NoteForm";
 
 const tabs = {
@@ -209,6 +210,51 @@ function Timeline({ joiner, taskId }: { joiner: HrJoinerDetail; taskId: string |
   ));
 }
 
+/** One message for each person, then what was sent. The table above writes about a single step. */
+function Messages({ joiner }: { joiner: HrJoinerDetail }) {
+  const name = firstName(joiner.full_name);
+  const secret = joiner.escalations.filter((e) => e.status === "pending" && e.confidential);
+  // One message can be about several things, such as late steps and a missing buddy.
+  const sent = joiner.escalations.filter(
+    (e, n, all) =>
+      e.status === "sent" &&
+      all.findIndex((o) => o.status === "sent" && o.sent_at === e.sent_at && o.send_to === e.send_to) === n,
+  );
+  const closed = joiner.escalations.filter((e) => !["pending", "sent"].includes(e.status));
+  const list = (items: typeof sent) =>
+    items.map((item) => <EscalationItem key={item.id} item={item} showName={false} />);
+  return (
+    <>
+      <div>
+        <h2 className="text-lg font-semibold">One message for everything</h2>
+        <p className="text-muted">
+          Each person gets one message with all that {name} needs from them. To write about a single
+          step, use the table above.
+        </p>
+      </div>
+      {secret.length + joiner.messages.length === 0 && <Empty>No message is waiting to be sent.</Empty>}
+      {list(secret)}
+      {joiner.messages.map((card) => (
+        <MessageCard key={card.receiver_id ?? card.parts[0]!.item_ids[0]} card={card} showName={false} />
+      ))}
+      {sent.length > 0 && (
+        <>
+          <h2 className="text-lg font-semibold">Sent, waiting for a result</h2>
+          {list(sent)}
+        </>
+      )}
+      {closed.length > 0 && (
+        <details>
+          <summary className="cursor-pointer font-semibold text-brand">
+            Closed messages ({closed.length})
+          </summary>
+          <div className="mt-4 space-y-5">{list(closed)}</div>
+        </details>
+      )}
+    </>
+  );
+}
+
 function Alerts({ joiner }: { joiner: HrJoinerDetail }) {
   // The table already explains late steps, so only other reasons are listed after it.
   const late = new Set(joiner.tasks.filter((t) => t.is_overdue).map((t) => t.title));
@@ -223,14 +269,7 @@ function Alerts({ joiner }: { joiner: HrJoinerDetail }) {
           <Signals signals={others} />
         </Card>
       )}
-      <h2 className="text-lg font-semibold">Messages</h2>
-      {joiner.escalations.length === 0 ? (
-        <Empty>No messages about {firstName(joiner.full_name)}.</Empty>
-      ) : (
-        joiner.escalations.map((item) => (
-          <EscalationItem key={item.id} item={item} showName={false} />
-        ))
-      )}
+      <Messages joiner={joiner} />
     </>
   );
 }

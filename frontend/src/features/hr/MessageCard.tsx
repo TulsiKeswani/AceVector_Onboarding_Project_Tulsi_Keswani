@@ -54,7 +54,11 @@ function EditPart({ part, label, value, onChange }: {
 }
 
 /** Everything one person has to act on. HR reads it, changes it if needed, and sends it once. */
-export function MessageCard({ card }: { card: Message }) {
+export function MessageCard({ card, showName = true }: {
+  card: Message;
+  /** Not needed on the page of the person it is about. */
+  showName?: boolean;
+}) {
   const change = useChange();
   const [editing, setEditing] = useState(false);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -83,7 +87,7 @@ export function MessageCard({ card }: { card: Message }) {
           const about = part.send_to !== "joiner";
           return (
             <div key={keyOf(part)} className="space-y-2">
-              {(about || several) && (
+              {((about && showName) || several) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <p className="text-muted">
                     About{" "}

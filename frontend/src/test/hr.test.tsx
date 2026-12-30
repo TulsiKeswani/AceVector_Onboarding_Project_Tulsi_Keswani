@@ -200,6 +200,7 @@ const detail: HrJoinerDetail = {
     },
   ],
   escalations: [escalation],
+  messages: [],
   can_write_to: [{ party: "manager", name: "Ananya Sharma" }],
   can_sign_in: false,
   tasks: [
@@ -1282,6 +1283,35 @@ test("a late step says why, who holds it up, and sends them one ready message", 
     task_id: "t1",
     send_now: true,
     message: "Set Up Workspace for Sneha has no time yet. Please set one this week. Thanks!",
+  });
+});
+
+test("under the table, each person gets one message about everything", async () => {
+  const twin = { ...escalation, status: "sent" as const, sent_at: "2026-01-20T10:00:00Z" };
+  const { user, calls } = open("/hr/candidates/a1?tab=alerts", {
+    ...routes,
+    "GET /hr/joiners/a1": {
+      ...detail,
+      messages: [manager],
+      escalations: [
+        // Two reasons to write to one person are already in the one message.
+        { ...escalation, id: "x1" },
+        { ...escalation, id: "x5" },
+        { ...twin, id: "x6" },
+        { ...twin, id: "x7" },
+        { ...escalation, id: "x8", status: "dismissed" },
+      ],
+    },
+    "POST /hr/messages/send": { id: "x1", status: "sent" },
+  });
+  expect(await screen.findAllByRole("button", { name: /^Approve and send/ })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Mark as resolved" })).toHaveLength(1);
+  expect(screen.getByText("Closed messages (1)")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Approve and send to Ananya Sharma" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(sentBody(calls("POST")[0]!)).toEqual({
+    receiver_id: "m1",
+    parts: [{ item_ids: ["x1", "x5"], message: manager.parts[0]!.message }],
   });
 });
 
