@@ -119,8 +119,12 @@ def test_who_is_stuck_says_what_is_missing_and_who_must_act(hr):
 
 def test_hr_decisions_come_before_routine_work(hr):
     needs = hr.data("/hr/today")["needs"]
+    first = [n["title"] for n in needs if n["kind"] == "approval"]
+    # One row for each person HR writes to, exactly as on the To do page.
+    assert len(first) == len(set(first)) == len(hr.data("/hr/messages?limit=100"))
+    assert first[0] == "Approve a message to Sneha Iyer"
+    assert "Approve a message to Divya Rao" in first
     assert (needs[0]["kind"], needs[0]["joiner_name"]) == ("approval", "Sneha Iyer")
-    assert needs[0]["title"] == "Approve 2 messages to Sneha Iyer and Divya Rao"
     held, it = [n for n in needs if n["kind"] == "step" and n["joiner_name"] == "Sneha Iyer"]
     assert held["task_id"] and "Mark it as done if it took place" in held["detail"]
     assert it["task_id"] and "Waiting on IT support" in it["detail"]
@@ -399,10 +403,28 @@ def test_an_alert_the_manager_ignored_is_raised(hr, session):
     (need,) = [n for n in hr.data("/hr/today")["needs"] if "Ananya Sharma" in n["title"]]
     assert (need["kind"], need["title"]) == (
         "approval",
-        "Approve 3 messages to Sneha Iyer, Ananya Sharma and Divya Rao",
+        "Approve a message to Ananya Sharma",
     )
     points = " ".join(p["text"] for p in hr.data("/hr/today")["brief"]["points"])
     assert "4 messages are waiting" in points
+
+
+def test_home_and_the_to_do_page_agree(hr, session):
+    """Every urgent thing on Home must also be on the To do page, or HR cannot rely on it."""
+    base = _assignment(session, "Priya Nair")
+    base.buddy_id = None
+    other = _assignment(session, "Aarav Mehta")
+    other.buddy_id, other.manager_id = None, base.manager_id
+    session.commit()
+    needs = hr.data("/hr/today")["needs"]
+    rows = [n for n in needs if n["kind"] == "approval"]
+    cards = hr.data("/hr/messages?limit=100")
+    assert len(rows) == len(cards)
+    about_both = [n for n in rows if n["title"].endswith(base.manager.full_name)]
+    assert [n["joiner_name"] for n in about_both] == ["Aarav Mehta and 1 more"]
+    work = {w["task_id"] for w in hr.data("/hr/work?for_hr=true&limit=100")}
+    steps = {n["task_id"] for n in needs if n["kind"] in ("step", "session", "attach")}
+    assert steps and steps <= work
 
 
 def test_a_joiners_late_steps_share_one_row(hr, session, settings):

@@ -79,11 +79,14 @@ from app.services.journey import (
 )
 from app.services.meetings import planned_hr_calls
 from app.services.progress import (
+    asked_givers,
     completion_percent,
     current_day,
     expected_percent,
     is_overdue,
+    needs_time,
     reminder_sent,
+    to_give,
     waiting_on,
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
@@ -610,15 +613,29 @@ def joiner_detail(
     )
 
 
+def _asked_of_hr(task: TaskInstance, today: date) -> str | None:
+    """What HR has to add to a step, often while the step itself still waits on the joiner."""
+    if task.definition.accountable == TaskParty.HR and needs_time(task, today):
+        return "Set a time for the session"
+    if TaskParty.HR not in asked_givers(task):
+        return None
+    things = [m["title"] for m in to_give(task) if m["given_by"] == TaskParty.HR.value]
+    return f"Attach for them: {', '.join(things)}"
+
+
 def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
-    """Open work that is overdue, waiting for a check, or due within a week. Oldest first."""
+    """Open work that is overdue, waiting for a check or for HR, or due within a week.
+
+    Oldest first."""
     items = []
     for assignment in joiners:
         for task in assignment.tasks:
             owner = waiting_on(task)
             if owner is None:
                 continue
-            if task.status != TaskStatus.SUBMITTED and task.due_date > today + COMING_UP:
+            asked = _asked_of_hr(task, today)
+            far = task.due_date > today + COMING_UP
+            if far and not asked and task.status != TaskStatus.SUBMITTED:
                 continue
             items.append(
                 WorkItemOut(
@@ -634,7 +651,8 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_overdue=is_overdue(task, today),
                     cause=delays.cause_of(task, today),
                     reminded_at=reminder_sent(task),
-                    for_hr=owner in HR_PARTIES,
+                    for_hr=owner in HR_PARTIES or asked is not None,
+                    asked_of_hr=asked,
                 )
             )
     return sorted(items, key=lambda i: (i.due_date, i.joiner_name, i.title))

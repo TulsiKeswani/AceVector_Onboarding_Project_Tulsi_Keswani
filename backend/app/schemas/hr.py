@@ -383,6 +383,8 @@ class WorkItemOut(BaseModel):
     reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.
     for_hr: bool
+    # What HR has to add, such as a time or a file, even if the step waits on someone else.
+    asked_of_hr: str | None
 
 
 class MessagePartOut(BaseModel):

@@ -79,6 +79,10 @@ def test_hr_is_asked_for_what_the_plan_says_hr_gives(browser, step, days, asked)
     if asked:
         assert needs[0]["title"] == "Attach for them: Appointment letter"
         assert needs[0]["urgent"] is (days < 0)
+    # The To do page has it too, even while the step itself waits on the joiner.
+    work = browser(HR).data("/hr/work?for_hr=true&limit=100")
+    found = [w["asked_of_hr"] for w in work if w["asked_of_hr"]]
+    assert ("Attach for them: Appointment letter" in found) is asked
 
 
 def test_the_delay_counts_against_whoever_has_to_give_it(browser, step):

@@ -113,7 +113,7 @@ def _follow_up(item: EscalationOut, now: datetime) -> NeedOut | None:
 
 
 def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
-    """One row for each low check-in, and one for all of the drafts about a joiner."""
+    """One row for each low check-in, and one for each person HR has a message for."""
     found: list[Ranked] = []
     messages: dict[uuid.UUID, list[EscalationOut]] = {}
     outcomes = set()
@@ -140,7 +140,7 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
             found.append((0, 0, need))
             continue
         if item.kind != EscalationKind.LOW_CHECK_IN:
-            messages.setdefault(item.assignment_id, []).append(item)
+            messages.setdefault(item.receiver_id or item.id, []).append(item)
             continue
         need = NeedOut(
             kind="check_in",
@@ -154,21 +154,16 @@ def _decisions(items: Sequence[EscalationOut], now: datetime) -> list[Ranked]:
             urgent=True,
         )
         found.append((0 if item.confidential else 1, 0, need))
-    for assignment_id, group in messages.items():
-        first = min(group, key=lambda i: i.severity != "high")
-        *others, last = dict.fromkeys(
-            i.send_to_name
-            for i in sorted(group, key=lambda i: (i.severity != "high", i.send_to_name))
-        )
-        people = f"{', '.join(others)} and {last}" if others else last
-        number = len({i.send_to for i in group})
-        many = f"{number} messages" if number > 1 else "a message"
+    for group in messages.values():
+        group.sort(key=lambda i: (i.severity != "high", i.joiner_name))
+        first = group[0]
+        more = len({i.assignment_id for i in group}) - 1
         urgent = first.severity == "high"
         need = NeedOut(
             kind="approval",
-            assignment_id=assignment_id,
-            joiner_name=first.joiner_name,
-            title=f"Approve {many} to {people}",
+            assignment_id=first.assignment_id,
+            joiner_name=first.joiner_name + (f" and {more} more" if more else ""),
+            title=f"Approve a message to {first.send_to_name}",
             detail=first.reason,
             urgent=urgent,
         )
