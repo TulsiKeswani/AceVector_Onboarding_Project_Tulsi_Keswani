@@ -32,7 +32,8 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 ```text
 acevector-onboarding/
 ├── README.md, WALKTHROUGH.md, PRD.md, architecture.md, best_practices.md, role_*.md
-├── .env.example
+├── .env.example              # every setting, in simple words
+├── docs/guide.md             # how AI, emails, files and hosting work
 ├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
 ├── docker-compose.yml         # database, API and website
 ├── render.yaml                # hosting for the API and the website
