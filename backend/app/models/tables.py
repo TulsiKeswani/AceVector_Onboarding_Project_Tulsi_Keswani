@@ -80,6 +80,8 @@ class User(RecordMixin, Base):
     invite_sent_at: Mapped[datetime | None]
     phone: Mapped[str | None] = mapped_column(String(20))
     photo_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("photos.id"), unique=True)
+    # How an HR person arranged their Home page. Empty means the usual one.
+    home_layout: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     department: Mapped[Department] = relationship()
 

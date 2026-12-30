@@ -31,6 +31,7 @@ from app.models.enums import (
 )
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
+from app.schemas.home_layout import HomeLayout, HomeLayoutOut
 from app.schemas.hr import (
     BriefOut,
     ConfidentialAnswerOut,
@@ -66,6 +67,7 @@ from app.schemas.hr import (
 )
 from app.services import (
     escalations,
+    home_layout,
     hr_calls,
     invites,
     meetings,
@@ -581,6 +583,21 @@ def home(found: Today, briefs: Briefs, ai_off: AiOff) -> Envelope[HomeOut]:
     version = known.version()
     written = None if ai_off else briefs.get(version)
     return ok(HomeOut(**dict(data), brief=written or brief_by_rules(known), version=version))
+
+
+@router.get("/home-layout")
+def my_home_layout(session: DbSession, actor: CurrentActor) -> Envelope[HomeLayoutOut]:
+    return ok(HomeLayoutOut(layout=home_layout.saved_layout(session, actor)))
+
+
+@router.post("/home-layout")
+def save_home_layout(body: HomeLayout, change: Change) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: home_layout.save_layout(change.session, change.actor, body)))
+
+
+@router.delete("/home-layout")
+def reset_home_layout(change: Change) -> Envelope[Saved]:
+    return ok(change.run(None, lambda: home_layout.save_layout(change.session, change.actor, None)))
 
 
 @router.post("/today/brief")
