@@ -19,7 +19,7 @@ from app.models.enums import TaskParty
 from app.schemas.assistant import AnswerOut, GuideOut, GuideSource, QuestionIn
 from app.schemas.common import Envelope, ok
 from app.services.guides import save_guide, written_guide
-from app.services.journey import own_assignment
+from app.services.journey import own_assignment, shared_feedback
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -67,7 +67,8 @@ def ask(
         .where(or_(Resource.template_id.is_(None), Resource.template_id == assignment.template_id))
         .order_by(Resource.title)
     )
-    known = gather(assignment, resources, settings.today())
+    feedback = shared_feedback(session, assignment)
+    known = gather(assignment, resources, settings.today(), feedback)
     session.close()  # Do not hold a database connection while waiting for the AI.
     return ok(answer_question(body.question, known, providers))
 

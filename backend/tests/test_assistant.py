@@ -5,8 +5,9 @@ import httpx
 import pytest
 from sqlalchemy import delete, select
 
-from app.models import TaskExplanation, TaskInstance, TemplateTask
+from app.models import Feedback, TaskExplanation, TaskInstance, TemplateTask
 from app.services.guides import sync_guides, written_guide
+from app.services.tasks import TaskAction, perform
 
 
 def _groq(content) -> httpx.Response:
@@ -284,3 +285,97 @@ def test_the_model_may_only_choose_known_sources(ai):
     fields = body["response_format"]["json_schema"]["schema"]["properties"]
     assert "T13" in fields["evidence"]["items"]["enum"]
     assert "T9" not in fields["suggested_tasks"]["items"]["enum"]
+
+
+SECRET_WORDS = "Add the numbers for Meera's team."
+
+
+@pytest.fixture
+def sent_back(session, actor, task):
+    """Aarav's manager looked at his shadowing notes and asked for changes."""
+    step = task("Aarav Mehta", "role_shadowing")
+    perform(session, actor("Rahul Verma"), step.id, TaskAction.REQUEST_CHANGES, text=SECRET_WORDS)
+    session.commit()
+    return step.definition.title
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What feedback did my manager give me?",
+        "Did Rahul give me any feedback?",
+        "What changes did my manager ask for?",
+        "What did my manager say about my work?",
+    ],
+)
+def test_feedback_is_told_in_full_without_ai(ai, sent_back, question):
+    person, _ = ai("Aarav Mehta", None)
+    answer = _ask(person, question)["answer"]
+    assert SECRET_WORDS in answer and sent_back in answer
+    assert "Rahul Verma gave feedback" in answer
+
+
+def test_the_words_of_feedback_are_shown_but_never_sent(ai, sent_back):
+    draft = _draft(answer="P1 told you: F1.", evidence=["F1"], suggested_tasks=[])
+    person, sent = ai("Aarav Mehta", lambda r: _groq(draft))
+    answer = _ask(person, "What feedback did my manager give me?")
+    assert answer["source"] == "groq"
+    assert answer["answer"] == f"Rahul Verma told you: “{SECRET_WORDS}”."
+    assert SECRET_WORDS not in sent[0].content.decode()
+
+
+def test_ai_cannot_say_there_is_no_feedback_when_there_is(ai, sent_back):
+    draft = _draft(answer="Your manager has not given feedback yet.", suggested_tasks=[])
+    person, _ = ai("Aarav Mehta", lambda r: _groq(draft))
+    answer = _ask(person, "What feedback did my manager give me?")
+    assert answer["source"] == "fallback" and SECRET_WORDS in answer["answer"]
+
+
+def test_feedback_that_was_not_shared_stays_hidden(ai, session, assignment):
+    a = assignment("Sneha Iyer")
+    session.execute(delete(Feedback).where(Feedback.assignment_id == a.id))
+    session.add(Feedback(assignment_id=a.id, author_id=a.manager_id, body="PRIVATE"))
+    session.commit()
+    person, _ = ai("Sneha Iyer", None)
+    answer = _ask(person, "What feedback did I get?")["answer"]
+    assert answer == "No feedback has been shared with you yet."
+
+
+def test_feedback_on_one_step_only(ai, sent_back):
+    person, _ = ai("Aarav Mehta", None)
+    answer = _ask(person, "Is there feedback on POSH & PII Training?")["answer"]
+    assert answer == "No feedback has been shared with you on POSH & PII Training yet."
+    assert SECRET_WORDS in _ask(person, f"What feedback is there on {sent_back}?")["answer"]
+
+
+def test_giving_feedback_is_another_question(ai, sent_back):
+    person, _ = ai("Aarav Mehta", None)
+    assert SECRET_WORDS not in _ask(person, "How do I give feedback to my manager?")["answer"]
+
+
+@pytest.mark.parametrize("question", ["What should I do next?", "What should I do this week?"])
+def test_work_that_was_sent_back_comes_with_what_to_do(ai, sent_back, question):
+    person, _ = ai("Aarav Mehta", None)
+    answer = _ask(person, question)
+    assert f"Changes were asked for on {sent_back}, due" in answer["answer"]
+    assert "Read the feedback, then send it again." in answer["answer"]
+    assert sent_back in [t["title"] for t in answer["suggested_tasks"]]
+
+
+def test_work_that_is_not_due_this_week_is_not_called_due(ai, session, actor, task):
+    step = task("Sneha Iyer", "business_overview")
+    perform(session, actor("Sneha Iyer"), step.id, TaskAction.START)
+    session.commit()
+    title, day = step.definition.title, f"{step.due_date.day} {step.due_date:%B}"
+    person, _ = ai("Sneha Iyer", None)
+    text = _ask(person)["answer"]
+    assert f"You have started {title}, due {day}." in text
+    assert title not in text.split("You have started")[0]
+
+
+def test_ai_cannot_add_a_later_task_to_this_week(ai, task):
+    later = task("Sneha Iyer", "business_overview").definition.title
+    text = f"This week, do POSH & PII Training, People Operations Training and {later}."
+    person, _ = ai("Sneha Iyer", lambda r: _groq(_draft(answer=text)))
+    answer = _ask(person)
+    assert answer["source"] == "fallback" and later not in answer["answer"]
