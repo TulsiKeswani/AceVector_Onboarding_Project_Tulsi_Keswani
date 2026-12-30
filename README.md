@@ -109,6 +109,10 @@ Email needs these settings, explained in [.env.example](.env.example): `BREVO_AP
 
 While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so it emails only `EMAIL_ALLOWED_RECIPIENTS`. HR signed in with a password can email anyone.
 
+### Many joiners from a sheet
+
+Under **Candidates**, **Add from a sheet** takes an Excel (.xlsx) or CSV file with the columns name, email, role, department and status. HR ticks what means "selected", checks the list and adds everyone together. The file is not saved. Up to 30 welcome emails can be sent in an hour for each HR person; the rest wait on the Candidates page. It needs no extra settings.
+
 ## Deploying
 
 The website and the API run on Render, and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs. [render.yaml](render.yaml) holds the settings for both.
