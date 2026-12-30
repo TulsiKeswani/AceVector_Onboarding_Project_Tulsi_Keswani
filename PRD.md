@@ -52,12 +52,12 @@
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
 
 ### C. HR Team
-* **Home (one screen):** AI daily brief first, then four numbers, the three most urgent things for HR, and where people are. HR can add more cards. Long lists open in a paged pop-up. **Compare progress** on the Candidates page shows candidates by role with their photo, steps done and due, and a fair score that only HR sees.
+* **Home (one screen):** AI daily brief first, then four numbers, the three most urgent things for HR, how joiners feel, and where people are. HR can add more cards. Long lists open in a paged pop-up. **Compare progress** on the Candidates page shows candidates by role with their photo, steps done and due, and a fair score that only HR sees.
 * **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
 * **Departments:** Which departments are behind, whether they are slipping, why their steps are late and who they wait on. Reasons come from each step's own record and open exactly those steps. A graph of done against planned comes first.
-* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and on Departments, the average check-in score with what may be pulling it down. Reasons come from work records; answers and messages are never shown.
+* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score, with a button for what may be pulling it down. Reasons come from work records; answers and messages are never shown.
 * **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: messages to approve, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---
