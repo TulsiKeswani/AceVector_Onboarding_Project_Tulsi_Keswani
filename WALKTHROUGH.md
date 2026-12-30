@@ -26,8 +26,8 @@ Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 3. **AI for the manager.** As Ananya, open Sneha and choose **Offer support**. AI drafts a message and gives its reasons. Ananya edits and sends it.
 4. **AI for HR.** As Meera, choose **Ask a question** and type "What HR interventions do you recommend this week?", then "Which department is slowest and why?" The answers say who to ask about what.
 5. **The innovation: who is really causing the delay.**
-   - On **Home**, *Why we are behind* gives the main reason in each department.
-   - **Departments** shows how each one has changed over time, why its steps are late, and **who they wait on**.
+   - **Departments** names the most common reason across the company, then the reasons in each department.
+   - It also shows how each one has changed over time, why its steps are late, and **who they wait on**.
    - Open Sneha from **Candidates**. *Late steps* gives, for every step, why it is late, who it waits on and what to do.
    - Open the message for *Meet Your Buddy & Team Lunch*. It is written to the buddy. *Business Orientation* offers no message, because it waits on HR.
 
