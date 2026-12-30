@@ -1,14 +1,17 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Lock, RefreshCw, Sparkles } from "lucide-react";
+import { ChevronRight, Lock, RefreshCw, SlidersHorizontal, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useOverview, useToday } from "../../api/hooks";
-import type { ComingUp, Need, Stuck, Today } from "../../api/types";
+import type { ComingUp, Me, Need, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, causeName, fullDate, shortDate, timeOf } from "../../components/format";
-import { Badge, Empty, Loaded } from "../../components/ui";
+import { Badge, Button, Empty, Loaded } from "../../components/ui";
 import { FullList } from "../../components/FullList";
 import { Rating, Stages } from "./People";
+import { Customize } from "./home/Customize";
+import { type CardName, type Layout, type NumberName, arrange, numbers } from "./home/layout";
+import { useLayout } from "./home/useLayout";
 import { useFilters } from "./useFilters";
 
 /** Rows on the page itself, however long the list is. */
@@ -50,9 +53,8 @@ function Brief({ today }: { today: Today }) {
   const showNote = note !== "" && !ai.isFetching;
   return (
     <section
-      data-tour="brief"
       aria-label="Today's brief"
-      className="flex flex-col rounded-xl bg-ace-petrol px-6 pt-4 pb-2 text-white lg:col-span-2"
+      className="flex flex-col rounded-xl bg-ace-petrol px-6 pt-4 pb-2 text-white"
     >
       <ul className="flex flex-1 flex-col justify-center gap-2.5" aria-live="polite">
         {brief.points.slice(0, all ? undefined : SHOWN).map(({ text, urgent }) => (
@@ -136,45 +138,87 @@ function Figure({ label, value, note, to, alert }: {
   );
 }
 
-function Figures({ today }: { today: Today }) {
-  const { figures, stuck } = today;
+/** What each number says and what it opens. */
+function figureFor(name: NumberName, { figures, stuck }: Today) {
   const most = (values: number[]) => Math.max(0, ...values);
   const trainingDays = most(stuck.map((s) => s.training_days_late));
   const missed = stuck.filter((s) => s.sessions.length > 0).length;
   const oldest = most(stuck.map((s) => s.days_late));
+  const all: Record<NumberName, { value: ReactNode; note: string; to: string; alert?: boolean }> = {
+    on_track: {
+      value: (
+        <>
+          {figures.on_track}
+          <span className="text-lg text-muted"> of {figures.joiners}</span>
+        </>
+      ),
+      note: `${figures.at_risk} at risk, ${figures.delayed} delayed`,
+      to: "/hr?list=help",
+    },
+    training: {
+      value: figures.training_late,
+      note: trainingDays ? `late, up to ${count(trainingDays, "day")}` : "nobody is late",
+      to: "/hr?list=help&only=training",
+      alert: figures.training_late > 0,
+    },
+    sessions: {
+      value: figures.sessions_missed,
+      note: missed ? `across ${count(missed, "joiner")}` : "with manager or buddy",
+      to: "/hr?list=help&only=sessions",
+    },
+    late_steps: {
+      value: figures.late_steps,
+      note: oldest ? `oldest ${count(oldest, "day")} late` : "everything is on time",
+      to: "/hr/work?due=overdue",
+    },
+    finished_today: {
+      value: figures.finished_today,
+      note: figures.finished_today === 1 ? "step" : "steps",
+      to: "/hr/candidates/progress",
+    },
+    joiners: {
+      value: figures.joiners,
+      note: figures.joiners === 1 ? "joiner" : "joiners",
+      to: "/hr/candidates",
+    },
+  };
+  return all[name];
+}
+
+function Figures({ today, chosen, wide }: { today: Today; chosen: NumberName[]; wide: boolean }) {
   return (
-    <div data-tour="figures" className="grid grid-cols-2 gap-4">
-      <Figure
-        label="On track"
-        value={
-          <>
-            {figures.on_track}
-            <span className="text-lg text-muted"> of {figures.joiners}</span>
-          </>
-        }
-        note={`${figures.at_risk} at risk, ${figures.delayed} delayed`}
-        to="/hr?list=help"
-      />
-      <Figure
-        label="Mandatory training"
-        value={figures.training_late}
-        note={trainingDays ? `late, up to ${count(trainingDays, "day")}` : "nobody is late"}
-        to="/hr?list=help&only=training"
-        alert={figures.training_late > 0}
-      />
-      <Figure
-        label="Missed sessions"
-        value={figures.sessions_missed}
-        note={missed ? `across ${count(missed, "joiner")}` : "with manager or buddy"}
-        to="/hr?list=help&only=sessions"
-      />
-      <Figure
-        label="Late steps"
-        value={figures.late_steps}
-        note={oldest ? `oldest ${count(oldest, "day")} late` : "everything is on time"}
-        to="/hr/work?due=overdue"
-      />
+    <div className={`grid grid-cols-2 gap-4 ${wide ? "md:grid-cols-4" : ""}`}>
+      {chosen.map((name) => (
+        <Figure key={name} label={numbers[name]} {...figureFor(name, today)} />
+      ))}
     </div>
+  );
+}
+
+/** Hiding a card never hides that something is urgent. */
+function StillUrgent({ today, layout }: { today: Today; layout: Layout }) {
+  const shown = (name: CardName) => layout.cards.some((c) => c.name === name && c.shown);
+  const urgent = today.needs.filter((n) => n.urgent).length;
+  const late = today.figures.training_late;
+  const lines = [
+    urgent > 0 && !shown("needs") && {
+      to: "/hr?list=needs",
+      text: `${count(urgent, "urgent thing")} ${urgent === 1 ? "needs" : "need"} you`,
+    },
+    late > 0 && !(shown("numbers") && layout.numbers.includes("training")) && {
+      to: "/hr?list=help&only=training",
+      text: `${count(late, "joiner")} late on mandatory training`,
+    },
+  ].filter((line) => line !== false);
+  if (lines.length === 0) return null;
+  return (
+    <p className="flex flex-wrap gap-x-6 gap-y-1 rounded-xl border border-line bg-white px-5 py-3">
+      {lines.map(({ to, text }) => (
+        <Link key={to} to={to} className="font-semibold text-bad underline underline-offset-4">
+          {text}
+        </Link>
+      ))}
+    </p>
   );
 }
 
@@ -405,64 +449,106 @@ function Behind() {
   );
 }
 
-function HowPeopleAre() {
-  return (
-    <Loaded query={useOverview()}>
-      {(data) => (
-        <div data-tour="people" className="grid gap-4 lg:grid-cols-3">
-          <Stages data={data} />
-          <Rating data={data} />
-        </div>
-      )}
-    </Loaded>
-  );
+function People({ part: Part }: { part: typeof Stages | typeof Rating }) {
+  return <Loaded query={useOverview()}>{(data) => <Part data={data} />}</Loaded>;
 }
 
-export function HomeView({ actions, tour }: {
+function HomeCard({ name, today, layout, wide }: {
+  name: CardName;
+  today: Today;
+  layout: Layout;
+  wide: boolean;
+}) {
+  switch (name) {
+    case "brief":
+      return <Brief today={today} />;
+    case "numbers":
+      return <Figures today={today} chosen={layout.numbers} wide={wide} />;
+    case "needs":
+      return (
+        <List name="needs" title="Needs you" items={today.needs} empty="Nothing needs you today."
+          row={needRow()} />
+      );
+    case "behind":
+      return <Behind />;
+    case "week":
+      return (
+        <List name="week" title="Next 7 days" items={today.coming_up}
+          empty="No first days, reviews or check-ins this week." row={weekRow(today.day)} />
+      );
+    case "stages":
+      return <People part={Stages} />;
+    case "feelings":
+      return <People part={Rating} />;
+  }
+}
+
+const spans = {
+  2: "lg:col-span-2",
+  3: "lg:col-span-3",
+  4: "lg:col-span-4",
+  6: "lg:col-span-6",
+};
+
+export function HomeView({ me, actions, tour }: {
+  me: Me;
   actions: ReactNode;
   /** Shown over the page once all of it is there. */
   tour: ReactNode;
 }) {
   const settled = !useOverview().isPending;
   const { values } = useFilters(["list"]);
+  const own = useLayout(me);
+  // What HR is trying out while the panel is open. Closing it without saving changes nothing.
+  const [draft, setDraft] = useState<Layout>();
+  const layout = draft ?? own.layout;
   return (
     <Loaded query={useToday()}>
       {(today) => (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h1 className="text-2xl leading-tight font-bold">{fullDate(today.day)}</h1>
-            <div className="flex flex-wrap gap-2">{actions}</div>
+            <div className="flex flex-wrap gap-2">
+              {today.figures.joiners > 0 && own.canChange && (
+                <span data-tour="customize">
+                  <Button look="quiet" onClick={() => setDraft(own.layout)}>
+                    <SlidersHorizontal size={16} aria-hidden /> Customize
+                  </Button>
+                </span>
+              )}
+              {actions}
+            </div>
           </div>
           {today.figures.joiners === 0 ? (
             <Empty>Nobody is being onboarded right now. Add a candidate to begin.</Empty>
+          ) : !own.ready ? (
+            <Empty>Loading…</Empty>
           ) : (
             <>
-              <div className="grid gap-4 lg:grid-cols-3">
-                <Brief today={today} />
-                <Figures today={today} />
+              <StillUrgent today={today} layout={layout} />
+              <div className="grid gap-4 lg:grid-cols-6">
+                {arrange(layout).map(({ name, span }) => (
+                  // A grid of one, so the card is as tall as the others in its row.
+                  <div key={name} data-tour={name} className={`grid min-w-0 ${spans[span]}`}>
+                    <HomeCard name={name} today={today} layout={layout} wide={span > 3} />
+                  </div>
+                ))}
               </div>
-              <div data-tour="lists" className="grid gap-4 lg:grid-cols-3">
-                <List
-                  name="needs"
-                  title="Needs you"
-                  items={today.needs}
-                  empty="Nothing needs you today."
-                  row={needRow()}
-                />
-                <Behind />
-                <List
-                  name="week"
-                  title="Next 7 days"
-                  items={today.coming_up}
-                  empty="No first days, reviews or check-ins this week."
-                  row={weekRow(today.day)}
-                />
-              </div>
-              <HowPeopleAre />
               <OpenList today={today} />
             </>
           )}
-          {settled && !values.list && tour}
+          {settled && own.ready && !values.list && !draft && tour}
+          {draft && (
+            <Customize
+              layout={draft}
+              saved={own.layout}
+              busy={own.saving}
+              onlyHere={me.is_sample}
+              onChange={setDraft}
+              onSave={() => own.save(draft, () => setDraft(undefined))}
+              onClose={() => setDraft(undefined)}
+            />
+          )}
         </div>
       )}
     </Loaded>

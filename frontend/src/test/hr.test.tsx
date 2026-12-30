@@ -15,6 +15,7 @@ import type {
   Today,
   WorkItem,
 } from "../api/types";
+import { arrange, cards, fit, move, putNumber, usual } from "../features/hr/home/layout";
 import { hrStops } from "../features/hr/tourStops";
 import { type Reply, open, reply } from "./open";
 
@@ -434,6 +435,7 @@ const routes: Record<string, Reply> = {
   "GET /auth/me": me,
   "GET /hr/overview": overview,
   "GET /hr/today": today,
+  "GET /hr/home-layout": { layout: null },
   [`GET /hr/escalations?status=pending&${page}`]: [escalation],
   "GET /hr/templates": [template],
   "GET /hr/templates/product_associate": template,
@@ -1197,4 +1199,134 @@ test("each late step offers what solves it, not always a message", async () => {
   await user.click(screen.getByRole("button", { name: "Open step: Step c" }));
   const drawer = within(await screen.findByRole("dialog"));
   expect(drawer.getByRole("button", { name: "Mark as complete" })).toBeVisible();
+});
+
+const cardsOnPage = () =>
+  [...document.querySelectorAll("main [data-tour]")]
+    .map((e) => e.getAttribute("data-tour")!)
+    .filter((name) => name in cards);
+const saved = (names: string[], numbers = usual.numbers) => ({
+  layout: {
+    cards: [
+      ...names.map((name) => ({ name, shown: true })),
+      ...usual.cards.filter((c) => !names.includes(c.name)).map((c) => ({ ...c, shown: false })),
+    ],
+    numbers,
+  },
+});
+
+test("HR chooses which cards and numbers Home shows, and it is saved", async () => {
+  let layout: unknown = { layout: null };
+  const { user, calls } = open("/hr", {
+    ...routes,
+    "GET /hr/home-layout": () => reply(layout),
+    "POST /hr/home-layout": () => {
+      layout = { layout: sentLayout() };
+      return reply({ id: "h1", status: "saved" });
+    },
+  });
+  const sentLayout = () =>
+    sentBody(calls("POST").find(([url]) => url.includes("home-layout")) as [string, RequestInit]);
+  await user.click(await screen.findByRole("button", { name: "Customize" }));
+  const panel = within(screen.getByRole("dialog", { name: "Customize your Home" }));
+  expect(panel.getByRole("button", { name: "Save" })).toBeDisabled();
+  await user.click(panel.getByRole("checkbox", { name: /Next 7 days/ }));
+  await user.click(panel.getByRole("button", { name: "Move Needs you up" }));
+  await user.click(panel.getByRole("button", { name: "Move Needs you up" }));
+  await user.selectOptions(panel.getByRole("combobox", { name: "Top left" }), "Late steps");
+  // The page behind already shows it.
+  expect(cardsOnPage()).toEqual(["needs", "brief", "numbers", "behind", "stages", "feelings"]);
+  await user.click(panel.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Your Home page is saved")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const body = sentLayout();
+  expect(body.numbers).toEqual(["late_steps", "training", "sessions", "on_track"]);
+  expect(body.cards).toContainEqual({ name: "week", shown: false });
+  expect(cardsOnPage()[0]).toBe("needs");
+});
+
+test("closing the Customize panel without saving changes nothing", async () => {
+  const { user, calls } = open("/hr", routes);
+  await user.click(await screen.findByRole("button", { name: "Customize" }));
+  await user.click(screen.getByRole("checkbox", { name: /Needs you/ }));
+  expect(cardsOnPage()).not.toContain("needs");
+  await user.click(screen.getByRole("button", { name: "Close" }));
+  expect(cardsOnPage()).toHaveLength(7);
+  expect(calls("POST").filter(([url]) => url.includes("home-layout"))).toHaveLength(0);
+});
+
+test("the usual layout comes back in one press", async () => {
+  const { user, calls } = open("/hr", {
+    ...routes,
+    "GET /hr/home-layout": saved(["needs"]),
+    "DELETE /hr/home-layout": { id: "h1", status: "reset" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Customize" }));
+  // The last card cannot be hidden.
+  expect(screen.getByRole("checkbox", { name: /Needs you/ })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Use the usual layout" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Your Home page is back to the usual one")).toBeVisible();
+  expect(calls("DELETE")).toHaveLength(1);
+});
+
+test("hiding a card never hides that something is urgent", async () => {
+  open("/hr", { ...routes, "GET /hr/home-layout": saved(["stages"]) });
+  const urgent = today.needs.filter((n) => n.urgent).length;
+  expect(
+    await screen.findByRole("link", { name: new RegExp(`^${urgent} urgent things? needs? you$`) }),
+  ).toHaveAttribute("href", "/hr?list=needs");
+  expect(screen.getByRole("link", { name: "1 joiner late on mandatory training" })).toBeVisible();
+});
+
+test("the shared sample account keeps its layout in this browser only", async () => {
+  const { user, calls } = open("/hr", { ...routes, "GET /auth/me": { ...me, is_sample: true } });
+  await user.click(await screen.findByRole("button", { name: "Customize" }));
+  expect(screen.getByText(/your layout stays in this browser/)).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: /Next 7 days/ }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(cardsOnPage()).not.toContain("week");
+  expect(localStorage.getItem("hr-home-layout")).toContain("week");
+  expect(calls("POST").filter(([url]) => url.includes("home-layout"))).toHaveLength(0);
+  localStorage.removeItem("hr-home-layout");
+});
+
+test("if the saved layout cannot be loaded, Home still opens and cannot overwrite it", async () => {
+  open("/hr", { ...routes, "GET /hr/home-layout": () => reply("Not possible", 400) });
+  expect(await screen.findByRole("heading", { name: /Needs you/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Customize" })).toBeNull();
+});
+
+test("any saved layout is made to fit the page of today", () => {
+  for (const broken of [null, undefined, {}, { cards: 1, numbers: [] }, { cards: [null], numbers: [] }])
+    expect(fit(broken as never)).toEqual(usual);
+  const old = fit({
+    cards: [{ name: "gone", shown: true }, { name: "week", shown: true }, { name: "week", shown: false }],
+    numbers: ["joiners", "gone", "joiners"],
+  });
+  expect(old.cards).toHaveLength(7);
+  expect(old.cards[0]).toEqual({ name: "week", shown: true });
+  expect(old.numbers).toEqual(["joiners", "on_track", "training", "sessions"]);
+  expect(fit({ cards: usual.cards.map((c) => ({ ...c, shown: false })), numbers: [] })).toEqual(usual);
+  expect(move(usual, "brief", -1)).toBe(usual);
+  expect(putNumber(usual, 0, "joiners").numbers).toEqual(["joiners", "training", "sessions", "late_steps"]);
+});
+
+test("every row of Home is full, whatever is hidden or moved", () => {
+  expect(arrange(usual).map((c) => c.span)).toEqual([4, 2, 2, 2, 2, 2, 4]);
+  // A tall card never stands beside a short one, which would leave empty space.
+  const some = ["behind", "stages", "week"].map((name) => ({ name, shown: true }));
+  expect(arrange({ ...usual, cards: some as typeof usual.cards }).map((c) => c.span)).toEqual([6, 6, 6]);
+  for (let mask = 1; mask < 128; mask += 1) {
+    for (const order of [usual.cards, [...usual.cards].reverse()]) {
+      const layout = { ...usual, cards: order.map((c, n) => ({ ...c, shown: (mask & (1 << n)) > 0 })) };
+      let row = 0;
+      for (const { span } of arrange(layout)) {
+        row += span;
+        expect(row).toBeLessThanOrEqual(6);
+        if (row === 6) row = 0;
+      }
+      expect(row).toBe(0);
+    }
+  }
 });

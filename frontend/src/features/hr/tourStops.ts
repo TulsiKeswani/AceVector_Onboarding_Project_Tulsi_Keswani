@@ -13,19 +13,24 @@ export const hrStops: Stop[] = [
     ai: "AI writes these lines from today’s records, and each one is checked against them. Press “Based on” to see the facts, and “Refresh” to check for anything new.",
   },
   {
-    at: "figures",
+    at: "numbers",
     title: "Four numbers to watch",
     text: "Press a number to see who or what is behind it.",
   },
   {
-    at: "lists",
+    at: "needs",
     title: "What to do next",
-    text: "“Needs you” is work for HR. Each row opens the place where you can finish it. The other lists say why steps are late and what comes in the next 7 days.",
+    text: "“Needs you” is work for HR. Each row opens the place where you can finish it. The lists around it say why steps are late and what comes in the next 7 days.",
   },
   {
-    at: "people",
+    at: "stages",
     title: "Where people are, and how they feel",
     text: "Press a stage to see who is in it and who should have moved on by now. The rating comes with likely reasons, but never with anyone’s answers.",
+  },
+  {
+    at: "customize",
+    title: "Make this page yours",
+    text: "Press “Customize” to choose which cards and numbers you see, and in which order.",
   },
   {
     at: "tab:/hr/departments",

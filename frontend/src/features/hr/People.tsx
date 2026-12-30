@@ -78,70 +78,76 @@ export function Stages({ data }: { data: Overview }) {
         rows: rows.map((r) => [processName[r.phase], r.people, r.behind, `${r.completed} of ${r.total}`]),
       }}
     >
-      <Columns
-        max={countScale(rows.map((r) => r.people))}
-        items={rows.map((r) => ({
-          label: processName[r.phase],
-          values: [r.people],
-          to: `/hr/candidates?phase=${r.phase}`,
-          tip: `${processName[r.phase]}: ${count(r.people, "person").replace("persons", "people")}`,
-        }))}
-      />
-      <h3 className="mt-5 mb-2 font-semibold">Steps done in their stage</h3>
-      <ul className="-mx-2">
-        {rows.map(({ phase, completed, total, percent, people, behind }) => {
-          const empty = people === 0;
-          return (
-            <li key={phase}>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                disabled={empty}
-                onClick={() => set("list", phase)}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left enabled:hover:bg-canvas"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-3">
-                    {processName[phase]}
-                    {percent !== null && <span className="font-bold">{percent}%</span>}
-                  </span>
-                  <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
-                    <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
-                  </span>
-                  <span className="mt-0.5 block text-sm text-muted">
-                    {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
-                  </span>
-                  {behind > 0 && (
-                    <span className="block text-sm font-semibold text-warn">
-                      {count(behind, "person").replace("persons", "people")} should have moved on by now
+      <div className="@container">
+        <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
+          <Columns
+            max={countScale(rows.map((r) => r.people))}
+            items={rows.map((r) => ({
+              label: processName[r.phase],
+              values: [r.people],
+              to: `/hr/candidates?phase=${r.phase}`,
+              tip: `${processName[r.phase]}: ${count(r.people, "person").replace("persons", "people")}`,
+            }))}
+          />
+          <div>
+            <h3 className="mb-2 font-semibold">Steps done in their stage</h3>
+            <ul className="-mx-2">
+              {rows.map(({ phase, completed, total, percent, people, behind }) => {
+                const empty = people === 0;
+                return (
+                  <li key={phase}>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      disabled={empty}
+                      onClick={() => set("list", phase)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left enabled:hover:bg-canvas"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-3">
+                          {processName[phase]}
+                          {percent !== null && <span className="font-bold">{percent}%</span>}
+                        </span>
+                        <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
+                          <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
+                        </span>
+                        <span className="mt-0.5 block text-sm text-muted">
+                          {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
+                        </span>
+                        {behind > 0 && (
+                          <span className="block text-sm font-semibold text-warn">
+                            {count(behind, "person").replace("persons", "people")} should have moved on by now
+                          </span>
+                        )}
+                      </span>
+                      {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <h3 className="mt-5 mb-2 font-semibold">All candidates, full plan</h3>
+            <dl className="space-y-1">
+              {data.plan_phases.map(({ phase, completed, total }) => (
+                <div key={phase} className="flex items-baseline justify-between gap-3">
+                  <dt>{processName[phase]}</dt>
+                  <dd className="text-right tabular-nums">
+                    {total > 0 && (
+                      <span className="text-sm text-muted">
+                        {completed} of {total} steps{" "}
+                      </span>
+                    )}
+                    <span className="ml-2 font-bold">
+                      {total ? `${Math.round((100 * completed) / total)}%` : "No steps"}
                     </span>
-                  )}
-                </span>
-                {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <h3 className="mt-5 mb-2 font-semibold">All candidates, full plan</h3>
-      <dl className="space-y-1">
-        {data.plan_phases.map(({ phase, completed, total }) => (
-          <div key={phase} className="flex items-baseline justify-between gap-3">
-            <dt>{processName[phase]}</dt>
-            <dd className="text-right tabular-nums">
-              {total > 0 && (
-                <span className="text-sm text-muted">
-                  {completed} of {total} steps{" "}
-                </span>
-              )}
-              <span className="ml-2 font-bold">
-                {total ? `${Math.round((100 * completed) / total)}%` : "No steps"}
-              </span>
-            </dd>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <StagePeople data={data} />
           </div>
-        ))}
-      </dl>
-      <StagePeople data={data} />
+        </div>
+      </div>
     </ChartCard>
   );
 }
@@ -200,7 +206,7 @@ export function Rating({ data }: { data: Overview }) {
   const { average, min_responses: least, reasons } = surveys;
   const departments = data.departments.filter((d) => d.survey_average !== null);
   return (
-    <Card title="How joiners feel" className="lg:col-span-2">
+    <Card title="How joiners feel">
       <div className="grid gap-x-10 gap-y-5 md:grid-cols-[2fr_3fr]">
         <div>
           {average === null ? (

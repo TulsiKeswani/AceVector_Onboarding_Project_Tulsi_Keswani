@@ -998,6 +998,12 @@ export interface Today {
   version: string;
 }
 
+/** How an HR person arranged their Home page. Names may be from an older version of the page. */
+export interface HomeLayout {
+  cards: { name: string; shown: boolean }[];
+  numbers: string[];
+}
+
 export interface DemoOptions {
   ai_off: boolean;
   missed_training: { assignment_id: string; full_name: string }[];

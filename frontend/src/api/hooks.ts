@@ -13,6 +13,7 @@ import type {
   DemoOptions,
   Escalation,
   Guide,
+  HomeLayout,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
@@ -115,6 +116,8 @@ export const useWork = (filters: Record<string, string>, offset = 0) =>
 export const useSuggestedNotes = (offset = 0) =>
   usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
 export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+export const useHomeLayout = (on: boolean) =>
+  useData<{ layout: HomeLayout | null }>("/hr/home-layout", on);
 export const useToday = () => useData<Today>("/hr/today");
 /** The AI's brief for these facts. Asked for once, and again only when the facts change. */
 export const useBrief = (today: Today) =>

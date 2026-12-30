@@ -119,6 +119,7 @@ export function HrDashboard({ me }: { me: Me }) {
       <Routes>
         <Route path="/hr" element={
             <HomeView
+              me={me}
               actions={homeActions}
               tour={tour && !panel && <Tour stops={hrStops} onClose={() => setTour(false)} />}
             />
