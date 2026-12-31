@@ -75,7 +75,7 @@ acevector-onboarding/
 - **`support_interventions`:** `id`, `assignment_id`, `created_by`, `type` (`one_on_one` | `resource` | `buddy_pairing` | `escalation`), `resource_url`, `scheduled_at`, `message`, `private_note` (1:1s only, read only by the manager who wrote it), `status` (`open` | `acknowledged` | `completed`).
 - **`hr_calls`:** `id`, `assignment_id`, `created_by`, `topic`, `starts_at`, `place`, `status` (`planned` | `done` | `cancelled`), `changed_at`. One planned call per joiner. Never in a manager response, and the audit log leaves out the topic.
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
-- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
+- **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`share_with_hr` | `hr_confidential_skip_manager` | `anonymous`, and `private` for answers sent before 0029), `submitted_at`.
 - **`escalations`:** Drafts for HR to approve: reason, message, `send_to` (the joiner, manager or buddy whom the late steps wait on), `sent_to` (the person who received it), who or what wrote it, and `status` (pending, sent, resolved or dismissed). `GET /hr/messages` joins the pending ones into one card for each receiver, and never includes a confidential one. `POST /hr/messages/send` takes the receiver HR saw and sends the whole card in one transaction, or refuses it if a person or step has changed.
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
 - **`task_explanations`:** The guide to a template task (`guide`, `source`). Steps from the catalog use the company's own text in `app/data/task_guides.json`, matched by wording so a rewritten step never shows the wrong guide. AI writes one only for steps made up by HR or a manager; it is checked for invented names, files and links, saved once, and replaced by simple rules when AI is not available.
@@ -226,7 +226,7 @@ Permission comes from the person's **relationship to that joiner**, not from the
 | Profile | Full | Full | Limited: name, designation, current day | Full |
 | Tasks | Full | Full | Limited: buddy-owned tasks | Full |
 | Manager feedback | Limited: shared items | Full | None | Limited: counts and averages |
-| Survey answers | Full | Limited: answers the joiner shared. For private ones, only that they were sent. Nothing about confidential ones | None | Limited: averages, and answers the joiner shared with HR |
+| Survey answers | Full | Limited: answers the joiner shared. For unnamed ones, only that they were sent. Nothing about confidential ones | None | Limited: averages, answers the joiner shared with HR, and unnamed comments in groups |
 | Risk status | Limited: own pace and next steps | Full | None | Limited: no survey or rework detail |
 | Support actions | Full, except private 1:1 notes | Full, 1:1 notes only for their author | None | Limited: type, date and status, plus the message when the manager asks IT or HR for help |
 | Buddy Q&A | Full | None | Full | None |
@@ -238,15 +238,16 @@ Everyone else, including other managers, sees nothing.
 ### 9.3 Privacy rules
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
-   An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
-   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside it come from work records.
+   An average is also hidden when only one or two of its answers are private or unnamed, because the shared ones could be subtracted.
+   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The Feedback page also counts how many joiners chose a blocker in answers the reader may open. The other reasons shown beside it come from work records.
 2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
-4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
-   - *Private:* the manager and HR see that it was sent, and nothing else.
+4. **The joiner chooses who reads each check-in:** their manager and HR, HR only, or HR without a name. Nothing is chosen for them. The form says that every rating counts in group averages.
+   - *Without a name:* the manager and HR see that it was sent, and nothing else, on that joiner's page. HR reads the comment on the Feedback page, without a name, day, rating or department. Comments appear in groups, each from at least `SURVEY_MIN_COHORT` people, so a new one cannot be matched with whoever has just answered. People who were removed still count, or their comment could be spotted when it went. The manager is not shown comments, because a team is small enough to guess. The form asks the joiner to leave out names, and says that nobody can help them directly.
+   - *Private:* the earlier choice that nobody could read. It can no longer be sent. Answers sent this way stay closed, as promised.
    - *HR only:* the manager's screens, alerts, history and AI answers do not change at all. HR sees a "Confidential, do not notify manager" item. The answer opens on a click, which is recorded, and is never sent to an AI service.
    - *Private messages to HR* follow the same rules and can be sent on any day. They are kept in `escalations.joiner_message`, which no list returns.
-5. **AI:** prompts are built only from data the caller may see. Names are replaced with neutral labels before leaving the platform.
+5. **AI:** prompts are built only from data the caller may see, and never from unnamed or confidential check-ins. Names are replaced with neutral labels before leaving the platform.
 6. **Audit log:** stores changed fields and reasons, never survey comments, feedback text, buddy messages or 1:1 notes. HR's history does not show that a 1:1 note was written.
 
 ### 9.4 Risk rules

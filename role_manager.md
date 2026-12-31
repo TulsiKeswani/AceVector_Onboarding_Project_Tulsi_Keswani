@@ -5,14 +5,14 @@
 The **Hiring Manager** is accountable for team readiness, unblocking assigned joiners, verifying key milestones, executing targeted support interventions, and responding to risk alerts within their RBAC scope.
 
 * **What they own:** Viewing/managing only `manager_id`-scoped joiners, assigning/updating Buddies, setting/approving starter goals, attaching JIT links, reviewing/approving tasks, logging structured feedback, executing support interventions (`1:1`, extra KT/resources, buddy pairing, IT escalations), and resolving Risk Alerts.
-* **What they do NOT see:** Check-ins that a joiner sent to HR only, or any sign that one exists, and the answers in private check-ins.
+* **What they do NOT see:** Check-ins that a joiner sent to HR only, or any sign that one exists, and the answers in check-ins sent without a name.
 * **What they do NOT control:** Cross-manager employee records, mutating the base RACI template for YOE, silently erasing missed task dates, or issuing unilateral HR policy changes.
 
 ## 2. Core Features
 
 1. **Overview (`/manager`), own joiners only:** three figures (average progress, overdue tasks, upcoming 1:1s), a **Needs you** list, **Who needs help**, and all joiners with their stage, progress and status. Each person who needs help comes with who their late steps wait on and one next action, such as "Set a time for Role Training". Rules choose it: first what only the manager can do, then who they can remind. There is no ranking.
 2. **Needs you:** only work that a manager must do. Joiners waiting for a link or a review come first, then late work: add a link, review submitted work, finish an own task, choose a Buddy, plan a Day-15 or Day-30 1:1, mark a 1:1 as done. Links are pasted right in the list.
-3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Private check-ins show only that they were sent. **Share files or links** gives the joiner several files and named links at once, for one step or the whole plan.
+3. **Joiner page (`/manager/joiners/:id`):** the plan by phase with the owner of each task, check-ins the joiner shared, feedback and history. Check-ins sent without a name show only that they were sent. **Share files or links** gives the joiner several files and named links at once, for one step or the whole plan.
 4. **Review & Status Controls:**
    * **Verify / Rework:** the joiner's note on what they did, and a link to the work if they added one, show above the buttons. `Approve` (`completed`) or `Request Changes` (`in_progress` with feedback).
    * **Compliance exception:** tasks such as POSH are verified by HR, so the manager can see but not approve or override them.
@@ -27,6 +27,8 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
 
 9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. A manager who cannot write it tells HR why, and HR asks someone else. HR publishes. Managers never change a published template or the company's own steps.
 10. **90-day reviews (`/manager/reviews`):** from Day 90, one row for each joiner with facts from the plan: steps done, on time, late by them, approved first time, mandatory training, sessions, 1-to-1 and buddy calls. The manager adds `Very good`, `Good` or `Needs improvement` and one or two lines. Delays that others caused are shown apart. Private check-ins are never part of it. HR reads the review, the joiner does not. A review not yet written stays in **Needs you**.
+
+11. **Feedback (`/manager/feedback`):** what their own joiners find hard, why we say so, what to do now and how to avoid it next time. The average shows from 3 answers. It never hints at a confidential check-in, and comments without a name go to HR only.
 
 ## 3. Expected Outcomes
 

@@ -60,7 +60,7 @@
 * **Departments:** Which departments are behind, whether they are slipping, why their steps are late and who they wait on. Reasons come from each step's own record and open exactly those steps. A graph of done against planned comes first.
 * **Remove, restore and new password link:** HR can stop someone's access at any time with a reason, bring them back, and send a new password link. Nothing in the record is deleted.
 * **Settings:** How long joining papers are kept (30, 90 or 180 days), and one reminder email a day, which is off until HR turns it on.
-* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score, with a button for what may be pulling it down. Reasons come from work records; answers and messages are never shown.
+* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score, with a link to **Feedback**: what joiners find hard, what to do now and how to avoid it next time. HR also reads what joiners wrote without their name, in groups from at least 3 people. Managers have the same page for their own team, without those comments.
 * **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: messages to approve, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---

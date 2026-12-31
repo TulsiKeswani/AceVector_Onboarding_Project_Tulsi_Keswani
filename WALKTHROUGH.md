@@ -95,6 +95,7 @@ The ready messages on HR's To do page are prepared by rules. AI writes one only 
 | :--- | :--- |
 | **HR** | Add many candidates from an Excel or CSV sheet. The system suggests the plan and manager, and HR confirms |
 | **HR** | Create the plan for a new role with ideas from AI, or hand it to a manager the system suggests. Only HR can publish it |
+| **HR and manager** | A Feedback page: what joiners find hard, what to do now and how to avoid it next time |
 | **HR** | One To do page with one message for each person, not one for each late step |
 | **HR** | Choose what Home shows. Remove a candidate with a reason, and bring them back if it was a mistake |
 | **HR** | A daily reminder email, off until HR turns it on |
@@ -125,7 +126,7 @@ These were designed with India's data protection law, the DPDP Act, in mind. Thi
 | **Papers are deleted after a time HR sets** | Personal papers should not be kept for ever |
 | **Files are locked (AES-256) before they are stored** | A copied file cannot be read without the key |
 | **Only the joiner and the person who checks the papers can open them** | A manager or buddy does not need someone's ID. Each time HR opens one, it is recorded |
-| **Joiners choose who reads a check-in** | They can keep it private, share it, or tell only HR. People are honest when it is safe |
+| **Joiners choose who reads a check-in** | They can share it, tell only HR, or send it without their name. People are honest when it is safe, and every answer reaches someone who can act |
 | **Group results need at least 3 answers** | In a small team, an average would show who said what |
 | **Names and emails are removed from questions sent to AI** | AI services do not need to know who is asking |
 
