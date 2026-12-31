@@ -49,7 +49,7 @@ services:
         sync: false
       # The website below. The links inside emails open it.
       - key: WEBSITE_URL
-        value: https://acevector-onboarding-web-bbte.onrender.com
+        value: https://acevector-onboarding-frontend.vercel.app
       # Private storage for files managers share. Leave the secret empty to allow links only.
       - key: STORAGE_ENDPOINT
         sync: false
