@@ -71,7 +71,7 @@ EXCEPTION_ACTIONS = {TaskAction.OVERRIDE, TaskAction.EXTEND}
 
 def assignment_details() -> tuple[ExecutableOption, ...]:
     """Loads a joiner with everything the screens need in a fixed number of queries."""
-    task = selectinload(OnboardingAssignment.tasks).joinedload(TaskInstance.definition)
+    task = selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.definition)
     return (
         selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.shared),
         selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.documents),

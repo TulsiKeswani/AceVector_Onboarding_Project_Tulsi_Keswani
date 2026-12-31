@@ -54,7 +54,7 @@ from app.schemas.manager import (
     SurveyAnswerOut,
     TeamFiguresOut,
 )
-from app.services.alerts import sync_alert
+from app.services.alerts import sync_alerts
 from app.services.journey import assignment_details, phase_for, task_out
 from app.services.links import ask_for_links
 from app.services.progress import (
@@ -196,6 +196,7 @@ def refresh_alerts(
     repeat: it writes only when something is different, and says whether it did.
     """
     updated = ask_for_links(session, joiners, settings.today())
+    behind = []
     alerts = active_alerts(session, [a.id for a in joiners])
     for assignment in joiners:
         readiness = readiness_of(assignment, settings)
@@ -206,9 +207,10 @@ def refresh_alerts(
             signals = [s.as_json() for s in readiness.signals]
             changed = (alert.band, alert.signals) != (readiness.band, signals)
         if changed:
-            sync_alert(session, assignment, readiness, datetime.now(UTC))
-            updated = True
-    if updated:
+            behind.append((assignment, readiness))
+    if sync_alerts(session, behind, datetime.now(UTC)):
+        updated = True
+    if updated or behind:
         session.commit()
     return updated
 

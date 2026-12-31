@@ -442,8 +442,8 @@ def sync(session: Session, joiners: Joiners, settings: Settings) -> bool:
         return False
     # Two HR people looking at once take turns, and the second one finds nothing left to do.
     session.execute(select(func.pg_advisory_xact_lock(_SYNC_LOCK)))
+    ids = [a.id for a in joiners]  # Before they expire, or each would be loaded one by one.
     session.expire_all()
-    ids = [a.id for a in joiners]
     fresh = session.scalars(
         select(OnboardingAssignment)
         .where(OnboardingAssignment.id.in_(ids))

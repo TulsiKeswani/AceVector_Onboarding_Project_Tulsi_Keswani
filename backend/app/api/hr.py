@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Annotated, Literal
 
@@ -87,6 +87,7 @@ from app.services import (
     template_drafts,
     today,
 )
+from app.services.kept_pages import KeptPages
 from app.services.plan_writers import suggest_writers
 from app.services.readiness import refresh_readiness
 from app.services.team import refresh_alerts
@@ -132,16 +133,68 @@ def _joiners(
 Joiners = Annotated[list[OnboardingAssignment], Depends(_joiners)]
 
 
+def _kept_pages(request: Request, settings: AppSettings) -> KeptPages:
+    if not hasattr(request.app.state, "kept_pages"):
+        # Tests change the database directly, which nothing here could notice.
+        request.app.state.kept_pages = KeptPages(on=settings.app_env != "test")
+    pages: KeptPages = request.app.state.kept_pages
+    return pages
+
+
+class HrPages:
+    """HR's pages about everyone. Each is worked out again only when something has changed."""
+
+    def __init__(
+        self,
+        pages: Annotated[KeptPages, Depends(_kept_pages)],
+        session: DbSession,
+        actor: CurrentActor,
+        settings: AppSettings,
+    ) -> None:
+        self._pages, self._session = pages, session
+        self._actor, self._settings = actor, settings
+
+    def get[T](self, name: str, build: Callable[[list[OnboardingAssignment]], T]) -> T:
+        def work_out() -> tuple[T, int]:
+            joiners = self._up_to_date()
+            return build(joiners), len(joiners)
+
+        return self._pages.get(name, self._session, self._actor, self._settings, work_out)
+
+    def bring_up_to_date(self) -> None:
+        """Alerts and drafts are written when something has changed since the last look."""
+        self._up_to_date(load=False)
+
+    def _up_to_date(self, *, load: bool = True) -> list[OnboardingAssignment]:
+        loaded: list[OnboardingAssignment] | None = None
+
+        def check() -> tuple[None, int]:
+            nonlocal loaded
+            loaded = _joiners(self._session, self._actor, self._settings)
+            return None, len(loaded)
+
+        self._pages.get("up to date", self._session, self._actor, self._settings, check)
+        if loaded is None and load:
+            loaded = list(organisation.everyone(self._session, self._actor))
+        return loaded or []
+
+
+Pages = Annotated[HrPages, Depends()]
+
+
 @router.get("/overview")
-def overview(session: DbSession, joiners: Joiners, settings: AppSettings) -> Envelope[OverviewOut]:
-    pending, pulse = escalations.count_open(session, joiners)
-    return ok(organisation.overview(session, joiners, settings, pending, pulse))
+def overview(session: DbSession, pages: Pages, settings: AppSettings) -> Envelope[OverviewOut]:
+    def build(joiners: list[OnboardingAssignment]) -> OverviewOut:
+        pending, pulse = escalations.count_open(session, joiners)
+        return organisation.overview(session, joiners, settings, pending, pulse)
+
+    return ok(pages.get("overview", build))
 
 
 @router.get("/joiners")
 def joiners(
     session: DbSession,
-    joiners: Joiners,
+    pages: Pages,
     settings: AppSettings,
     search: Annotated[str | None, Query(max_length=100)] = None,
     department: Annotated[str | None, Query(max_length=100)] = None,
@@ -153,7 +206,7 @@ def joiners(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[HrJoinerOut]]:
-    rows = organisation.joiner_rows(session, joiners, settings)
+    rows = pages.get("joiners", lambda all_: organisation.joiner_rows(session, all_, settings))
     chosen = organisation.filter_rows(rows, search, department, phase, band, role, stage, overdue)
     return ok(*page(chosen, limit, offset))
 
@@ -394,13 +447,14 @@ def cancel_call(call_id: uuid.UUID, change: Change) -> Envelope[Saved]:
 def escalation_queue(
     session: DbSession,
     actor: CurrentActor,
-    joiners: Joiners,
+    pages: Pages,
     status: EscalationStatus = EscalationStatus.PENDING,
     kind: EscalationKind | None = None,
     confidential: bool | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[EscalationOut]]:
+    pages.bring_up_to_date()
     found = escalations.list_queue(session, actor, status, kind, confidential, limit, offset)
     return ok(*found)
 
@@ -505,7 +559,7 @@ def discard_template(key: str, change: Change, storage: AppStorage) -> Envelope[
 
 @router.get("/work")
 def work(
-    joiners: Joiners,
+    pages: Pages,
     settings: AppSettings,
     due: Literal["overdue", "soon"] | None = None,
     owner: TaskParty | None = None,
@@ -515,9 +569,10 @@ def work(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Envelope[list[WorkItemOut]]:
+    everything = pages.get("work", lambda all_: organisation.work_items(all_, settings.today()))
     items = [
         i
-        for i in organisation.work_items(joiners, settings.today())
+        for i in everything
         if (due is None or i.is_overdue == (due == "overdue"))
         and owner in (None, i.owner)
         and department in (None, i.department)
@@ -529,10 +584,11 @@ def work(
 
 @router.get("/messages")
 def messages(
-    session: DbSession, joiners: Joiners, limit: Limit = 20, offset: Offset = 0
+    session: DbSession, pages: Pages, limit: Limit = 20, offset: Offset = 0
 ) -> Envelope[list[MessageCardOut]]:
     """What HR has to send, as one card for each person. Confidential items are not among them."""
-    return ok(*page(hr_messages.cards(session, joiners), limit, offset))
+    cards = pages.get("messages", lambda all_: hr_messages.cards(session, all_))
+    return ok(*page(cards, limit, offset))
 
 
 @router.post("/messages/send")
@@ -607,15 +663,18 @@ def ask(body: QuestionIn, known: AiFacts, providers: Providers) -> Envelope[HrAn
 
 
 def _today(
-    session: DbSession, actor: CurrentActor, joiners: Joiners, settings: AppSettings
+    session: DbSession, actor: CurrentActor, pages: Pages, settings: AppSettings
 ) -> tuple[TodayOut, BriefFacts]:
-    rows = organisation.joiner_rows(session, joiners, settings)
-    queue = escalations.everything(session, actor)
-    asked = support.help_requests(session, joiners)
-    calls = meetings.planned_hr_calls(session, [a.id for a in joiners])
-    found = today.build(joiners, rows, queue, asked, calls, settings)
-    overview = organisation.overview(session, joiners, settings)
-    return found, gather_brief(overview, joiners, found, queue)
+    def build(joiners: list[OnboardingAssignment]) -> tuple[TodayOut, BriefFacts]:
+        rows = organisation.joiner_rows(session, joiners, settings)
+        queue = escalations.everything(session, actor)
+        asked = support.help_requests(session, joiners)
+        calls = meetings.planned_hr_calls(session, [a.id for a in joiners])
+        found = today.build(joiners, rows, queue, asked, calls, settings)
+        overview = organisation.overview(session, joiners, settings)
+        return found, gather_brief(overview, joiners, found, queue)
+
+    return pages.get("today", build)
 
 
 Today = Annotated[tuple[TodayOut, BriefFacts], Depends(_today)]
