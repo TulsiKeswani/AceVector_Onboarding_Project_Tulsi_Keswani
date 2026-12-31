@@ -74,11 +74,27 @@ Most tools only say that a joiner is behind. This one works out **whose turn it 
 - **The message goes to the right person.** If HR is the cause, HR gets a task and nobody else is chased.
 - **AI follows the same rule.** An answer that names the wrong person is not shown.
 
+## Where AI helps
+
+| AI feature | Used by | What it does |
+| :--- | :--- | :--- |
+| **Onboarding assistant** | New joiner | Answers questions from their own plan and documents |
+| **Task guides** | New joiner | Writes a beginner's guide for steps that HR or a manager created |
+| **Team assistant** | Manager | Says who needs attention and what to do next |
+| **Support messages** | Manager | Drafts a message to a joiner and explains why it will help |
+| **Daily brief** | HR | Sums up the most urgent issues in a few short sentences |
+| **HR assistant** | HR | Answers questions about delays and departments, and shows its facts |
+| **Late step messages** | HR | Drafts a message to the person who can finish the late steps |
+| **Template creation** | HR and manager | Suggests steps, smaller tasks and due dates for the plan of a new role. A person chooses what to add |
+
+The ready messages on HR's To do page are prepared by rules. AI writes one only when HR asks for it.
+
 ## Beyond the brief
 
 | For | What was added |
 | :--- | :--- |
 | **HR** | Add many candidates from an Excel or CSV sheet. The system suggests the plan and manager, and HR confirms |
+| **HR** | Create the plan for a new role with ideas from AI, or hand it to a manager the system suggests. Only HR can publish it |
 | **HR** | One To do page with one message for each person, not one for each late step |
 | **HR** | Choose what Home shows. Remove a candidate with a reason, and bring them back if it was a mistake |
 | **HR** | A daily reminder email, off until HR turns it on |
