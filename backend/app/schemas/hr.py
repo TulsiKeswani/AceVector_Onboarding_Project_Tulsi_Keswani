@@ -721,6 +721,10 @@ class PapersLeavingOut(BaseModel):
 class CompanySettingsOut(BaseModel):
     keep_papers_days: int
     stores_files: bool
+    daily_emails: bool
+    can_email: bool
+    # The sample accounts are open to everyone, so only listed addresses get email.
+    emails_limited: bool
     # False for the sample account, which anyone may open.
     can_change: bool
     # In the next 7 days.
@@ -729,6 +733,10 @@ class CompanySettingsOut(BaseModel):
 
 class KeepPapersTimeIn(RequestModel):
     days: Literal[30, 90, 180]
+
+
+class DailyEmailsIn(RequestModel):
+    on: bool
 
 
 class KeepPapersIn(Reason):

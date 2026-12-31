@@ -380,6 +380,17 @@ class CompanySettings(Base):
     # Days after onboarding ends before the joiner's papers are deleted.
     keep_papers_days: Mapped[int] = mapped_column(server_default=text("90"))
     papers_changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # One reminder email a day for whoever has something waiting.
+    daily_emails: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class DailyEmail(Base):
+    """Says that someone's reminder of a day was taken care of, so nobody gets two."""
+
+    __tablename__ = "daily_emails"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
 
 
 class SharedItem(RecordMixin, Base):

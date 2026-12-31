@@ -10,8 +10,8 @@ from app.api.hr import require_hr
 from app.core.access import Actor
 from app.core.errors import ForbiddenError
 from app.schemas.common import Envelope, Saved, ok
-from app.schemas.hr import CompanySettingsOut, KeepPapersIn, KeepPapersTimeIn
-from app.services import papers
+from app.schemas.hr import CompanySettingsOut, DailyEmailsIn, KeepPapersIn, KeepPapersTimeIn
+from app.services import papers, reminders
 
 router = APIRouter(prefix="/hr", tags=["company settings"], dependencies=[Depends(require_hr)])
 
@@ -35,6 +35,9 @@ def read(
         CompanySettingsOut(
             keep_papers_days=found.keep_papers_days,
             stores_files=settings.can_store_files,
+            daily_emails=found.daily_emails,
+            can_email=settings.brevo_api_key is not None,
+            emails_limited=settings.demo_sign_in,
             can_change=actor.with_password,
             leaving=papers.leaving_soon(session, settings),
         )
@@ -44,6 +47,11 @@ def read(
 @router.post("/settings/papers")
 def keep_papers_for(body: KeepPapersTimeIn, change: Change, actor: KnownHr) -> Envelope[Saved]:
     return ok(change.run(body, lambda: papers.set_time(change.session, actor, body.days)))
+
+
+@router.post("/settings/emails")
+def turn_daily_emails(body: DailyEmailsIn, change: Change, actor: KnownHr) -> Envelope[Saved]:
+    return ok(change.run(body, lambda: reminders.turn(change.session, actor, body.on)))
 
 
 @router.post("/joiners/{assignment_id}/keep-papers")

@@ -137,6 +137,44 @@ function Papers({ settings }: { settings: CompanySettings }) {
   );
 }
 
+function DailyEmails({ settings }: { settings: CompanySettings }) {
+  const { daily_emails: on, can_email: ready, emails_limited: limited } = settings;
+  const change = useChange();
+  return (
+    <Card title="Daily reminder email">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="min-w-60 flex-1">
+          <p className="font-semibold">{on ? "On" : "Off"}</p>
+          <p className="text-muted">
+            One email each weekday morning, only to people who have a step waiting. It lists the
+            steps and a link to the portal, nothing private.
+          </p>
+          {!ready && <p className="mt-1 text-sm">Email is not set up yet, so nothing is sent.</p>}
+          {ready && limited && (
+            <p className="mt-1 text-sm">
+              While the sample accounts are open to everyone, only addresses on the allowed list get it.
+            </p>
+          )}
+        </div>
+        <Button
+          look="secondary"
+          disabled={!settings.can_change || (!ready && !on)}
+          busy={change.isPending}
+          onClick={() =>
+            change.save({
+              path: "/hr/settings/emails",
+              body: { on: !on },
+              success: on ? "Reminder emails are off" : "Reminder emails are on, from the next morning",
+            })
+          }
+        >
+          {on ? "Turn off" : "Turn on"}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 /** The few things HR decides once for everyone. */
 export function SettingsView() {
   return (
@@ -151,6 +189,7 @@ export function SettingsView() {
               </p>
             )}
             <Papers key={settings.keep_papers_days} settings={settings} />
+            <DailyEmails settings={settings} />
           </>
         )}
       </Loaded>

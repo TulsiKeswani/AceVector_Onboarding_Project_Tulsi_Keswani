@@ -801,6 +801,9 @@ test("HR reads what managers wrote after 90 days, by department", async () => {
 const companySettings = {
   keep_papers_days: 90,
   stores_files: true,
+  daily_emails: false,
+  can_email: true,
+  emails_limited: false,
   can_change: true,
   leaving: [{ assignment_id: "a1", full_name: "Sneha Iyer", papers: 3, deletes_on: "2026-01-22", removed: false }],
 };
@@ -826,6 +829,19 @@ test("HR shortens the time documents are kept, and keeps one person's longer", a
     { days: 30 },
     { until: "2027-05-01", reason: "An open question" },
   ]);
+});
+
+test("the daily reminder email is off until HR turns it on", async () => {
+  const { user, calls } = open("/hr/settings", {
+    ...routes,
+    "GET /hr/settings": companySettings,
+    "POST /hr/settings/emails": { id: "s", status: "on" },
+  });
+  const card = within((await screen.findByRole("heading", { name: "Daily reminder email" })).closest("section")!);
+  expect(card.getByText("Off")).toBeVisible();
+  await user.click(card.getByRole("button", { name: "Turn on" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(1));
+  expect(JSON.parse(calls("POST")[0]![1].body as string)).toEqual({ on: true });
 });
 
 test("the sample account looks at the settings and cannot change them", async () => {

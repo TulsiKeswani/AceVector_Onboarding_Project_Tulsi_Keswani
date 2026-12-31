@@ -1063,6 +1063,10 @@ export interface PapersLeaving {
 export interface CompanySettings {
   keep_papers_days: number;
   stores_files: boolean;
+  daily_emails: boolean;
+  can_email: boolean;
+  /** The sample accounts are open to everyone, so only listed addresses get email. */
+  emails_limited: boolean;
   /** False for the sample account, which anyone may open. */
   can_change: boolean;
   leaving: PapersLeaving[];
