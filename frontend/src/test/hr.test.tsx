@@ -438,7 +438,6 @@ const today: Today = {
       waiting_on: ["Sneha Iyer", "IT support"],
     },
   ],
-  progress: [],
   coming_up: [
     {
       kind: "joins",
@@ -772,10 +771,31 @@ test("the work list can be narrowed to one reason", async () => {
   await waitFor(() => expect(calls("GET").some(([url]) => url.includes("cause=no_time"))).toBe(true));
 });
 
-test("everyone's progress opens from the candidates page", async () => {
-  const { user } = open("/hr/candidates", routes);
-  await user.click(await screen.findByRole("link", { name: "Compare progress" }));
-  expect(await screen.findByRole("link", { name: "Candidates", current: false })).toBeVisible();
+test("HR reads what managers wrote after 90 days, by department", async () => {
+  const row = {
+    assignment_id: "a1", full_name: "Rohan Gupta", designation: "HR Executive", department: "Human Resources",
+    manager_name: "Ananya Sharma", current_day: 91, steps: 20, done: 19, on_time: 16, late_own: 1, late_others: 2,
+    checked: 5, approved_first_time: 4, changes_asked: 1, training: 2, training_done: 2, sessions: 4,
+    sessions_attended: 4, sessions_missed: 0, one_on_ones: 2, buddy_calls: 1, updated_at: null,
+    rating: null, summary: null, written_by: null,
+  };
+  const written = {
+    ...row,
+    assignment_id: "a2", full_name: "Asha Rao", rating: "good", summary: "Learns fast.", written_by: "Ananya Sharma",
+  };
+  const { user } = open("/hr/candidates", {
+    ...routes,
+    [`GET /hr/reviews?${page}`]: [row, written],
+    [`GET /hr/reviews?department=People+Operations&${page}`]: [],
+  });
+  await user.click(await screen.findByRole("link", { name: "90-day reviews" }));
+  const waiting = await screen.findByRole("row", { name: /Rohan Gupta/ });
+  expect(waiting).toHaveTextContent("Review pending");
+  expect(waiting).toHaveTextContent("Waiting on Ananya Sharma");
+  expect(waiting).toHaveTextContent("2 more late, waiting on others");
+  const done = screen.getByRole("row", { name: /Asha Rao/ });
+  expect(done).toHaveTextContent("Learns fast.");
+  expect(within(done).queryByRole("button")).toBeNull();
 });
 
 test("candidates can be filtered and opened", async () => {

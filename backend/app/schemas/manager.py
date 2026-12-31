@@ -12,9 +12,10 @@ from app.models.enums import (
     InterventionType,
     Phase,
     ReadinessBand,
+    ReviewRating,
 )
 from app.schemas.assistant import Source
-from app.schemas.common import LongText, RequestModel
+from app.schemas.common import LongText, RequestModel, ShortText
 from app.schemas.joiner import InterventionOut, SharedFeedbackOut, SharedItemOut, TaskOut
 from app.services.risk import SignalCode
 
@@ -86,6 +87,7 @@ class ActionItemOut(BaseModel):
         "assign_buddy",
         "plan_one_on_one",
         "finish_one_on_one",
+        "write_review",
     ]
     assignment_id: uuid.UUID
     joiner_name: str
@@ -96,6 +98,54 @@ class ActionItemOut(BaseModel):
     due_date: date | None
     is_overdue: bool
     support_id: uuid.UUID | None = None
+
+
+class ReviewOut(BaseModel):
+    """One joiner's 90 days in facts, and the manager's opinion once it is written."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    designation: str
+    department: str
+    manager_name: str
+    current_day: int
+    # The joiner's own steps, and how many they have handed in.
+    steps: int
+    done: int
+    on_time: int
+    late_own: int
+    late_others: int
+    # Steps that someone checks.
+    checked: int
+    approved_first_time: int
+    changes_asked: int
+    training: int
+    training_done: int
+    sessions: int
+    sessions_attended: int
+    sessions_missed: int
+    one_on_ones: int
+    buddy_calls: int
+    rating: ReviewRating | None
+    summary: str | None
+    written_by: str | None
+    updated_at: datetime | None
+
+
+class NextReviewOut(BaseModel):
+    full_name: str
+    opens_on: date
+
+
+class ReviewsOut(BaseModel):
+    people: list[ReviewOut]
+    # Whose review opens next, so an empty page still says something.
+    next: NextReviewOut | None
+
+
+class ReviewIn(RequestModel):
+    rating: ReviewRating
+    summary: ShortText
 
 
 class AlertOut(BaseModel):

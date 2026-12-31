@@ -173,6 +173,11 @@ def perform(
             task.session_at = session_at
             # Setting the time is the answer to any reminder.
             task.reminded_at = task.reminded_party = None
+        case TaskAction.MISSED_SESSION:
+            # They need a new time, and until then nobody can say that they are late.
+            task.missed_sessions += 1
+            task.session_at = task.session_place = None
+            task.reminded_at = task.reminded_party = None
         case TaskAction.REMIND:
             _remind(task, now)
         case TaskAction.EXTEND:

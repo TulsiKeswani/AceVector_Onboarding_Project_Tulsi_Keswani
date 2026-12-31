@@ -18,6 +18,7 @@ from app.models import (
     Department,
     Feedback,
     HrManagerNote,
+    JourneyReview,
     OnboardingAssignment,
     PulseSurvey,
     RiskAlert,
@@ -79,6 +80,7 @@ COMING_UP = timedelta(days=7)
 ONE_ON_ONE_DAYS = (15, 30)
 PLAN_BEFORE = timedelta(days=3)
 STOP_ASKING = timedelta(days=10)
+REVIEW_DAY = 90
 HISTORY_ROWS = 50
 HISTORY_TYPES = (
     "task",
@@ -476,10 +478,37 @@ def _one_on_one_actions(
     return found
 
 
+def review_is_open(assignment: OnboardingAssignment, today: date) -> bool:
+    return current_day(assignment.joining_date, today) >= REVIEW_DAY
+
+
+def _reviews_to_write(
+    session: Session, joiners: Sequence[OnboardingAssignment], today: date
+) -> list[ActionItemOut]:
+    over = {a.id: a for a in joiners if review_is_open(a, today)}
+    if not over:
+        return []
+    written = select(JourneyReview.assignment_id).where(JourneyReview.assignment_id.in_(over))
+    for assignment_id in session.scalars(written):
+        del over[assignment_id]
+    return [
+        ActionItemOut(
+            kind="write_review",
+            assignment_id=a.id,
+            joiner_name=a.employee.full_name,
+            task_id=None,
+            title="Write the 90-day review",
+            due_date=(due := due_date_for(a.joining_date, REVIEW_DAY) + COMING_UP),
+            is_overdue=due < today,
+        )
+        for a in over.values()
+    ]
+
+
 def list_actions(session: Session, actor: Actor, settings: Settings) -> list[ActionItemOut]:
     """Everything waiting on this manager, oldest first."""
-    items = []
     joiners, today = team(session, actor), settings.today()
+    items = _reviews_to_write(session, joiners, today)
     meetings = _one_on_ones(session, joiners)
     for assignment in joiners:
         items += _one_on_one_actions(assignment, meetings[assignment.id], settings)

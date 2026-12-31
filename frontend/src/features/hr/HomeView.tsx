@@ -174,7 +174,7 @@ function figureFor(name: NumberName, { figures, stuck }: Today) {
     finished_today: {
       value: figures.finished_today,
       note: figures.finished_today === 1 ? "step" : "steps",
-      to: "/hr/candidates/progress",
+      to: "/hr/candidates",
     },
     joiners: {
       value: figures.joiners,

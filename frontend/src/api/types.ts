@@ -12,6 +12,7 @@ export type TaskAction =
   | "request_link"
   | "attach_link"
   | "set_session"
+  | "missed_session"
   | "remind"
   | "extend"
   | "override";
@@ -376,7 +377,8 @@ export interface ActionItem {
     | "task"
     | "assign_buddy"
     | "plan_one_on_one"
-    | "finish_one_on_one";
+    | "finish_one_on_one"
+    | "write_review";
   assignment_id: string;
   joiner_name: string;
   task_id: string | null;
@@ -1010,24 +1012,43 @@ export interface ComingUp {
   ready: boolean;
 }
 
-/** HR's first page. */
-/** A joiner's own steps. Steps waiting on other people are never held against them. */
-export interface PersonProgress {
+export type ReviewRating = "very_good" | "good" | "needs_improvement";
+
+/** One joiner's 90 days in facts, and the manager's opinion once it is written. */
+export interface ReviewRow {
   assignment_id: string;
   full_name: string;
-  photo_id: string | null;
-  role: string;
+  designation: string;
+  department: string;
+  manager_name: string;
   current_day: number;
-  joining_date: string;
   steps: number;
   done: number;
-  /** Theirs to do by today, of which `late` are past their date. */
-  due: number;
-  late: number;
-  /** Out of 100, or null in the first days. */
-  score: number | null;
+  on_time: number;
+  late_own: number;
+  late_others: number;
+  checked: number;
+  approved_first_time: number;
+  changes_asked: number;
+  training: number;
+  training_done: number;
+  sessions: number;
+  sessions_attended: number;
+  sessions_missed: number;
+  one_on_ones: number;
+  buddy_calls: number;
+  rating: ReviewRating | null;
+  summary: string | null;
+  written_by: string | null;
+  updated_at: string | null;
 }
 
+export interface Reviews {
+  people: ReviewRow[];
+  next: { full_name: string; opens_on: string } | null;
+}
+
+/** HR's first page. */
 export interface Today {
   day: string;
   figures: {
@@ -1043,8 +1064,6 @@ export interface Today {
   needs: Need[];
   stuck: Stuck[];
   coming_up: ComingUp[];
-  /** Lowest score first. */
-  progress: PersonProgress[];
   brief: Brief;
   version: string;
 }

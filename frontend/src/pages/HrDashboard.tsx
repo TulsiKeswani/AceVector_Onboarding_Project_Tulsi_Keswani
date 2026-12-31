@@ -17,7 +17,6 @@ import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
 import { Tour, useTour } from "../components/Tour";
 import { Button, ButtonLink } from "../components/ui";
-import { CandidateProgress } from "../features/hr/CandidateProgress";
 import { CandidateView } from "../features/hr/CandidateView";
 import { CandidatesView } from "../features/hr/CandidatesView";
 import { DemoDrawer } from "../features/hr/DemoDrawer";
@@ -28,6 +27,7 @@ import { NewCandidate } from "../features/hr/NewCandidate";
 import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
 import { RemovedPeople } from "../features/hr/RemovedPeople";
+import { ReviewResults } from "../features/hr/ReviewResults";
 import { StepsView } from "../features/hr/StepsView";
 import { ToDoView } from "../features/hr/ToDoView";
 import { hrStops } from "../features/hr/tourStops";
@@ -125,7 +125,7 @@ export function HrDashboard({ me }: { me: Me }) {
           } />
         <Route path="/hr/candidates" element={<CandidatesView />} />
         <Route path="/hr/departments" element={<DepartmentsView />} />
-        <Route path="/hr/candidates/progress" element={<CandidateProgress />} />
+        <Route path="/hr/candidates/reviews" element={<ReviewResults />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
         <Route path="/hr/candidates/sheet" element={<CandidateSheet />} />
         <Route path="/hr/candidates/removed" element={<RemovedPeople />} />

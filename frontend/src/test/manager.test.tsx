@@ -132,6 +132,7 @@ const signedIn = {
   "GET /manager/alerts?limit=50": [alert],
   "GET /manager/notes?limit=50": [],
   "GET /manager/joiners/a1": joiner,
+  "GET /manager/reviews": { people: [], next: null },
 };
 
 const sent = (calls: ReturnType<typeof open>["calls"]) =>
@@ -526,4 +527,36 @@ test("whoever held a meeting marks it as done", async () => {
   await user.click(screen.getByRole("button", { name: "It took place, mark as done" }));
   expect(await screen.findByText("Task completed")).toBeInTheDocument();
   expect(sent(calls)).toHaveLength(1);
+});
+
+test("the manager writes a 90-day review next to the facts", async () => {
+  const person = {
+    assignment_id: "a1", full_name: "Sneha Iyer", designation: "HR Executive", department: "HR",
+    manager_name: "Ananya Sharma", current_day: 91, steps: 20, done: 19, on_time: 16, late_own: 1, late_others: 2,
+    checked: 5, approved_first_time: 4, changes_asked: 1, training: 2, training_done: 2, sessions: 4,
+    sessions_attended: 3, sessions_missed: 1, one_on_ones: 2, buddy_calls: 1, updated_at: null,
+    rating: null, summary: null, written_by: null,
+  };
+  const { user, calls } = open("/", {
+    ...signedIn,
+    "GET /manager/actions?limit=100": [
+      { ...review, kind: "write_review", task_id: null, title: "Write the 90-day review" },
+    ],
+    "GET /manager/reviews": { people: [person], next: null },
+    "POST /manager/joiners/a1/review": { id: "r1", status: "saved" },
+  });
+  await user.click(await screen.findByRole("link", { name: /^Write: Write the 90-day review/ }));
+  const row = await screen.findByRole("row", { name: /Sneha Iyer/ });
+  expect(row).toHaveTextContent("19 of 20");
+  expect(row).toHaveTextContent("Missed 1×");
+  expect(screen.queryByText(/score/i)).toBeNull();
+  await user.click(within(row).getByRole("button", { name: "Write review for Sneha Iyer" }));
+  await user.click(screen.getByRole("radio", { name: "Very good" }));
+  await user.type(screen.getByRole("textbox", { name: /Why/ }), "Learns fast.");
+  await user.click(screen.getByRole("button", { name: "Save review" }));
+  await waitFor(() =>
+    expect(sent(calls)).toEqual([
+      ["/api/manager/joiners/a1/review", { rating: "very_good", summary: "Learns fast." }],
+    ]),
+  );
 });

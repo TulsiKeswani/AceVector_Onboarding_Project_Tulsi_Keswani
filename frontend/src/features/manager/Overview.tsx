@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, CalendarClock, CalendarPlus, ChevronRight, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarClock, CalendarPlus, ChevronRight, ClipboardCheck, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -62,18 +62,21 @@ const kinds: Record<ActionItem["kind"], { icon: typeof Link2; does: string }> = 
   assign_buddy: { icon: UserPlus, does: "Choose" },
   plan_one_on_one: { icon: CalendarPlus, does: "Plan" },
   finish_one_on_one: { icon: CalendarCheck, does: "Mark as done" },
+  write_review: { icon: ClipboardCheck, does: "Write" },
   task: { icon: ListTodo, does: "Open" },
 };
 
 const opens = ({ kind, assignment_id: id, task_id: task }: ActionItem) =>
-  pageOf(id) +
-  (task
-    ? `?task=${task}`
-    : kind === "assign_buddy"
-      ? "?do=buddy"
-      : kind === "plan_one_on_one"
-        ? "?do=one_on_one"
-        : "");
+  kind === "write_review"
+    ? "/manager/reviews"
+    : pageOf(id) +
+      (task
+        ? `?task=${task}`
+        : kind === "assign_buddy"
+          ? "?do=buddy"
+          : kind === "plan_one_on_one"
+            ? "?do=one_on_one"
+            : "");
 
 /** One thing only the manager can do. Links and finished 1:1s are handled without leaving. */
 function ActionRow({ item }: { item: ActionItem }) {

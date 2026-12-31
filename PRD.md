@@ -52,7 +52,7 @@
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
 
 ### C. HR Team
-* **Home (one screen):** AI daily brief first, then four numbers, the three most urgent things for HR, how joiners feel, and where people are. HR can add more cards. Long lists open in a paged pop-up. **Compare progress** on the Candidates page shows candidates by role with their photo, steps done and due, and a fair score that only HR sees.
+* **Home (one screen):** AI daily brief first, then four numbers, the three most urgent things for HR, how joiners feel, and where people are. HR can add more cards. Long lists open in a paged pop-up. **90-day reviews** on the Candidates page shows what each manager thinks once the 90 days are over. There is no score and no rank.
 * **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.

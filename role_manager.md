@@ -19,12 +19,14 @@ The **Hiring Manager** is accountable for team readiness, unblocking assigned jo
    * **Exception Overrides:** `Not Started` / `In Progress` / `Completed` requiring an explicit `override_reason` and writing an immutable `audit_logs` record.
 5. **Links:** when a plan says the manager gives something for a step, such as a repository link, it asks them for it by name 3 days before it is due. The link then appears inside the joiner's task. Due dates move only through an explicit, logged extension on non-mandatory tasks.
    * **Sessions:** the manager sets the time and place of the sessions they are accountable for (role training, buddy lunch). A meeting without a review is marked as done by whoever held it, not by the joiner.
+   * **They did not come:** when a session took place without the joiner, whoever held it says so. The time is cleared, a new one must be set, and the miss is counted.
    * **Reminders:** `Remind HR` or `Remind the buddy` on late work that someone else holds up, once a day. Only whoever the step waits on sees the reminder. "Raise it with IT or HR" in Offer support also reaches HR.
 6. **1:1s:** plan, change the time, keep a private note, mark as done. HR sees only the date and status.
 7. **Alerts (`/manager/escalations`):** one alert per joiner with its reasons and tasks, and a drafted message with the time of the records it used. The manager edits and sends it, or closes the alert with a reason. Rules write the draft when AI is not available. Nothing is sent by itself.
 8. **HR Notes & Ask a question:** notes from HR, and an assistant that answers from the manager's own team only. Asked how to support someone, it always answers with actions, never only with what is late.
 
 9. **Role Plans (only when HR asks):** Writes the draft steps for a new role, with optional AI ideas, and sends them to HR. A manager who cannot write it tells HR why, and HR asks someone else. HR publishes. Managers never change a published template or the company's own steps.
+10. **90-day reviews (`/manager/reviews`):** from Day 90, one row for each joiner with facts from the plan: steps done, on time, late by them, approved first time, mandatory training, sessions, 1-to-1 and buddy calls. The manager adds `Very good`, `Good` or `Needs improvement` and one or two lines. Delays that others caused are shown apart. Private check-ins are never part of it. HR reads the review, the joiner does not. A review not yet written stays in **Needs you**.
 
 ## 3. Expected Outcomes
 

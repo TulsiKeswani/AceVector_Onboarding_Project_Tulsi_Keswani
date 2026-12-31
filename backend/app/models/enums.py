@@ -18,6 +18,14 @@ class SharedKind(StrEnum):
     FILE = "file"
 
 
+class ReviewRating(StrEnum):
+    """A manager's own opinion after the 90 days. Never worked out from the figures."""
+
+    VERY_GOOD = "very_good"
+    GOOD = "good"
+    NEEDS_IMPROVEMENT = "needs_improvement"
+
+
 class TaskParty(StrEnum):
     JOINER = "joiner"
     MANAGER = "manager"

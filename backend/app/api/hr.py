@@ -69,6 +69,7 @@ from app.schemas.hr import (
     TodayOut,
     WorkItemOut,
 )
+from app.schemas.manager import ReviewOut
 from app.services import (
     escalations,
     home_layout,
@@ -80,6 +81,7 @@ from app.services import (
     people_ops,
     photos,
     removal,
+    reviews,
     samples,
     support,
     template_drafts,
@@ -175,6 +177,19 @@ def add_joiner(
         except RateLimitedError:
             status = InviteStatus.NOT_SENT
     return ok(Saved(id=saved.id, status=f"invite_{status.value}"))
+
+
+@router.get("/reviews")
+def list_reviews(
+    session: DbSession,
+    actor: CurrentActor,
+    settings: AppSettings,
+    department: Annotated[str | None, Query(max_length=100)] = None,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> Envelope[list[ReviewOut]]:
+    """What managers wrote after 90 days. HR reads it here and cannot change it."""
+    return ok(*reviews.for_hr(session, actor, settings, department, limit, offset))
 
 
 @router.get("/joiners/removed")

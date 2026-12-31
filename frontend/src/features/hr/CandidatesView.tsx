@@ -152,8 +152,8 @@ export function CandidatesView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Candidates</h1>
         <div className="flex flex-wrap gap-2">
-          <ButtonLink look="quiet" to="/hr/candidates/progress">
-            Compare progress
+          <ButtonLink look="quiet" to="/hr/candidates/reviews">
+            90-day reviews
           </ButtonLink>
           <ButtonLink look="secondary" to="/hr/candidates/sheet">
             <FileSpreadsheet size={16} aria-hidden /> Add from a sheet

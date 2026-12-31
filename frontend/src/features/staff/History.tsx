@@ -19,6 +19,8 @@ const eventText: Record<string, string> = {
   share_file: "shared a file for the",
   remove_shared: "removed a file or link from the",
   set_session: "set a time for",
+  missed_session: "said that the joiner did not come to",
+  review: "wrote the 90-day review for the",
   remind: "sent a reminder about",
   extend: "moved the due date of",
   override: "corrected the status of",

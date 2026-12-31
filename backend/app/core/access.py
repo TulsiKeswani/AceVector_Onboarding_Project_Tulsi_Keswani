@@ -9,7 +9,13 @@ from sqlalchemy import Select, false, or_, select
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment, SharedItem, TaskInstance, TemplateTask, User
 from app.models.enums import AssignmentStatus, TaskParty, TaskStatus, UserRole
-from app.services.progress import awaits_session, confirmed_by, session_is_ahead, waiting_on
+from app.services.progress import (
+    awaits_session,
+    confirmed_by,
+    session_is_ahead,
+    session_was_held,
+    waiting_on,
+)
 
 
 @dataclass(frozen=True)
@@ -45,6 +51,7 @@ class DataArea(StrEnum):
     BUDDY_THREAD = "buddy_thread"
     HR_NOTES = "hr_notes"
     AUDIT = "audit"
+    REVIEW = "review"
 
 
 class AccessLevel(IntEnum):
@@ -66,6 +73,7 @@ ACCESS_MATRIX: dict[DataArea, dict[Relationship, AccessLevel]] = {
     DataArea.INTERVENTIONS: {_R.JOINER: _FULL, _R.MANAGER: _FULL, _R.HR: _LIMITED},
     DataArea.BUDDY_THREAD: {_R.JOINER: _FULL, _R.BUDDY: _FULL},
     DataArea.HR_NOTES: {_R.JOINER: _LIMITED, _R.MANAGER: _FULL, _R.HR: _FULL},
+    DataArea.REVIEW: {_R.MANAGER: _FULL, _R.HR: _LIMITED},
     DataArea.AUDIT: {_R.MANAGER: _LIMITED, _R.HR: _FULL},
 }
 
@@ -126,6 +134,7 @@ class TaskAction(StrEnum):
     REQUEST_LINK = "request_link"
     ATTACH_LINK = "attach_link"
     SET_SESSION = "set_session"
+    MISSED_SESSION = "missed_session"
     REMIND = "remind"
     EXTEND = "extend"
     OVERRIDE = "override"
@@ -240,6 +249,8 @@ def allowed_task_actions(actor: Actor, task: TaskInstance) -> set[TaskAction]:
         and task.status in {TaskStatus.NOT_STARTED, TaskStatus.IN_PROGRESS}
     ):
         actions.add(TaskAction.SET_SESSION)
+        if definition.responsible == TaskParty.JOINER and session_was_held(task):
+            actions.add(TaskAction.MISSED_SESSION)
     if (
         relationship is Relationship.MANAGER
         and waiting_on(task) in {TaskParty.HR, TaskParty.IT, TaskParty.BUDDY}

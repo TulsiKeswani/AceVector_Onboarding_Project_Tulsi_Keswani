@@ -6,14 +6,14 @@ import type {
   ActionItem,
   Alert,
   Brief,
-  CompanyDocument,
-  HrCompanyDocuments,
   BuddyOption,
   BuddyThread,
+  CompanyDocument,
   DemoOptions,
   Escalation,
   Guide,
   HomeLayout,
+  HrCompanyDocuments,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
@@ -22,20 +22,22 @@ import type {
   Journey,
   ManagerNote,
   Me,
-  MessageCard,
   Mentoring,
+  MessageCard,
   NewItem,
   Overview,
   PlanWriter,
   RemovedJoiner,
   Resource,
+  ReviewRow,
+  Reviews,
   SampleAccount,
   Saved,
   SentMessage,
   SharedItem,
   Support,
-  TeamFigures,
   Survey,
+  TeamFigures,
   Template,
   TemplateSummary,
   Today,
@@ -86,6 +88,7 @@ export const useTeam = () => useData<JoinerCard[]>("/manager/joiners?limit=100")
 export const useTeamFigures = () => useData<TeamFigures>("/manager/overview");
 export const useActions = () => useData<ActionItem[]>("/manager/actions?limit=100");
 export const useAlerts = () => useData<Alert[]>("/manager/alerts?limit=50");
+export const useReviews = () => useData<Reviews>("/manager/reviews");
 export const useNotes = () => useData<ManagerNote[]>("/manager/notes?limit=50");
 export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners/${id}`);
 export const useBuddyOptions = (id: string) =>
@@ -112,6 +115,8 @@ export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
 export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
   usePage<HrJoiner>("/hr/joiners", filters, offset);
+export const useReviewResults = (filters: Record<string, string>, offset: number) =>
+  usePage<ReviewRow>("/hr/reviews", filters, offset);
 export const useRemovedPeople = (offset: number) =>
   usePage<RemovedJoiner>("/hr/joiners/removed", {}, offset);
 export const useWork = (filters: Record<string, string>, offset = 0) =>

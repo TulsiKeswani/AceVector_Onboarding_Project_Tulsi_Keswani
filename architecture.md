@@ -8,7 +8,7 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 - **Static Role-Based RACI Templates:** Templates are assigned at provisioning by designation (section 4.1), never dynamically rewritten by years of experience (YOE).
 - **Audit-Safe Schedule Integrity:** No silent calendar rewriting. Overdue tasks remain flagged in backlog/overdue queues; AI proposes triage order and escalations, while humans approve consequential changes.
 - **Deterministic AI Contracts:** LLMs produce strict JSON schemas grounded in DB records and approved docs, always backed by rule-based fallbacks.
-- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. HR alone sees a score of each person against their own plan (`services/performance.py`).
+- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. After 90 days the manager writes a review beside the facts of the plan (`services/reviews.py`). Nobody gets a score.
 
 ---
 
@@ -231,7 +231,7 @@ Everyone else, including other managers, sees nothing.
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
    An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
-   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside the score come from work records.
+   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside it come from work records.
 2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
 4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.

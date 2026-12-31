@@ -31,6 +31,7 @@ from app.models.enums import (
     Phase,
     ReadinessBand,
     ResourceKind,
+    ReviewRating,
     SharedKind,
     SurveyVisibility,
     TaskParty,
@@ -329,6 +330,8 @@ class TaskInstance(RecordMixin, Base):
     completed_at: Mapped[datetime | None]
     completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     rework_count: Mapped[int] = mapped_column(default=0)
+    # How often a session took place without the joiner.
+    missed_sessions: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     override_reason: Mapped[str | None] = mapped_column(String(500))
     # The due date whose passing is already in the audit log, so it is logged once.
     overdue_logged_for: Mapped[date | None]
@@ -520,6 +523,20 @@ class PulseSurvey(RecordMixin, Base):
         default=SurveyVisibility.PRIVATE,
         server_default=SurveyVisibility.PRIVATE.value,
     )
+
+
+class JourneyReview(RecordMixin, Base):
+    """What the manager thinks after the 90 days. HR reads it. The joiner does not see it."""
+
+    __tablename__ = "journey_reviews"
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), unique=True
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[ReviewRating] = mapped_column(enum_type(ReviewRating, "rating"))
+    summary: Mapped[str] = mapped_column(String(500))
+    updated_at: Mapped[datetime]
 
 
 class RiskAlert(RecordMixin, Base):

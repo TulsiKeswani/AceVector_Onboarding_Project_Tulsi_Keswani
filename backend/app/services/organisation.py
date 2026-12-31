@@ -107,7 +107,7 @@ _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand
 Joiners = Sequence[OnboardingAssignment]
 
 
-def _active(actor: Actor) -> Select[OnboardingAssignment]:
+def active_joiners(actor: Actor) -> Select[OnboardingAssignment]:
     """Nobody gets HR powers over their own onboarding."""
     return select(OnboardingAssignment).where(
         OnboardingAssignment.status == AssignmentStatus.ACTIVE,
@@ -117,12 +117,14 @@ def _active(actor: Actor) -> Select[OnboardingAssignment]:
 
 def everyone(session: Session, actor: Actor) -> Joiners:
     order = (OnboardingAssignment.joining_date.desc(), OnboardingAssignment.id)
-    return session.scalars(_active(actor).options(*assignment_details()).order_by(*order)).all()
+    return session.scalars(
+        active_joiners(actor).options(*assignment_details()).order_by(*order)
+    ).all()
 
 
 def one_joiner(session: Session, actor: Actor, assignment_id: uuid.UUID) -> OnboardingAssignment:
     found = session.scalar(
-        _active(actor)
+        active_joiners(actor)
         .where(OnboardingAssignment.id == assignment_id)
         .options(*assignment_details())
     )
