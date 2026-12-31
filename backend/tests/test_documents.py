@@ -1,6 +1,7 @@
 """Files from the joiner: what a step asks for, who can open them, and when they can be sent."""
 
 import uuid
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 import pytest
@@ -23,6 +24,7 @@ def step(files, session, task, monkeypatch):  # noqa: F811
     assert found.definition.documents == PAPERS
     found.status, found.completed_at, found.completed_by = TaskStatus.NOT_STARTED, None, None
     found.submitted_at = None
+    found.assignment.papers_notice_at = datetime.now(UTC)
     session.commit()
     return found
 

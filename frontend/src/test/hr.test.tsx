@@ -798,6 +798,43 @@ test("HR reads what managers wrote after 90 days, by department", async () => {
   expect(within(done).queryByRole("button")).toBeNull();
 });
 
+const companySettings = {
+  keep_papers_days: 90,
+  stores_files: true,
+  can_change: true,
+  leaving: [{ assignment_id: "a1", full_name: "Sneha Iyer", papers: 3, deletes_on: "2026-01-22", removed: false }],
+};
+
+test("HR shortens the time documents are kept, and keeps one person's longer", async () => {
+  const { user, calls } = open("/hr/settings", {
+    ...routes,
+    "GET /hr/settings": companySettings,
+    "POST /hr/settings/papers": { id: "s", status: "saved" },
+    "POST /hr/joiners/a1/keep-papers": { id: "a1", status: "kept" },
+  });
+  expect(await screen.findByText(/3 documents, deleted on/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Delete them after" }), "30");
+  expect(screen.getByRole("status")).toHaveTextContent("cannot be brought back");
+  await user.click(screen.getByRole("button", { name: "Yes, delete them sooner" }));
+  await user.click(screen.getByRole("button", { name: "Keep Sneha Iyer's documents longer" }));
+  fireEvent.change(screen.getByLabelText("Keep until"), { target: { value: "2027-05-01" } });
+  await user.type(screen.getByLabelText(/Why/), "An open question");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls("POST")).toHaveLength(2));
+  expect(calls("POST").map(([, o]) => JSON.parse(o.body as string))).toEqual([
+    { days: 30 },
+    { until: "2027-05-01", reason: "An open question" },
+  ]);
+});
+
+test("the sample account looks at the settings and cannot change them", async () => {
+  open("/hr/settings", { ...routes, "GET /hr/settings": { ...companySettings, can_change: false } });
+  expect(await screen.findByText(/needs an HR account with its own password/)).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Delete them after" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: /longer/ })).toBeNull();
+});
+
 test("candidates can be filtered and opened", async () => {
   const { user, calls } = open("/joiners", {
     ...routes,
@@ -898,7 +935,7 @@ test("the menu has one count, and HR can write to a manager from To do", async (
   // One private item, one card, one failed sign-up and one late step.
   const menu = within(await screen.findByRole("navigation", { name: "Main" }));
   expect(await menu.findByRole("link", { name: /^To do ?4$/ })).toBeVisible();
-  expect(menu.getAllByRole("link")).toHaveLength(5);
+  expect(menu.getAllByRole("link")).toHaveLength(6);
   await user.click(screen.getByRole("button", { name: "Write a message" }));
   await user.selectOptions(await screen.findByLabelText(/^Manager/), "m1");
   await user.type(screen.getByLabelText("Note to Ananya Sharma"), "Thank you");

@@ -9,6 +9,7 @@ import type {
   BuddyOption,
   BuddyThread,
   CompanyDocument,
+  CompanySettings,
   DemoOptions,
   Escalation,
   Guide,
@@ -117,6 +118,7 @@ export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
   usePage<HrJoiner>("/hr/joiners", filters, offset);
 export const useReviewResults = (filters: Record<string, string>, offset: number) =>
   usePage<ReviewRow>("/hr/reviews", filters, offset);
+export const useCompanySettings = () => useData<CompanySettings>("/hr/settings");
 export const useRemovedPeople = (offset: number) =>
   usePage<RemovedJoiner>("/hr/joiners/removed", {}, offset);
 export const useWork = (filters: Record<string, string>, offset = 0) =>

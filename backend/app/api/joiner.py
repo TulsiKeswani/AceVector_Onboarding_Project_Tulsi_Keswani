@@ -10,6 +10,7 @@ from app.schemas.joiner import (
     HrMessageIn,
     JourneyOut,
     NewItemOut,
+    PapersNoticeIn,
     QuestionIn,
     ResourceOut,
     SeenSection,
@@ -17,7 +18,7 @@ from app.schemas.joiner import (
     SurveyIn,
     SurveyOut,
 )
-from app.services import buddy, news, support, surveys
+from app.services import buddy, news, papers, support, surveys
 from app.services.journey import build_journey
 
 router = APIRouter(prefix="/me", tags=["new joiner"])
@@ -26,6 +27,13 @@ router = APIRouter(prefix="/me", tags=["new joiner"])
 @router.get("/journey")
 def journey(session: DbSession, actor: CurrentActor, settings: AppSettings) -> Envelope[JourneyOut]:
     return ok(build_journey(session, actor, settings.today()))
+
+
+@router.post("/papers-notice")
+def read_papers_notice(body: PapersNoticeIn, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(body, lambda: papers.read_notice(change.session, change.actor, body.keep_days))
+    )
 
 
 @router.get("/new")

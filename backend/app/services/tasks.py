@@ -70,7 +70,7 @@ def _papers_are_in(task: TaskInstance) -> bool:
     needed = task.definition.documents
     if not needed or not get_settings().can_store_files:
         return False
-    sent = {d.name for d in task.documents}
+    sent = {d.name for d in task.documents if d.deleted_at is None}
     missing = [name for name in needed if name not in sent]
     if missing:
         raise InvalidRequestError(f"Please upload these first: {', '.join(missing)}.")

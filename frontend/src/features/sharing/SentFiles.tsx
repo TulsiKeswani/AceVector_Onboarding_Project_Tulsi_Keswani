@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { useChange } from "../../api/hooks";
 import type { SentFile } from "../../api/types";
-import { fileSize } from "../../components/format";
+import { dayOf, fileSize } from "../../components/format";
 import { useToast } from "../../components/Toast";
 
 function OpenFile({ item }: { item: SentFile }) {
@@ -48,10 +48,16 @@ export function SentFiles({ items, canRemove, showName }: {
         <li key={item.id} className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             {showName && item.name && <p className="text-sm font-medium">{item.name}</p>}
-            <OpenFile item={item} />
-            <p className="pl-6 text-sm text-muted">{fileSize(item.size_bytes)}</p>
+            {item.deleted_at ? (
+              <p className="text-sm text-muted">Received. File deleted on {dayOf(item.deleted_at)}.</p>
+            ) : (
+              <>
+                <OpenFile item={item} />
+                <p className="pl-6 text-sm text-muted">{fileSize(item.size_bytes)}</p>
+              </>
+            )}
           </div>
-          {canRemove && (
+          {canRemove && !item.deleted_at && (
             <button
               type="button"
               aria-label={`Remove ${item.file_name}`}

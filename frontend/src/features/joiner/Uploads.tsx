@@ -1,15 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Lock } from "lucide-react";
 
+import { useJourney } from "../../api/hooks";
 import type { Task } from "../../api/types";
 import { useToast } from "../../components/Toast";
 import { Section } from "../../components/ui";
 import { PickFile } from "../sharing/PickFile";
 import { SentFiles } from "../sharing/SentFiles";
+import { PapersNotice } from "./PapersNotice";
 
 /** Papers this step still needs, by name. */
 export const missingPapers = (task: Task) =>
-  task.documents_needed.filter((name) => !task.documents.some((file) => file.name === name));
+  task.documents_needed.filter((name) => !task.documents.some((file) => file.name === name && !file.deleted_at));
 
 function AddPaper({ taskId, name, again }: { taskId: string; name: string | null; again: boolean }) {
   const queries = useQueryClient();
@@ -31,6 +33,7 @@ function AddPaper({ taskId, name, again }: { taskId: string; name: string | null
 
 /** What the joiner has to upload for this step, or may add to it. */
 export function Uploads({ task, sample }: { task: Task; sample: boolean }) {
+  const notice = useJourney().data?.papers;
   const { documents_needed: needed, documents: files, can_add_files: open } = task;
   if (!open && files.length === 0) {
     return needed.length === 0 || task.status === "completed" ? null : (
@@ -63,6 +66,14 @@ export function Uploads({ task, sample }: { task: Task; sample: boolean }) {
           ? "This is a shared sample account that anyone can open. Do not upload real documents here."
           : `Only you and ${checker} can open these. A PDF or a clear photo is fine, up to 10 MB each.`}
       </p>
+      {open && !sample && (
+        <p className="mb-3 text-sm text-muted">Any ID works. For Aadhaar, upload the masked version.</p>
+      )}
+      {open && notice && !notice.read && (
+        <div className="mb-3">
+          <PapersNotice keepDays={notice.keep_days} checker={checker} />
+        </div>
+      )}
       <ul className="divide-y divide-line rounded-lg border border-line">
         {needed.map((name) => {
           const own = files.filter((file) => file.name === name);
@@ -79,7 +90,7 @@ export function Uploads({ task, sample }: { task: Task; sample: boolean }) {
                   <p className="text-sm text-muted">Not uploaded yet</p>
                 )}
               </div>
-              {open && <AddPaper taskId={task.id} name={name} again={own.length > 0} />}
+              {open && notice?.read && <AddPaper taskId={task.id} name={name} again={own.length > 0} />}
             </li>
           );
         })}

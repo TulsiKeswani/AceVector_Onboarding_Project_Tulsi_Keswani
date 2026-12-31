@@ -239,6 +239,10 @@ class OnboardingAssignment(RecordMixin, Base):
     # When and why HR took them out of onboarding.
     removed_at: Mapped[datetime | None]
     removal_reason: Mapped[str | None] = mapped_column(String(500))
+    # When the joiner read how the papers they upload are used.
+    papers_notice_at: Mapped[datetime | None]
+    # HR needs the papers until this day, however short the usual time is.
+    keep_papers_until: Mapped[date | None]
     # When the joiner last looked at each part, to show what has arrived since.
     manager_seen_at: Mapped[datetime | None]
     buddy_seen_at: Mapped[datetime | None]
@@ -339,7 +343,9 @@ class TaskInstance(RecordMixin, Base):
     assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
     definition: Mapped[TemplateTask] = relationship()
     shared: Mapped[list["SharedItem"]] = relationship(order_by="SharedItem.created_at")
-    documents: Mapped[list["JoinerDocument"]] = relationship(order_by="JoinerDocument.created_at")
+    documents: Mapped[list["JoinerDocument"]] = relationship(
+        order_by="JoinerDocument.created_at", back_populates="task"
+    )
 
 
 class JoinerDocument(RecordMixin, Base):
@@ -355,6 +361,25 @@ class JoinerDocument(RecordMixin, Base):
     file_name: Mapped[str] = mapped_column(String(200))
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int]
+    # The file is gone, and this row stays as the record that it was received.
+    deleted_at: Mapped[datetime | None]
+
+    task: Mapped[TaskInstance] = relationship(back_populates="documents")
+
+
+class CompanySettings(Base):
+    """One row with what HR has decided for everyone."""
+
+    __tablename__ = "company_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="one_row"),
+        CheckConstraint("keep_papers_days IN (30, 90, 180)", name="keep_papers_days"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Days after onboarding ends before the joiner's papers are deleted.
+    keep_papers_days: Mapped[int] = mapped_column(server_default=text("90"))
+    papers_changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class SharedItem(RecordMixin, Base):

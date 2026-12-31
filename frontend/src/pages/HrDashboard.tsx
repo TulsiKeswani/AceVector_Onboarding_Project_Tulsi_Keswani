@@ -5,6 +5,7 @@ import {
   FlaskConical,
   House,
   ListTodo,
+  Settings,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
 import { RemovedPeople } from "../features/hr/RemovedPeople";
 import { ReviewResults } from "../features/hr/ReviewResults";
+import { SettingsView } from "../features/hr/SettingsView";
 import { StepsView } from "../features/hr/StepsView";
 import { ToDoView } from "../features/hr/ToDoView";
 import { hrStops } from "../features/hr/tourStops";
@@ -94,6 +96,7 @@ export function HrDashboard({ me }: { me: Me }) {
       icon: FileStack,
       count: plans.data?.filter((t) => ["returned", "declined"].includes(t.status)).length,
     },
+    { to: "/hr/settings", label: "Settings", icon: Settings },
   ];
   const homeActions = (
     <>
@@ -132,6 +135,7 @@ export function HrDashboard({ me }: { me: Me }) {
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
         <Route path="/hr/to-do" element={<ToDoView onOpen={open} />} />
         <Route path="/hr/steps" element={<StepsView onOpen={open} />} />
+        <Route path="/hr/settings" element={<SettingsView />} />
         <Route path="/hr/templates" element={<TemplatesView />} />
         <Route path="*" element={<OldAddress />} />
       </Routes>

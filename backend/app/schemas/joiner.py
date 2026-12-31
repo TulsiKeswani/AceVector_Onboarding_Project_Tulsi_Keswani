@@ -86,6 +86,8 @@ class DocumentOut(BaseModel):
     file_name: str
     size_bytes: int
     created_at: datetime
+    # The file itself is gone. This row says that it was received.
+    deleted_at: datetime | None
 
 
 class SubmissionOut(BaseModel):
@@ -215,6 +217,18 @@ class MeetingOut(BaseModel):
     waiting_for: str | None = None
 
 
+class PapersNoticeOut(BaseModel):
+    """What the joiner is told before they upload the first paper."""
+
+    read: bool
+    # Days after onboarding ends before the files are deleted.
+    keep_days: int
+
+
+class PapersNoticeIn(RequestModel):
+    keep_days: int
+
+
 class JourneyOut(BaseModel):
     full_name: str
     designation: str
@@ -230,6 +244,7 @@ class JourneyOut(BaseModel):
     phases: list[PhaseProgressOut]
     focus: FocusOut
     meetings: list[MeetingOut]
+    papers: PapersNoticeOut
     tasks: list[TaskOut]
 
 

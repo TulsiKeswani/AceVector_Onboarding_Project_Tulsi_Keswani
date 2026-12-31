@@ -70,6 +70,8 @@ export interface SentFile {
   file_name: string;
   size_bytes: number;
   created_at: string;
+  /** The file is gone. The record that it was received stays. */
+  deleted_at: string | null;
 }
 
 /** A file or link given to one joiner. */
@@ -193,6 +195,8 @@ export interface Journey {
   focus: { title: string; message: string; task_id: string | null };
   /** Soonest first. */
   meetings: Meeting[];
+  /** What is told before the first upload, and whether it was read. */
+  papers: { read: boolean; keep_days: number };
   tasks: Task[];
 }
 
@@ -1046,6 +1050,22 @@ export interface ReviewRow {
 export interface Reviews {
   people: ReviewRow[];
   next: { full_name: string; opens_on: string } | null;
+}
+
+export interface PapersLeaving {
+  assignment_id: string;
+  full_name: string;
+  papers: number;
+  deletes_on: string;
+  removed: boolean;
+}
+
+export interface CompanySettings {
+  keep_papers_days: number;
+  stores_files: boolean;
+  /** False for the sample account, which anyone may open. */
+  can_change: boolean;
+  leaving: PapersLeaving[];
 }
 
 /** HR's first page. */

@@ -707,6 +707,34 @@ class InviteEmailOut(BaseModel):
     message: str
 
 
+class PapersLeavingOut(BaseModel):
+    """Someone whose joining papers are about to be deleted."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    papers: int
+    deletes_on: date
+    # They were taken out of onboarding, so they have no page of their own.
+    removed: bool
+
+
+class CompanySettingsOut(BaseModel):
+    keep_papers_days: int
+    stores_files: bool
+    # False for the sample account, which anyone may open.
+    can_change: bool
+    # In the next 7 days.
+    leaving: list[PapersLeavingOut]
+
+
+class KeepPapersTimeIn(RequestModel):
+    days: Literal[30, 90, 180]
+
+
+class KeepPapersIn(Reason):
+    until: date
+
+
 class RemovedJoinerOut(BaseModel):
     assignment_id: uuid.UUID
     full_name: str
