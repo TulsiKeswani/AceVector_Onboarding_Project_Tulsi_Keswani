@@ -59,6 +59,8 @@ from app.schemas.hr import (
     PhotoIn,
     PlanWriterOut,
     PrivateMessageOut,
+    RemovalIn,
+    RemovedJoinerOut,
     ResolutionIn,
     SentMessageOut,
     Stage,
@@ -77,6 +79,7 @@ from app.services import (
     organisation,
     people_ops,
     photos,
+    removal,
     samples,
     support,
     template_drafts,
@@ -174,6 +177,31 @@ def add_joiner(
     return ok(Saved(id=saved.id, status=f"invite_{status.value}"))
 
 
+@router.get("/joiners/removed")
+def removed_joiners(
+    session: DbSession, limit: Limit = 20, offset: Offset = 0
+) -> Envelope[list[RemovedJoinerOut]]:
+    return ok(*removal.list_removed(session, limit, offset))
+
+
+@router.post("/joiners/{assignment_id}/remove")
+def remove_joiner(assignment_id: uuid.UUID, body: RemovalIn, change: Change) -> Envelope[Saved]:
+    """Stops their access and closes what is open. Nothing is deleted."""
+    return ok(
+        change.run(
+            body,
+            lambda: removal.remove(change.session, change.actor, assignment_id, body.reason),
+        )
+    )
+
+
+@router.post("/joiners/{assignment_id}/restore")
+def restore_joiner(assignment_id: uuid.UUID, change: Change) -> Envelope[Saved]:
+    return ok(
+        change.run(None, lambda: removal.restore(change.session, change.actor, assignment_id))
+    )
+
+
 @router.get("/joiners/{assignment_id}")
 def joiner(
     assignment_id: uuid.UUID, session: DbSession, actor: CurrentActor, settings: AppSettings
@@ -211,7 +239,7 @@ def email_invite(
     settings: AppSettings,
     mailer: AppMailer,
 ) -> Envelope[InviteEmailOut]:
-    """Emails a new sign-up link. The earlier link stops working."""
+    """Emails a new link to set a password. The earlier link stops working."""
     organisation.one_joiner(session, actor, assignment_id)
     _count_email(actor, assignment_id)
     return ok(invites.email_link(session, actor, assignment_id, mailer, settings))

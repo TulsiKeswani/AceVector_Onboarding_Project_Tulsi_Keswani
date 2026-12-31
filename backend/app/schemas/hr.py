@@ -707,6 +707,16 @@ class InviteEmailOut(BaseModel):
     message: str
 
 
+class RemovedJoinerOut(BaseModel):
+    assignment_id: uuid.UUID
+    full_name: str
+    email: str
+    designation: str
+    department: str
+    removed_at: datetime
+    reason: str
+
+
 Phone = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^\+?[0-9][0-9 ()-]{5,17}[0-9]$")
 ]
@@ -724,6 +734,10 @@ class NewJoinerIn(RequestModel):
     buddy_id: uuid.UUID | None = None
     phone: Phone | None = None
     send_invite: bool = True
+
+
+class RemovalIn(Reason):
+    pass
 
 
 class OwnersIn(Reason):

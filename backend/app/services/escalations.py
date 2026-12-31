@@ -29,6 +29,7 @@ from app.models import (
     User,
 )
 from app.models.enums import (
+    AssignmentStatus,
     DelayCause,
     EscalationKind,
     EscalationStatus,
@@ -508,7 +509,10 @@ def visible(actor: Actor) -> Select[Escalation]:
     return (
         select(Escalation)
         .join(OnboardingAssignment, OnboardingAssignment.id == Escalation.assignment_id)
-        .where(OnboardingAssignment.employee_id != actor.id)
+        .where(
+            OnboardingAssignment.employee_id != actor.id,
+            OnboardingAssignment.status == AssignmentStatus.ACTIVE,
+        )
     )
 
 

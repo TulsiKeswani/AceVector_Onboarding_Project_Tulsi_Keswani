@@ -787,6 +787,16 @@ export interface LateStep {
   messaged_at: string | null;
 }
 
+export interface RemovedJoiner {
+  assignment_id: string;
+  full_name: string;
+  email: string;
+  designation: string;
+  department: string;
+  removed_at: string;
+  reason: string;
+}
+
 export interface HrJoinerDetail extends HrJoiner {
   /** What the manager gave them, newest first. */
   can_share_files: boolean;

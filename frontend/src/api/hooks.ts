@@ -27,6 +27,7 @@ import type {
   NewItem,
   Overview,
   PlanWriter,
+  RemovedJoiner,
   Resource,
   SampleAccount,
   Saved,
@@ -111,6 +112,8 @@ export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
 export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
   usePage<HrJoiner>("/hr/joiners", filters, offset);
+export const useRemovedPeople = (offset: number) =>
+  usePage<RemovedJoiner>("/hr/joiners/removed", {}, offset);
 export const useWork = (filters: Record<string, string>, offset = 0) =>
   usePage<WorkItem>("/hr/work", filters, offset);
 /** What HR has to send, one card for each person. */

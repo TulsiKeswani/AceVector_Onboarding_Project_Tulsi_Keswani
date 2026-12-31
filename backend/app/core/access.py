@@ -8,7 +8,7 @@ from sqlalchemy import Select, false, or_, select
 
 from app.core.errors import ForbiddenError
 from app.models import OnboardingAssignment, SharedItem, TaskInstance, TemplateTask, User
-from app.models.enums import TaskParty, TaskStatus, UserRole
+from app.models.enums import AssignmentStatus, TaskParty, TaskStatus, UserRole
 from app.services.progress import awaits_session, confirmed_by, session_is_ahead, waiting_on
 
 
@@ -75,6 +75,8 @@ def relationship_to(actor: Actor, assignment: OnboardingAssignment) -> Relations
 
     JOINER is checked first so nobody gains HR or manager powers over their own onboarding.
     """
+    if assignment.status == AssignmentStatus.REMOVED:
+        return None  # Nobody can open anything of someone whom HR has removed.
     if actor.id == assignment.employee_id:
         return Relationship.JOINER
     if actor.id == assignment.manager_id and actor.role == UserRole.MANAGER:
@@ -95,7 +97,9 @@ def access_level(actor: Actor, assignment: OnboardingAssignment, area: DataArea)
 
 def visible_assignments(actor: Actor) -> Select[OnboardingAssignment]:
     """Base query for every joiner list, so scoping happens in the database."""
-    query = select(OnboardingAssignment)
+    query = select(OnboardingAssignment).where(
+        OnboardingAssignment.status != AssignmentStatus.REMOVED
+    )
     if actor.role == UserRole.HR:
         return query
     scopes = [

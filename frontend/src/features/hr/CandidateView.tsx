@@ -25,7 +25,14 @@ import { Progress } from "../staff/Progress";
 import { Signals } from "../staff/Signals";
 import { SharedList } from "../sharing/SharedList";
 import { StaffTask } from "../staff/StaffTask";
-import { DraftEscalation, Reassign, SwitchTemplate, WelcomeEmail } from "./CandidateActions";
+import {
+  DraftEscalation,
+  NewPasswordLink,
+  Reassign,
+  RemoveJoiner,
+  SwitchTemplate,
+  WelcomeEmail,
+} from "./CandidateActions";
 import { CandidatePhoto } from "./CandidatePhoto";
 import { ConfidentialAnswerButton } from "./ConfidentialAnswer";
 import { EscalationItem } from "./EscalationItem";
@@ -55,6 +62,8 @@ const actions = {
   escalate: DraftEscalation,
   reassign: Reassign,
   template: SwitchTemplate,
+  password: NewPasswordLink,
+  remove: RemoveJoiner,
 };
 type Action = keyof typeof actions;
 
@@ -127,6 +136,14 @@ function Header({ joiner }: { joiner: HrJoinerDetail }) {
         </Button>
         <Button look="secondary" onClick={() => setAction("template")}>
           Switch role plan
+        </Button>
+        {joiner.invite_status === "activated" && (
+          <Button look="secondary" onClick={() => setAction("password")}>
+            Send new password link
+          </Button>
+        )}
+        <Button look="quiet" onClick={() => setAction("remove")}>
+          Remove
         </Button>
       </div>
       {Panel && <Panel joiner={joiner} onClose={() => setAction(null)} />}

@@ -36,6 +36,8 @@ class TaskStatus(StrEnum):
 class AssignmentStatus(StrEnum):
     ACTIVE = "active"
     COMPLETED = "completed"
+    # HR took them out of onboarding. Kept on record, and nobody has access any more.
+    REMOVED = "removed"
 
 
 class ResourceKind(StrEnum):

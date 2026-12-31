@@ -235,6 +235,9 @@ class OnboardingAssignment(RecordMixin, Base):
     status: Mapped[AssignmentStatus] = mapped_column(
         enum_type(AssignmentStatus, "status"), default=AssignmentStatus.ACTIVE
     )
+    # When and why HR took them out of onboarding.
+    removed_at: Mapped[datetime | None]
+    removal_reason: Mapped[str | None] = mapped_column(String(500))
     # When the joiner last looked at each part, to show what has arrived since.
     manager_seen_at: Mapped[datetime | None]
     buddy_seen_at: Mapped[datetime | None]

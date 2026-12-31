@@ -223,11 +223,16 @@ export function CandidatesView() {
           </>
         )}
       </Loaded>
-      {filtered && (
-        <Button look="quiet" onClick={clear}>
-          Clear filters
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {filtered && (
+          <Button look="quiet" onClick={clear}>
+            Clear filters
+          </Button>
+        )}
+        <Link to="/hr/candidates/removed" className="ml-auto text-sm font-medium text-brand underline">
+          Removed people
+        </Link>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { api } from "../../api/client";
 import { useChange, useHrOptions } from "../../api/hooks";
@@ -302,6 +303,65 @@ export function Reassign({ joiner, onClose }: Props) {
           );
         }}
       </Loaded>
+    </Drawer>
+  );
+}
+
+/** For someone who already has a password and cannot get in. */
+export function NewPasswordLink({ joiner, onClose }: Props) {
+  const toast = useToast();
+  const email = useMutation({
+    mutationFn: () => api.post<InviteEmail>(`/hr/joiners/${joiner.assignment_id}/invite-email`),
+    onSuccess: ({ status, message }) => {
+      toast(message, status === "sent" ? "success" : "error");
+      if (status === "sent") onClose();
+    },
+    onError: (error) => toast(error.message, "error"),
+  });
+  return (
+    <Drawer title="Send a new password link" onClose={onClose}>
+      <p>
+        We email {joiner.email} a private link to choose a new password. It works once, for 48 hours.
+      </p>
+      <p className="text-muted">Their old password works until they choose a new one.</p>
+      <Button busy={email.isPending} onClick={() => email.mutate()}>
+        Send link
+      </Button>
+    </Drawer>
+  );
+}
+
+export function RemoveJoiner({ joiner, onClose }: Props) {
+  const change = useChange();
+  const navigate = useNavigate();
+  const [reason, setReason] = useState("");
+  const name = firstName(joiner.full_name);
+  return (
+    <Drawer title={`Remove ${joiner.full_name}`} onClose={onClose}>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>{name} cannot sign in any more, from this moment.</li>
+        <li>They leave every list, and open messages and calls about them are closed.</li>
+        <li>Their record is kept. You can restore them under Candidates, Removed people.</li>
+      </ul>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          change.save(
+            {
+              path: `/hr/joiners/${joiner.assignment_id}/remove`,
+              body: { reason },
+              success: `${joiner.full_name} was removed`,
+            },
+            () => navigate("/hr/candidates"),
+          );
+        }}
+      >
+        <ReasonField value={reason} onChange={setReason} />
+        <Button type="submit" look="accent" busy={change.isPending} disabled={!reason.trim()}>
+          Remove {name}
+        </Button>
+      </form>
     </Drawer>
   );
 }

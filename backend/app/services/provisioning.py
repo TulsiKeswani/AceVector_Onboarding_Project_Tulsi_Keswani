@@ -16,6 +16,10 @@ from app.services import audit
 from app.services.progress import due_date_for
 from app.services.team import can_be_buddy
 
+REMOVED_EARLIER = (
+    "Someone with this email was removed earlier. Restore them under Candidates, Removed people."
+)
+
 
 @dataclass(frozen=True)
 class NewJoiner:
@@ -61,7 +65,12 @@ def provision_all(
         )
     }
     emails = [j.email.strip().lower() for j in joiners]
-    known = set(session.scalars(select(User.email).where(User.email.in_(emails))))
+    known = {
+        email: is_active
+        for email, is_active in session.execute(
+            select(User.email, User.is_active).where(User.email.in_(emails))
+        )
+    }
     managers: dict[tuple[uuid.UUID, uuid.UUID], User] = {}
 
     assignments = []
@@ -79,6 +88,8 @@ def provision_all(
                 managers[pair] = active_manager(session, *pair)
             if joiner.buddy_id is not None and not can_be_buddy(session, joiner.buddy_id):
                 raise InvalidRequestError("Choose an active employee who has finished onboarding.")
+            if known.get(email) is False:
+                raise InvalidRequestError(REMOVED_EARLIER)
             if email in known:
                 raise InvalidRequestError("Someone with this email already exists.")
         except InvalidRequestError as error:
@@ -86,7 +97,7 @@ def provision_all(
                 raise
             name = joiner.full_name.strip()
             raise InvalidRequestError(f"Nobody was added. {name}: {error}") from error
-        known.add(email)
+        known[email] = True
         assignments.append(_plan(joiner, email, template, managers[pair]))
 
     session.add_all(assignments)

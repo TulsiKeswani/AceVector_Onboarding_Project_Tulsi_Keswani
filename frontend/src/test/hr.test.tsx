@@ -936,6 +936,41 @@ test("a failed welcome email can be sent again, or replaced by a link", async ()
   expect(link).toHaveValue(`${window.location.origin}/welcome#secret-token`);
 });
 
+test("removing someone needs a reason, and they can be restored", async () => {
+  const gone = {
+    assignment_id: "a1", full_name: "Sneha Iyer", email: "sneha.iyer@example.com",
+    designation: "People Operations Associate", department: "HR",
+    removed_at: "2026-01-20T10:00:00Z", reason: "Offer withdrawn",
+  };
+  const { user, calls } = open("/hr/candidates/a1", {
+    ...routes,
+    "POST /hr/joiners/a1/remove": { id: "a1", status: "removed" },
+    "GET /hr/joiners/removed?limit=20&offset=0": [gone],
+    "POST /hr/joiners/a1/restore": { id: "a1", status: "restored" },
+  });
+  await user.click(await screen.findByRole("button", { name: "Remove" }));
+  expect(screen.getByRole("button", { name: "Remove Sneha" })).toBeDisabled();
+  await user.type(screen.getByLabelText(/^Why/), "Offer withdrawn");
+  await user.click(screen.getByRole("button", { name: "Remove Sneha" }));
+  expect(await screen.findByRole("heading", { name: "Candidates" })).toBeVisible();
+  expect(sentBody(calls("POST")[0]!)).toEqual({ reason: "Offer withdrawn" });
+  await user.click(await screen.findByRole("link", { name: "Removed people" }));
+  await user.click(await screen.findByRole("button", { name: "Restore Sneha Iyer" }));
+  expect(await screen.findByText("Sneha Iyer is back in Candidates")).toBeVisible();
+});
+
+test("someone with an account can be sent a new password link, never shown to HR", async () => {
+  const { user } = open("/hr/candidates/a1", {
+    ...routes,
+    "GET /hr/joiners/a1": { ...detail, invite_status: "activated", can_sign_in: true },
+    "POST /hr/joiners/a1/invite-email": { status: "sent", message: "The email is on its way." },
+  });
+  await user.click(await screen.findByRole("button", { name: "Send new password link" }));
+  expect(screen.queryByRole("button", { name: "Create sign-up link" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Send link" }));
+  expect(await screen.findByText("The email is on its way.")).toBeVisible();
+});
+
 test("private answers stay private, and opening a confidential one needs a second step", async () => {
   const { user, calls } = open("/hr/candidates/a1?tab=feedback", {
     ...routes,
@@ -1078,6 +1113,12 @@ test("a sign-up link sets the first password and opens the plan", async () => {
     token: "secret-token",
     password: "a-long-new-password",
   });
+});
+
+test("a new password link says what happens to the old one", async () => {
+  open("/welcome?reset#secret-token", { "GET /auth/me": () => reply("Please sign in.", 401) });
+  expect(await screen.findByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  expect(screen.getByText(/Your old password stops working/)).toBeVisible();
 });
 
 test("a sign-up link without its code explains what to do", async () => {

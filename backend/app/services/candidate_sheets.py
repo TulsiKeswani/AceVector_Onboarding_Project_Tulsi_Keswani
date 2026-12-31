@@ -25,7 +25,7 @@ from app.schemas.sheets import (
 from app.services import audit
 from app.services.matching import best_match
 from app.services.people_ops import CATCH_UP, check_joining_date
-from app.services.provisioning import NewJoiner, provision_all
+from app.services.provisioning import REMOVED_EARLIER, NewJoiner, provision_all
 from app.services.sheets import clean
 
 # Sample accounts are open to everyone, so they can only add a few at a time.
@@ -75,12 +75,17 @@ def check(session: Session, actor: Actor, body: CheckSheetIn) -> CheckedSheetOut
         )
     )
     emails = {clean(p.email).lower() for p in body.people}
-    known = set(session.scalars(select(User.email).where(User.email.in_(emails))))
+    known = {
+        email: is_active
+        for email, is_active in session.execute(
+            select(User.email, User.is_active).where(User.email.in_(emails))
+        )
+    }
     roles, places = [t.designation for t in templates], [d.name for d in departments]
 
     def one(person: SheetPersonIn) -> CheckedPersonOut:
         name, email = clean(person.full_name), clean(person.email).lower()
-        already = email in known
+        already = known.get(email) is True
         template, template_match = best_match(person.role, roles)
         place, department_match = best_match(person.department, places, shortened=True)
         department_id = None if place is None else departments[place].id
@@ -96,7 +101,11 @@ def check(session: Session, actor: Actor, body: CheckSheetIn) -> CheckedSheetOut
             role=person.role,
             department=person.department,
             already_added=already,
-            problem=None if already else _problem(name, email),
+            problem=None
+            if already
+            else REMOVED_EARLIER
+            if email in known
+            else _problem(name, email),
             template_key=None if template is None else templates[template].key,
             template_match=template_match,
             department_id=department_id,

@@ -27,6 +27,7 @@ import { peopleNeeds } from "../features/hr/NeedRow";
 import { NewCandidate } from "../features/hr/NewCandidate";
 import { CandidateSheet } from "../features/hr/sheet/CandidateSheet";
 import { TemplatesView } from "../features/hr/TemplatesView";
+import { RemovedPeople } from "../features/hr/RemovedPeople";
 import { StepsView } from "../features/hr/StepsView";
 import { ToDoView } from "../features/hr/ToDoView";
 import { hrStops } from "../features/hr/tourStops";
@@ -127,6 +128,7 @@ export function HrDashboard({ me }: { me: Me }) {
         <Route path="/hr/candidates/progress" element={<CandidateProgress />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />
         <Route path="/hr/candidates/sheet" element={<CandidateSheet />} />
+        <Route path="/hr/candidates/removed" element={<RemovedPeople />} />
         <Route path="/hr/candidates/:id" element={<CandidateView />} />
         <Route path="/hr/to-do" element={<ToDoView onOpen={open} />} />
         <Route path="/hr/steps" element={<StepsView onOpen={open} />} />
