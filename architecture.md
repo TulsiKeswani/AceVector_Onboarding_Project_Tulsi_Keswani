@@ -83,6 +83,9 @@ acevector-onboarding/
 - **`template_files`:** Files added to a plan once, for every joiner who gets the step. Open to HR, whoever writes a plan with it, and a joiner and manager whose own plan has it. Deleted with a discarded draft.
 - **`company_documents`:** Links and files that HR adds once for every role: `title` (unique), `step_key` (the shared step it belongs to, or empty), and either `url` or the private `storage_key` with name, type and size, and who changed it last. Every joiner has them under Resources. They also show on the step in plans that began after the document was added, so a running plan is not changed. Only HR adds, replaces or removes one, which is audited; anyone signed in can open one.
 - **`joiner_documents`:** Files the joiner uploaded for a step: `task_id`, `name` (which of the papers in `template_tasks.documents` it is), the private `storage_key`, file name, type and size. Open to the joiner, and to the accountable person once the step is sent. Opening one is audited; file names are never logged.
+  After the keeping time the file is deleted and `deleted_at` is set. The row stays as the record that it was received.
+- **`company_settings`:** One row: `keep_papers_days` (30, 90 or 180), `papers_changed_at` and `daily_emails`.
+- **`daily_emails`:** `user_id` and `day`, so nobody gets two reminders on one day.
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
 - **`risk_alerts`:** At most one active alert per joiner, listing every signal (`severity`, `signals_json`, `ai_summary`, `status`: `open` | `support_sent` | `resolved`, `resolution_note`).
@@ -168,6 +171,7 @@ HR can add or edit a step. This saves a new version of the template for people a
 - Validate `evidence_ids` against IDs actually fetched for the caller's RBAC scope (prevents cross-tenant data leakage in prompts).
 - For common questions, `ai/lookup.py` works out the complete answer from the records. It is given to the model, and a reply that omits or contradicts any of it is rejected.
 - On any failed check, the next provider is asked before rules answer.
+  Before that, the same model gets one chance to correct its draft, and is told what was wrong. `python -m app.measure_ai` counts on invented cases how many answers can be used.
 - On schema failure, timeout, rate limit (`429`), or missing API key, return the deterministic rule-based summary with `source: "fallback"` and `degraded: true`.
 
 ---
@@ -178,6 +182,10 @@ HR can add or edit a step. This saves a new version of the template for people a
 - **Survey Privacy Guardrail:** In small cohorts/departments, aggregate ratings and redact/suppress identifying raw survey text where applicable.
 - **Immutable Audit Trail:** Log who changed what, when, and why (especially status overrides, due-date extensions, interventions, and HR shared notes).
 - **Operational Hygiene:** Startup env validation (`BaseSettings`), security headers, CORS allowlist, rate limiting on auth/AI routes, and no secrets or raw prompts/PII logged at `INFO`.
+- **Sign-out:** Signing out ends that session on the server too, so a copied cookie stops working.
+- **Files:** Locked with AES-256-GCM (`DOCUMENT_KEY`) before they are stored. Without the key nobody can open them, so keep a safe copy of it. Deleting a file also deletes its older versions.
+- **Joining papers:** The notice is enforced by the API. Files go after the keeping time, never before HR has checked them, and never sooner than 7 days after HR shortens the time.
+- **Daily work:** After 9:00 the app deletes old papers and, on weekdays, sends the reminder emails if HR turned them on. It runs inside the API, so on a free server it waits until the server is awake.
 
 ---
 
@@ -274,6 +282,7 @@ These are starting values chosen for the prototype, not validated predictions. R
 | Alert fatigue | One active alert per joiner; a resolved alert returns within 7 days only if a new signal appears |
 | Two people update a task at once | The row is locked and its current state rechecked before changing |
 | Double clicks and retries | `idempotency_keys`, plus unique constraints |
+| Slow HR pages in a big company | `services/kept_pages.py` keeps each page until `audit_logs` or `idempotency_keys` grows. From 300 joiners, other people's changes may take 30 seconds to show; one's own show at once |
 | Slow dashboards from per-joiner queries | Joiners' tasks loaded in one batch; indexes on manager, buddy, status and due date |
 | AI slow, limited or down | Rules calculate all status; AI only explains it, so dashboards never wait for AI |
 | No buddy assigned | Shown as a coverage gap; buddy tasks then wait on the manager |

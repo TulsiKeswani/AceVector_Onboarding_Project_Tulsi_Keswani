@@ -40,6 +40,8 @@ Some steps ask the joiner for papers. *Joining Documentation* asks for identity 
 
 Sample accounts are shared, so do not upload real documents with them.
 
+Files are locked before they are stored. The key is `DOCUMENT_KEY`; Render makes one by itself. Keep a safe copy: if it is lost or changed, the files saved with it cannot be opened.
+
 ## Demo settings
 
 - `DEMO_SIGN_IN=true` lets anyone open a sample joiner, manager, HR or buddy account without a password. Keep it off where real people's data is stored.
