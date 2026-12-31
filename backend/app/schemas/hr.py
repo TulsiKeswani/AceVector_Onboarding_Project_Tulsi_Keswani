@@ -280,6 +280,7 @@ class EscalationOut(BaseModel):
     confidential: bool
     send_to: TaskParty
     send_to_name: str
+    receiver_id: uuid.UUID | None
     reason: str
     message: str
     tasks: list[str]
@@ -355,6 +356,8 @@ class HrJoinerDetailOut(HrJoinerOut):
     call: HrCallOut | None
     check_ins: list[HrCheckInOut]
     escalations: list[EscalationOut]
+    # What waits to be sent about them, as one message for each person.
+    messages: list["MessageCardOut"]
     can_write_to: list[RecipientOut]
     tasks: list[TaskOut]
     # Mandatory steps first, then the latest.
@@ -382,19 +385,67 @@ class WorkItemOut(BaseModel):
     reminded_at: datetime | None
     # True when HR itself has to act, including for IT, which has no sign-in.
     for_hr: bool
+    # What HR has to add, such as a time or a file, even if the step waits on someone else.
+    asked_of_hr: str | None
 
 
-class SuggestedNoteOut(BaseModel):
-    """A reminder prepared by rules. Nothing is sent until HR reviews and sends it."""
+class MessagePartOut(BaseModel):
+    """What one person has to know about one joiner, from every open item about it."""
 
     assignment_id: uuid.UUID
     joiner_name: str
-    manager_id: uuid.UUID
-    manager_name: str
-    reasons: list[str]
-    draft: str
-    last_note_at: datetime | None
+    department: str
+    send_to: TaskParty
+    item_ids: list[uuid.UUID]
+    message: str
+    can_use_ai: bool
+
+
+class MessageCardOut(BaseModel):
+    """All that waits to be sent to one person. Nothing goes out until HR approves it."""
+
+    # None when nobody has this part any more. It can then only be dismissed.
+    receiver_id: uuid.UUID | None
+    receiver_name: str
+    urgent: bool
+    parts: list[MessagePartOut]
     requires_human_approval: Literal[True] = True
+
+
+Items = Annotated[list[uuid.UUID], Field(min_length=1, max_length=50)]
+
+
+class MessagePartIn(RequestModel):
+    item_ids: Items
+    message: LongText
+
+
+class MessagesSendIn(RequestModel):
+    # Whoever HR saw on the card, so it never goes to a manager who came later.
+    receiver_id: uuid.UUID
+    parts: Annotated[list[MessagePartIn], Field(min_length=1, max_length=50)]
+
+
+class MessagesDismissIn(RequestModel):
+    item_ids: Items
+    note: LongText
+
+
+class SentMessageOut(BaseModel):
+    id: uuid.UUID
+    # None for something HR wrote directly, which has no outcome to follow.
+    status: EscalationStatus | None
+    receiver_name: str
+    joiner_name: str | None
+    assignment_id: uuid.UUID | None
+    message: str
+    confidential: bool
+    shared_with_joiner: bool
+    sent_at: datetime
+    sent_by: str | None
+    # None when it cannot be known.
+    read: bool | None
+    resolution: str | None
 
 
 class ChoiceOut(BaseModel):
@@ -656,6 +707,52 @@ class InviteEmailOut(BaseModel):
     message: str
 
 
+class PapersLeavingOut(BaseModel):
+    """Someone whose joining papers are about to be deleted."""
+
+    assignment_id: uuid.UUID
+    full_name: str
+    papers: int
+    deletes_on: date
+    # They were taken out of onboarding, so they have no page of their own.
+    removed: bool
+
+
+class CompanySettingsOut(BaseModel):
+    keep_papers_days: int
+    stores_files: bool
+    daily_emails: bool
+    can_email: bool
+    # The sample accounts are open to everyone, so only listed addresses get email.
+    emails_limited: bool
+    # False for the sample account, which anyone may open.
+    can_change: bool
+    # In the next 7 days.
+    leaving: list[PapersLeavingOut]
+
+
+class KeepPapersTimeIn(RequestModel):
+    days: Literal[30, 90, 180]
+
+
+class DailyEmailsIn(RequestModel):
+    on: bool
+
+
+class KeepPapersIn(Reason):
+    until: date
+
+
+class RemovedJoinerOut(BaseModel):
+    assignment_id: uuid.UUID
+    full_name: str
+    email: str
+    designation: str
+    department: str
+    removed_at: datetime
+    reason: str
+
+
 Phone = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^\+?[0-9][0-9 ()-]{5,17}[0-9]$")
 ]
@@ -673,6 +770,10 @@ class NewJoinerIn(RequestModel):
     buddy_id: uuid.UUID | None = None
     phone: Phone | None = None
     send_invite: bool = True
+
+
+class RemovalIn(Reason):
+    pass
 
 
 class OwnersIn(Reason):
@@ -748,8 +849,6 @@ class NeedOut(BaseModel):
         "step",
         "attach",
         "follow_up",
-        "reminder",
-        "buddy",
         "call",
     ]
     assignment_id: uuid.UUID
@@ -789,24 +888,6 @@ class ComingUpOut(BaseModel):
     ready: bool
 
 
-class PersonProgressOut(BaseModel):
-    """One joiner's own steps. Steps waiting on other people are never held against them."""
-
-    assignment_id: uuid.UUID
-    full_name: str
-    photo_id: uuid.UUID | None
-    role: str
-    current_day: int
-    joining_date: date
-    steps: int
-    done: int
-    # Theirs to do by today, of which `late` are past their date.
-    due: int
-    late: int
-    # Out of 100. Empty in the first days, when there is too little to compare.
-    score: int | None
-
-
 class PhotoIn(RequestModel):
     # The website shrinks the photo first. Base64 adds a third to the size.
     image: Annotated[str, StringConstraints(min_length=16, max_length=44_000)]
@@ -818,8 +899,6 @@ class TodayOut(BaseModel):
     needs: list[NeedOut]
     stuck: list[StuckOut]
     coming_up: list[ComingUpOut]
-    # Lowest score first.
-    progress: list[PersonProgressOut]
 
 
 class HomeOut(TodayOut):

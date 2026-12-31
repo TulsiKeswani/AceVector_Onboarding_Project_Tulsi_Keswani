@@ -24,7 +24,7 @@ const role: Record<Party, string> = {
 };
 
 export const lateSteps = (department: string, cause?: DelayCause) =>
-  `/hr/work?${new URLSearchParams({ due: "overdue", department, ...(cause && { cause }) })}`;
+  `/hr/steps?${new URLSearchParams({ due: "overdue", department, ...(cause && { cause }) })}`;
 
 /** Points ahead of the plan today and a week ago. Behind is below zero. */
 function gaps({ daily_progress: days }: Department) {

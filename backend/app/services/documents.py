@@ -40,7 +40,9 @@ def step_for(
         raise ForbiddenError("You cannot add files to this step now.")
     if name is not None and name not in task.definition.documents:
         raise InvalidRequestError("Choose one of the documents this step asks for.")
-    if len(task.documents) >= MAX_FILES:
+    if task.definition.documents and task.assignment.papers_notice_at is None:
+        raise ConflictError("Please read how your documents are used first.")
+    if sum(d.deleted_at is None for d in task.documents) >= MAX_FILES:
         raise ConflictError(f"A step can have up to {MAX_FILES} files. Remove one first.")
     return task
 
@@ -99,6 +101,8 @@ def remove(session: Session, actor: Actor, item_id: uuid.UUID) -> tuple[Saved, s
         raise NotFoundError("That file was not found.")
     if not can_add_files(actor, task):
         raise ConflictError("This was already sent, so its files cannot be changed.")
+    if item.deleted_at is not None:
+        raise ConflictError("This file was already deleted.")
     key = item.storage_key
     audit.record(session, actor, "task", task.id, "remove_file", before={"item": str(item.id)})
     session.delete(item)
@@ -111,6 +115,8 @@ def open_one(session: Session, actor: Actor, item_id: uuid.UUID) -> JoinerDocume
     item, task = _find(session, item_id, lock=False)
     if not can_open_files(actor, task):
         raise NotFoundError("That file was not found.")
+    if item.deleted_at is not None:
+        raise NotFoundError("This file was deleted, because it is no longer needed.")
     if relationship_to(actor, task.assignment) is not Relationship.JOINER:
         audit.record(session, actor, "task", task.id, "open_file", after={"item": str(item.id)})
     return item

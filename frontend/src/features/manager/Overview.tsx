@@ -1,11 +1,11 @@
-import { CalendarCheck, CalendarClock, CalendarPlus, ChevronRight, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarClock, CalendarPlus, ChevronRight, ClipboardCheck, FileCheck2, Link2, ListTodo, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useActions, useChange, useTeam, useTeamFigures } from "../../api/hooks";
-import type { ActionItem, JoinerCard, TeamFigures } from "../../api/types";
+import type { ActionItem, JoinerCard, NextStep, TeamFigures } from "../../api/types";
 import { FullList } from "../../components/FullList";
-import { bandName, bandTone, dateAndTime, dayText, firstName, shortDate } from "../../components/format";
+import { bandName, bandTone, dateAndTime, dayText, firstName, processName, shortDate } from "../../components/format";
 import { Avatar, Badge, Button, ButtonLink, Empty, Loaded, inputStyle } from "../../components/ui";
 
 /** Rows on the page itself, however long the list is. */
@@ -62,18 +62,21 @@ const kinds: Record<ActionItem["kind"], { icon: typeof Link2; does: string }> = 
   assign_buddy: { icon: UserPlus, does: "Choose" },
   plan_one_on_one: { icon: CalendarPlus, does: "Plan" },
   finish_one_on_one: { icon: CalendarCheck, does: "Mark as done" },
+  write_review: { icon: ClipboardCheck, does: "Write" },
   task: { icon: ListTodo, does: "Open" },
 };
 
 const opens = ({ kind, assignment_id: id, task_id: task }: ActionItem) =>
-  pageOf(id) +
-  (task
-    ? `?task=${task}`
-    : kind === "assign_buddy"
-      ? "?do=buddy"
-      : kind === "plan_one_on_one"
-        ? "?do=one_on_one"
-        : "");
+  kind === "write_review"
+    ? "/manager/reviews"
+    : pageOf(id) +
+      (task
+        ? `?task=${task}`
+        : kind === "assign_buddy"
+          ? "?do=buddy"
+          : kind === "plan_one_on_one"
+            ? "?do=one_on_one"
+            : "");
 
 /** One thing only the manager can do. Links and finished 1:1s are handled without leaving. */
 function ActionRow({ item }: { item: ActionItem }) {
@@ -234,6 +237,23 @@ function ShortList<T>({ title, items, shown = SHOWN, empty, row, words }: {
 
 const needsHelp = (j: JoinerCard) => j.band !== "on_track" || j.alert_status === "open";
 
+/** How many steps are late, and who they wait on. */
+function lateText(joiner: JoinerCard): string {
+  const { overdue_joiner: theirs, overdue_others: rest, overdue_you: yours } = joiner;
+  const waits = [
+    [theirs, firstName(joiner.full_name)],
+    [yours, "you"],
+    [rest - yours, "others"],
+  ].filter(([n]) => n !== 0);
+  const late = `${theirs + rest} late ${theirs + rest === 1 ? "step" : "steps"}`;
+  return waits.length === 1
+    ? `${late}, waiting on ${waits[0]![1]}`
+    : `${late}: ${waits.map(([n, who]) => `${n} on ${who}`).join(", ")}`;
+}
+
+const stepLink = (joiner: JoinerCard, { task_id: task, opens }: NextStep) =>
+  pageOf(joiner.assignment_id) + (opens === "task" ? (task ? `?task=${task}` : "") : `?do=${opens}`);
+
 function WhoNeedsHelp({ joiners }: { joiners: JoinerCard[] }) {
   const people = joiners.filter(needsHelp);
   return (
@@ -242,29 +262,42 @@ function WhoNeedsHelp({ joiners }: { joiners: JoinerCard[] }) {
         <Empty>Everyone is on track.</Empty>
       ) : (
         <ul className="divide-y divide-line">
-          {people.slice(0, SHOWN).map((joiner) => (
-            <li key={joiner.assignment_id} className="py-3">
-              <Link to={pageOf(joiner.assignment_id)} className="group block">
-                <span className="flex items-center justify-between gap-3">
-                  <span className="truncate font-semibold group-hover:underline">
-                    {joiner.full_name}
+          {people.slice(0, SHOWN).map((joiner) => {
+            const late = joiner.overdue_joiner + joiner.overdue_others;
+            const training = joiner.signals.find((s) => s.code === "compliance_overdue");
+            const next = joiner.next_steps[0];
+            return (
+              <li key={joiner.assignment_id} className="py-3">
+                <Link to={pageOf(joiner.assignment_id)} className="group block">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="truncate font-semibold group-hover:underline">
+                      {joiner.full_name}
+                    </span>
+                    <Badge tone={bandTone[joiner.band]}>
+                      {joiner.band === "on_track" ? "Alert open" : bandName[joiner.band]}
+                    </Badge>
                   </span>
-                  <Badge tone={bandTone[joiner.band]}>
-                    {joiner.band === "on_track" ? "Alert open" : bandName[joiner.band]}
-                  </Badge>
-                </span>
-                {joiner.signals.slice(0, 2).map((signal) => (
-                  <span
-                    key={signal.code}
-                    className={`mt-1 block text-sm ${signal.code === "compliance_overdue" ? "font-semibold text-bad" : "text-muted"}`}
+                  {training && (
+                    <span className="mt-1 block text-sm font-semibold text-bad">
+                      {training.detail}: {training.tasks.join(", ")}
+                    </span>
+                  )}
+                  <span className="mt-1 block text-sm text-muted">
+                    {late > 0 ? lateText(joiner) : !training && joiner.signals[0]?.detail}
+                  </span>
+                </Link>
+                {next && (
+                  <Link
+                    to={stepLink(joiner, next)}
+                    className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-brand hover:underline"
                   >
-                    {signal.detail}
-                    {signal.code === "compliance_overdue" && `: ${signal.tasks.join(", ")}`}
-                  </span>
-                ))}
-              </Link>
-            </li>
-          ))}
+                    <ArrowRight size={16} aria-hidden className="mt-0.5 shrink-0" />
+                    <span>{next.text}</span>
+                  </Link>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {people.length > 0 && (
@@ -288,14 +321,16 @@ function JoinerRow({ joiner }: { joiner: JoinerCard }) {
         className="group flex items-center gap-4 rounded-lg px-2 py-3 hover:bg-canvas"
       >
         <Avatar name={joiner.full_name} />
-        <span className="grid min-w-0 flex-1 items-center gap-x-6 gap-y-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]">
+        <span className="grid min-w-0 flex-1 items-center gap-x-6 gap-y-1 md:grid-cols-[minmax(0,3fr)_minmax(0,3fr)_minmax(0,2fr)_5.5rem]">
           <span className="min-w-0">
             <span className="block truncate font-semibold">{joiner.full_name}</span>
             <span className="block truncate text-sm text-muted">{joiner.designation}</span>
           </span>
           <span className="text-sm">
-            {dayText(joiner)}
-            <span className="block text-muted">Buddy: {joiner.buddy_name ?? "not chosen yet"}</span>
+            {processName[joiner.phase]}
+            <span className="block text-muted">
+              {dayText(joiner)} · Buddy: {joiner.buddy_name ?? "not chosen yet"}
+            </span>
           </span>
           <span className="text-sm">
             <span className="flex items-center gap-3">
@@ -317,6 +352,13 @@ function JoinerRow({ joiner }: { joiner: JoinerCard }) {
             <span className={`block ${late ? "font-semibold text-bad" : "text-muted"}`}>
               {late ? `${late} overdue` : "Nothing overdue"}
             </span>
+          </span>
+          <span className="text-sm md:text-right">
+            {joiner.band === "on_track" ? (
+              bandName.on_track
+            ) : (
+              <Badge tone={bandTone[joiner.band]}>{bandName[joiner.band]}</Badge>
+            )}
           </span>
         </span>
         <ChevronRight size={18} aria-hidden className="shrink-0 text-muted group-hover:text-brand" />
@@ -355,7 +397,7 @@ export function Overview() {
                 <WhoNeedsHelp joiners={joiners} />
               </div>
               <ShortList
-                title="All new joiners"
+                title="Your joinees"
                 items={joiners}
                 row={(joiner) => <JoinerRow key={joiner.assignment_id} joiner={joiner} />}
                 words={(joiner) => `${joiner.full_name} ${joiner.designation}`}

@@ -15,6 +15,8 @@ from app.models.enums import ReadinessBand, TaskParty
 MOST_PEOPLE = 10
 # More than this is too much for a short answer, so the names of the people are enough.
 _MOST_TITLES = 8
+# Nobody acts on a longer list of advice.
+MOST_ACTIONS = 4
 
 NUMBER_WORDS = {
     word: str(number)
@@ -183,6 +185,9 @@ class Person:
     notes: str
     # The label of their manager, when the reader has several.
     manager: str | None = None
+    # What the reader can do for them, most useful first, and the words an answer must hold.
+    actions: Sequence[str] = ()
+    action_words: Sequence[str] = ()
 
     def owner(self, party: TaskParty, reader: TaskParty) -> str:
         if party == reader:
@@ -300,6 +305,13 @@ _MY_WORK = re.compile(
     r"\bwhat (?:should|must|do|can) (?:i|we)\b.*\bdo\b|\bmy (?:tasks?|steps?|to-?dos?|work)\b",
     re.IGNORECASE,
 )
+# "How can I support J1?" asks for something to do, not for a list of what is late.
+_ADVICE = re.compile(
+    r"\bhow (?:can|do|should|could|might) (?:i|we)\b.*\b(?:help|support|unblock|move|fix|get)\b"
+    r"|\bwhat (?:should|can|could|must|do) (?:i|we)\b.*\b(?:do|help|support)\b"
+    r"|\b(?:suggest|recommend|advise|advice|next steps?|actions?)\b",
+    re.IGNORECASE,
+)
 _ABOUT_MANAGERS = re.compile(r"\b(?:which|what|who)\b[^?]*\bmanagers?\b", re.IGNORECASE)
 _HELP = re.compile(
     r"\b(?:attention|help|support|struggling|worr(?:y|ied)|urgent|priorit\w+|first|risk)\b",
@@ -367,12 +379,34 @@ def look_up(question: str, people: Sequence[Person], reader: TaskParty) -> Found
             if parties[0] == TaskParty.MANAGER != reader:
                 return _by_manager(scope) or found
             return found
+    if _ADVICE.search(question) and any(p.actions for p in people):
+        return _advice(scope, bool(named))
     if not named and _MY_WORK.search(question):
         return _waiting_on(reader, reader, scope, False)
 
     if named:
         return _about(question, named, reader)
     return _group(question, people, reader)
+
+
+def _advice(scope: Sequence[Person], asked: bool) -> Found:
+    """What the reader can do for each person, as instructions."""
+    people = [p for p in scope if p.actions] or (scope if asked else [])
+    lines, must = [], []
+    for person in people[:3]:
+        state = f"{person.label} is {_BAND[person.band]}"
+        if not person.actions:
+            lines.append(f"{state}, and nothing needs you right now.")
+            must.append(person.label)
+            continue
+        shown = person.actions[:MOST_ACTIONS]
+        lines.append(f"{state}. What you can do: {'; '.join(shown)}.")
+        must += [person.label, *person.action_words]
+    others = [p.label for p in people[3:MOST_PEOPLE]]
+    if others:
+        lines.append(f"Then look at {_joined(others)}.")
+    labels = tuple(p.label for p in people[:MOST_PEOPLE])
+    return Found(" ".join(lines), labels, tuple(dict.fromkeys(must)), labels)
 
 
 def _by_manager(scope: Sequence[Person]) -> Found | None:

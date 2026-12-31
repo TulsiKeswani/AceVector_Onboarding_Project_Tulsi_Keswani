@@ -7,6 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import delete
 
+from app import measure_ai
 from app.ai.lookup import Found, dates_in, fits, is_whole, mention, right_owners
 from app.models import TaskExplanation
 from app.models.enums import TaskParty
@@ -308,17 +309,37 @@ def test_a_correct_message_is_used(ai, assignment):
     [
         "Meet Your Buddy & Team Lunch is late. Please finish it this week.",
         "J1 is waiting on you. Please finish what is late this week.",
-        "J1 will join soon. Meet Your Buddy & Team Lunch is late. Please finish it this week.",
         "J1 is waiting on you for Meet Your Buddy & Team Lunch. Please finish it by Friday.",
         "J1 is waiting on HR for Meet Your Buddy & Team Lunch. Please finish it this week.",
         "J1 is waiting on you for Meet Your Buddy & Team Lunch. Please finish it this",
     ],
-    ids=["about whom", "which step", "joins soon", "made-up deadline", "wrong person", "cut off"],
+    ids=["about whom", "which step", "made-up deadline", "wrong person", "cut off"],
 )
 def test_a_wrong_or_vague_message_is_replaced(ai, assignment, message):
     draft = _hr_draft(ai, assignment, "buddy", message)
     assert draft["source"] == "fallback"
     assert "Sneha is waiting on you for Meet Your Buddy & Team Lunch." in draft["message"]
+
+
+@pytest.mark.parametrize(
+    "words", ["so J1 can start on time", "and tell us soon", "as it is still open today"]
+)
+def test_normal_words_do_not_stop_a_message(ai, assignment, words):
+    text = f"J1 is waiting on you for Meet Your Buddy & Team Lunch. Please finish it {words}."
+    assert _hr_draft(ai, assignment, "buddy", text)["source"] == "groq"
+
+
+def test_ai_corrects_its_own_message_before_anyone_sees_it(ai, assignment):
+    bad = "J1 is waiting on you for Meet Your Buddy & Team Lunch. Please help her by Friday."
+    good = "J1 is waiting on you for Meet Your Buddy & Team Lunch. Please finish it this week."
+    answers = iter([bad, good])
+    hr, sent = ai("Meera Nair", lambda r: _reply(r, {"message": next(answers), "evidence": ["F1"]}))
+    path = f"/api/hr/joiners/{assignment('Sneha Iyer').id}/escalation-draft?send_to=buddy"
+    draft = hr.post(path).json()["data"]
+    assert (draft["source"], draft["message"]) == ("groq", good.replace("J1", "Sneha Iyer"))
+    asked = sent[1].content.decode()
+    assert len(sent) == 2
+    assert 'Say \\"they\\"' in asked and "Use only days" in asked
 
 
 def _support(ai, name, draft):
@@ -337,7 +358,7 @@ def test_ai_also_words_a_regular_check_in(ai):
 
 @pytest.mark.parametrize(
     "message",
-    ["I am raising it with IT.", "I will ensure Workspace & Systems Setup is done promptly."],
+    ["I am raising it with IT.", "I guarantee that Workspace & Systems Setup is done by Friday."],
     ids=["which task", "a promise"],
 )
 def test_support_that_is_vague_or_promises_too_much_is_replaced(ai, message):
@@ -368,3 +389,27 @@ def test_a_step_someone_else_does_never_shows_made_up_work(ai, task, session):
     guide = joiner.post(f"/api/assistant/tasks/{step.id}/explain").json()["data"]
     assert (guide["source"], guide["degraded"], sent) == ("company", False, [])
     assert "done by IT support, not by you" in guide["about"]
+
+
+def test_the_measuring_script_tells_apart_first_corrected_and_failed_answers():
+    good = json.dumps(
+        {"message": "Your step Team Plan is late. Please finish it this week.", "evidence": ["F1"]}
+    )
+    bad = good.replace("this week", "by Friday")
+
+    class Fake:
+        name = "groq"
+
+        def __init__(self, *replies):
+            self.replies = iter(replies)
+
+        def complete(self, system, prompt, schema):
+            reply = next(self.replies)
+            if reply is None:
+                raise ValueError("no answer")
+            return reply
+
+    todo = measure_ai.cases()[:1] * 4
+    result = measure_ai.measure(Fake(good, bad, good, bad, bad, None), todo, pause=0)
+    assert result.counts == {"first": 1, "corrected": 1, "not usable": 1, "no answer": 1}
+    assert "2 of 3 answers usable" in measure_ai.report("groq", result)

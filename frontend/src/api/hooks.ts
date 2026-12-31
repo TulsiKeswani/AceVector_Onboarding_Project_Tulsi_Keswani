@@ -6,13 +6,15 @@ import type {
   ActionItem,
   Alert,
   Brief,
-  CompanyDocument,
-  HrCompanyDocuments,
   BuddyOption,
   BuddyThread,
+  CompanyDocument,
+  CompanySettings,
   DemoOptions,
   Escalation,
   Guide,
+  HomeLayout,
+  HrCompanyDocuments,
   HrJoiner,
   HrJoinerDetail,
   HrOptions,
@@ -22,21 +24,25 @@ import type {
   ManagerNote,
   Me,
   Mentoring,
+  MessageCard,
   NewItem,
   Overview,
   PlanWriter,
+  RemovedJoiner,
   Resource,
+  ReviewRow,
+  Reviews,
   SampleAccount,
   Saved,
-  SentNote,
+  SentMessage,
   SharedItem,
-  SuggestedNote,
   Support,
-  TeamFigures,
   Survey,
+  TeamFigures,
   Template,
   TemplateSummary,
   Today,
+  WaitingEmails,
   WorkItem,
 } from "./types";
 
@@ -83,6 +89,7 @@ export const useTeam = () => useData<JoinerCard[]>("/manager/joiners?limit=100")
 export const useTeamFigures = () => useData<TeamFigures>("/manager/overview");
 export const useActions = () => useData<ActionItem[]>("/manager/actions?limit=100");
 export const useAlerts = () => useData<Alert[]>("/manager/alerts?limit=50");
+export const useReviews = () => useData<Reviews>("/manager/reviews");
 export const useNotes = () => useData<ManagerNote[]>("/manager/notes?limit=50");
 export const useJoiner = (id: string) => useData<JoinerDetail>(`/manager/joiners/${id}`);
 export const useBuddyOptions = (id: string) =>
@@ -109,11 +116,19 @@ export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
 export const useHrJoiners = (filters: Record<string, string>, offset: number) =>
   usePage<HrJoiner>("/hr/joiners", filters, offset);
+export const useReviewResults = (filters: Record<string, string>, offset: number) =>
+  usePage<ReviewRow>("/hr/reviews", filters, offset);
+export const useCompanySettings = () => useData<CompanySettings>("/hr/settings");
+export const useRemovedPeople = (offset: number) =>
+  usePage<RemovedJoiner>("/hr/joiners/removed", {}, offset);
 export const useWork = (filters: Record<string, string>, offset = 0) =>
   usePage<WorkItem>("/hr/work", filters, offset);
-export const useSuggestedNotes = (offset = 0) =>
-  usePage<SuggestedNote>("/hr/suggested-notes", {}, offset);
-export const useSentNotes = (offset: number) => usePage<SentNote>("/hr/notes", {}, offset);
+/** What HR has to send, one card for each person. */
+export const useMessages = (offset = 0) => usePage<MessageCard>("/hr/messages", {}, offset);
+export const useSentMessages = (offset: number) =>
+  usePage<SentMessage>("/hr/messages/sent", {}, offset);
+export const useHomeLayout = (on: boolean) =>
+  useData<{ layout: HomeLayout | null }>("/hr/home-layout", on);
 export const useToday = () => useData<Today>("/hr/today");
 /** The AI's brief for these facts. Asked for once, and again only when the facts change. */
 export const useBrief = (today: Today) =>
@@ -138,6 +153,9 @@ export const usePlanWriters = (departmentId: string, role: string, template = ""
   useData<PlanWriter[]>(
     `/hr/plan-writers?${new URLSearchParams({ department_id: departmentId, role, ...(template && { template }) })}`,
   );
+/** Who still needs the email with their sign-up link. */
+export const useWaitingEmails = () =>
+  useData<WaitingEmails>("/hr/candidate-sheets/waiting-emails");
 export const useDemoOptions = () => useData<DemoOptions>("/hr/demo");
 
 interface ChangeRequest {
@@ -168,7 +186,10 @@ export function useChange() {
   });
   return {
     isPending: mutation.isPending,
-    save: (change: ChangeRequest, onSaved?: (saved: Saved) => void) =>
-      mutation.mutate({ ...change, key: crypto.randomUUID() }, { onSuccess: onSaved }),
+    save: (change: ChangeRequest, onSaved?: (saved: Saved) => void, onFailed?: () => void) =>
+      mutation.mutate(
+        { ...change, key: crypto.randomUUID() },
+        { onSuccess: onSaved, onError: onFailed },
+      ),
   };
 }

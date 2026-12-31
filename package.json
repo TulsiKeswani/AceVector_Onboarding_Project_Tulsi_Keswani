@@ -7,6 +7,7 @@
   "scripts": {
     "setup": "node scripts/run.mjs setup",
     "seed": "node scripts/run.mjs seed",
+    "account": "node scripts/run.mjs account",
     "dev": "node scripts/run.mjs dev",
     "test": "node scripts/run.mjs test",
     "lint": "node scripts/run.mjs lint"

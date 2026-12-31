@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     storage_bucket: str = ""
     storage_key_id: str = ""
     storage_secret_key: SecretStr | None = None
+    # Locks files before they are stored. Without the same key they can never be opened again.
+    document_key: SecretStr | None = Field(default=None, min_length=32)
     storage_timeout_seconds: float = Field(default=20, gt=0, le=60)
 
     @field_validator("database_url")
@@ -79,6 +81,7 @@ class Settings(BaseSettings):
         "gemini_api_key",
         "brevo_api_key",
         "storage_secret_key",
+        "document_key",
         mode="before",
     )
     @classmethod

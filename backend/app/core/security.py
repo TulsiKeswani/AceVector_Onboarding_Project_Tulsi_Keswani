@@ -37,6 +37,10 @@ class SignIn:
     user_id: uuid.UUID
     # False for a sample account, which anyone can open.
     with_password: bool
+    # Tells this sign-in apart from others, so that signing out ends exactly this one.
+    session_id: uuid.UUID
+    started_at: datetime
+    expires_at: datetime
 
 
 def create_token(user_id: uuid.UUID, settings: Settings, *, with_password: bool = False) -> str:
@@ -46,6 +50,7 @@ def create_token(user_id: uuid.UUID, settings: Settings, *, with_password: bool 
         "iat": now,
         "exp": now + timedelta(hours=settings.session_hours),
         "pwd": with_password,
+        "jti": str(uuid.uuid4()),
     }
     return jwt.encode(claims, settings.jwt_secret.get_secret_value(), ALGORITHM)
 
@@ -56,8 +61,14 @@ def read_token(token: str, settings: Settings) -> SignIn:
             token,
             settings.jwt_secret.get_secret_value(),
             algorithms=[ALGORITHM],
-            options={"require": ["sub", "exp"]},
+            options={"require": ["sub", "exp", "iat", "jti"]},
         )
-        return SignIn(uuid.UUID(claims["sub"]), with_password=claims.get("pwd") is True)
+        return SignIn(
+            uuid.UUID(claims["sub"]),
+            with_password=claims.get("pwd") is True,
+            session_id=uuid.UUID(claims["jti"]),
+            started_at=datetime.fromtimestamp(claims["iat"], UTC),
+            expires_at=datetime.fromtimestamp(claims["exp"], UTC),
+        )
     except (jwt.InvalidTokenError, ValueError) as exc:
         raise UnauthenticatedError("Please sign in again.") from exc

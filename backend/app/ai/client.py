@@ -125,11 +125,13 @@ def generate[T: BaseModel](
     is_valid: Callable[[T], bool],
     labels: dict[str, list[str]],
     gives_up: Callable[[T], bool] = lambda draft: False,
+    to_fix: Callable[[T], str] | None = None,
 ) -> tuple[T, Source] | None:
     """First answer that matches the shape and passes the caller's checks, with its source.
 
     `labels` names the list fields that may only hold certain values, and those values.
     When a model gives up, the next one is asked. If all others fail too, that draft is returned.
+    `to_fix` says in words what is wrong with a draft, and the same model then rewrites it once.
     """
     schema = shape.model_json_schema()
     for name, allowed in labels.items():
@@ -138,9 +140,10 @@ def generate[T: BaseModel](
     system += f"\nReply only with a JSON object with the keys: {', '.join(shape.model_fields)}."
     gave_up: tuple[T, Source] | None = None
     for provider in providers:
-        for attempt in range(2):
+        asked, rewritten, failed = prompt, False, False
+        while True:
             try:
-                draft = shape.model_validate_json(provider.complete(system, prompt, schema))
+                draft = shape.model_validate_json(provider.complete(system, asked, schema))
                 if is_valid(draft):
                     return draft, provider.name
                 if gives_up(draft):
@@ -148,7 +151,13 @@ def generate[T: BaseModel](
                     gave_up = draft, provider.name
                     break
                 logger.warning("%s: answer failed the grounding checks", provider.name)
-                break
+                if to_fix is None or rewritten:
+                    break
+                rewritten = True
+                asked = (
+                    f"{prompt}\n\nYOUR LAST DRAFT\n{draft.model_dump_json()}\n\n"
+                    f"Write it again and correct this: {to_fix(draft)}"
+                )
             except ValidationError:
                 logger.warning("%s: answer had the wrong shape", provider.name)
                 break
@@ -156,7 +165,8 @@ def generate[T: BaseModel](
                 # Log the kind of problem only. The message could contain the question.
                 status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else ""
                 logger.warning("%s: %s %s", provider.name, type(exc).__name__, status)
-                if attempt == 1 or not _is_temporary(exc):
+                if failed or not _is_temporary(exc):
                     break
+                failed = True
                 time.sleep(RETRY_DELAY_SECONDS)
     return gave_up

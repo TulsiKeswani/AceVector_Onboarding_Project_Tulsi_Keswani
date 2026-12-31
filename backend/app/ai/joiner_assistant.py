@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from textwrap import shorten
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -25,16 +26,20 @@ from app.ai.lookup import (
 from app.models import OnboardingAssignment, Resource
 from app.models.enums import TaskParty, TaskStatus
 from app.schemas.assistant import AnswerOut, CitationOut, SuggestedTaskOut
+from app.schemas.joiner import SharedFeedbackOut
 from app.services.journey import joiner_next_tasks
 from app.services.progress import current_day, is_overdue, session_day, waiting_on
 
 SYSTEM = f"""You help a new employee with their 90-day onboarding.
-Use only the TASKS, PEOPLE and DOCUMENTS provided. Never invent a policy, date, link or person.
+Use only the TASKS, PEOPLE, FEEDBACK and DOCUMENTS provided. Never invent a policy, date, link or
+person.
 Reply in plain, friendly English in at most 90 words, without markdown. Answer exactly what is
 asked, completely, and stop. Write task titles exactly as given, and never labels such as T1.
 Write P1 or P2 for a person in PEOPLE. "Waiting on" says who has to act next: a task that waits on
 the buddy is something the buddy has to do, not the new employee.
+You are not shown the words of any FEEDBACK. Write its label, such as F1, where they belong.
 {CHECKED_RULE}
+Keep every date in it too.
 List the labels you relied on in "evidence". Only when they ask what to do next, list up to 3 tasks
 in "suggested_tasks", choosing only tasks waiting on "you".
 If the material does not answer the question, set can_answer to false.
@@ -45,7 +50,9 @@ _LABEL = re.compile(r"\b[TR]\d{1,2}\b")
 # "T4 (Title)" and "Title (T4)" both give the label next to the title.
 _LABEL_BEFORE = re.compile(r"\b[TR]\d{1,2}\b[:,]?\s*\((.+?)\)(?=[\s,.;:!?]|$)")
 _LABEL_AFTER = re.compile(r"\s*[\[(]\s*[TR]\d{1,2}(?:\s*(?:,|and)\s*[TR]\d{1,2})*\s*[\])]")
-_PERSON = re.compile(r"\bP[12]\b")
+# Stands for a person's name or for the words of their feedback. The AI sees neither.
+_PRIVATE = re.compile(r"\b(?:P[12]|F\d)\b")
+MOST_FEEDBACK = 3
 LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
 _EMAIL = re.compile(r"\S+@\S+\.\S+")
 _WORD = re.compile(r"[a-z0-9]+")
@@ -86,6 +93,22 @@ _FINISHED = re.compile(
     r"\b(?:what|which|how many|how much|list|show)\b.*\b(?:finished|completed|done)\b", re.I
 )
 _NOT_FINISHED = re.compile(r"\bnot\b|n't\b|\b(?:should|must|to be|need|left|yet)\b", re.I)
+_FEEDBACK = re.compile(
+    r"\bfeedback\b|\b(?:what|which|any) changes\b|\bchanges\b.*\b(?:asked|requested|needed)\b"
+    r"|\bmanager\b.*\b(?:say|said|think|thought|comment\w*)\b.*\b(?:my|me)\b",
+    re.IGNORECASE,
+)
+# "How do I give feedback?" is not about the feedback they received.
+_GIVING = re.compile(
+    r"\b(?:i|to) (?:give|send|share|leave|write|submit)\b.*\bfeedback\b"
+    r"|\bfeedback (?:to|about|on) (?:my|the) (?:manager|buddy|hr)\b|\bmy feedback to\b",
+    re.IGNORECASE,
+)
+_ABOUT_FEEDBACK = re.compile(
+    r"\b(?:feedback|manager|buddy|hr|chang\w+|ask\w*|request(?:ed|s)|gave|given|shar\w+|say|said"
+    r"|think|thought|comment\w*|receiv\w+|got|work)\b",
+    re.IGNORECASE,
+)
 _ONE_TASK = re.compile(
     r"\b(?:when|due|deadline|status|done|finished|completed?|overdue|late|session|date|time|"
     r"waiting|started|today|tomorrow)\b",
@@ -98,6 +121,7 @@ _ASKED_PARTY = {
     TaskParty.HR: re.compile(r"\bhr\b", re.IGNORECASE),
     TaskParty.IT: re.compile(r"\bIT\b|\bit(?: support| team|\W*$)"),
 }
+_REDO = "Changes were asked for. Read the feedback, then send it again."
 _NOT_FOUND = "I could not find that in your plan or documents."
 
 _PARTY = {
@@ -133,6 +157,8 @@ class Fact:
     overdue: bool = False
     waiting: TaskParty | None = None
     session: str = ""
+    # Sent back to the joiner with feedback.
+    redo: bool = False
 
     def state(self) -> str:
         """Where a task stands, in sentences."""
@@ -143,13 +169,24 @@ class Fact:
         when = "was due" if self.overdue else "is due"
         late = " and is overdue" if self.overdue else ""
         text = f"{self.title} {when} on {day_text(self.due)}{late}."
-        return f"{text} It is waiting on {_PARTY[self.waiting]}.{self.session}"
+        redo = f" {_REDO}" if self.redo else ""
+        return f"{text} It is waiting on {_PARTY[self.waiting]}.{self.session}{redo}"
 
     def due_day(self) -> str:
         return f"{self.due.day} {self.due:%B}" if self.due else ""
 
     def cite(self) -> CitationOut:
         return CitationOut(kind=self.kind, id=self.id, title=self.title)
+
+
+@dataclass(frozen=True)
+class Note:
+    """Feedback somebody shared with the joiner. Its words never go to the AI."""
+
+    label: str
+    text: str
+    task: str | None
+    words: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -164,13 +201,20 @@ class JoinerFacts:
     # The names stay here. The AI writes the label.
     people: dict[str, tuple[str, str]] = field(repr=False)
     private_names: dict[str, str] = field(repr=False)
+    feedback: list[Note] = field(default_factory=list)
 
     @property
     def tasks(self) -> list[Fact]:
         return [f for f in self.facts.values() if f.kind == "task"]
 
+    @property
+    def private(self) -> dict[str, str]:
+        names = {label: name for label, (_, name) in self.people.items()}
+        return names | {note.label: f"“{note.words}”" for note in self.feedback}
+
     def with_names(self, text: str) -> str:
-        return _PERSON.sub(lambda m: self.people.get(m[0], ("", "your buddy"))[1], text)
+        private = self.private
+        return _PRIVATE.sub(lambda m: private.get(m[0], "your buddy"), text)
 
 
 def _name_labels(assignment: OnboardingAssignment) -> dict[str, str]:
@@ -185,8 +229,30 @@ def _name_labels(assignment: OnboardingAssignment) -> dict[str, str]:
     return names
 
 
+def _notes(
+    feedback: Iterable[SharedFeedbackOut],
+    labels: dict[uuid.UUID, str],
+    facts: dict[str, Fact],
+    people: dict[str, tuple[str, str]],
+) -> list[Note]:
+    """The newest feedback: who gave it, when and on which task."""
+    notes = []
+    for number, item in enumerate(list(feedback)[:MOST_FEEDBACK], start=1):
+        task = labels.get(item.task_id) if item.task_id else None
+        about = f" on {facts[task].title}" if task else ""
+        who = next((p for p, (_, name) in people.items() if name == item.author_name), None)
+        start = f"{who} gave feedback" if who else "You were given feedback"
+        text = f"{start}{about} on {day_text(item.created_at.date())}"
+        words = shorten(item.body, 300, placeholder="…")
+        notes.append(Note(f"F{number}", text, task, words))
+    return notes
+
+
 def gather(
-    assignment: OnboardingAssignment, resources: Iterable[Resource], today: date
+    assignment: OnboardingAssignment,
+    resources: Iterable[Resource],
+    today: date,
+    feedback: Iterable[SharedFeedbackOut] = (),
 ) -> JoinerFacts:
     facts: dict[str, Fact] = {}
     labels: dict[uuid.UUID, str] = {}
@@ -213,6 +279,9 @@ def gather(
         elif task.definition.needs_session and waiting is not None:
             details.append("no session time set yet")
             session = " No time has been set for the session yet."
+        redo = task.status == TaskStatus.IN_PROGRESS and task.rework_count > 0
+        if redo:
+            details.append("changes were asked for: read the feedback, then send it again")
         text = f"{task.definition.summary} ({'; '.join(details)})"
         facts[label] = Fact(
             label,
@@ -224,6 +293,7 @@ def gather(
             overdue=overdue,
             waiting=waiting,
             session=session,
+            redo=redo,
         )
     for number, item in enumerate(resources, start=1):
         label = f"R{number}"
@@ -244,6 +314,7 @@ def gather(
         ],
         people=people,
         private_names=_name_labels(assignment),
+        feedback=_notes(feedback, labels, facts, people),
     )
 
 
@@ -294,13 +365,54 @@ def _asked_tasks(question: str, known: JoinerFacts) -> list[Fact]:
 
 
 def _next_tasks(known: JoinerFacts) -> Found:
-    if known.due_soon:
-        return _list_tasks("Work on this next", [known.facts[x] for x in known.due_soon[:3]])
-    text = "Nothing is due from you in the next 7 days."
-    if not known.ready:
-        return Found(text, ())
-    ahead = known.facts[known.ready[0]]
-    return Found(f"{text} You could get ahead with {ahead.title}.", (ahead.label,))
+    chosen = [known.facts[x] for x in known.due_soon[:3]]
+    if not chosen:
+        text = "Nothing is due from you in the next 7 days."
+        if not known.ready:
+            return Found(text, ())
+        ahead = known.facts[known.ready[0]]
+        return Found(f"{text} You could get ahead with {ahead.title}.", (ahead.label,))
+
+    # A task they have started is worth going on with, even when it is due much later.
+    soon = known.today + timedelta(days=7)
+    due = [t for t in chosen if t.due and t.due <= soon]
+    later = [t for t in chosen if t not in due]
+    parts = [_list_tasks("Work on this next", due).text] if due else []
+    parts += [
+        f"You have started {t.title}, due {t.due_day()}. Keep going with it."
+        for t in later
+        if not t.redo
+    ]
+    parts += [
+        f"Changes were asked for on {t.title}, due {t.due_day()}. "
+        "Read the feedback, then send it again."
+        for t in chosen
+        if t.redo
+    ]
+    if not due:
+        parts.append("Nothing else is due from you in the next 7 days.")
+    must = [t.title for t in chosen] + [t.due_day() for t in later]
+    if any(t.redo for t in chosen):
+        must.append("feedback")
+    return Found(" ".join(parts), tuple(t.label for t in chosen), tuple(must))
+
+
+def _feedback(question: str, known: JoinerFacts) -> Found:
+    named = _asked_tasks(_ABOUT_FEEDBACK.sub(" ", question), known)
+    labels = {t.label for t in named}
+    notes = [n for n in known.feedback if not named or n.task in labels]
+    if not notes:
+        about = f" on {_join([t.title for t in named])}" if named else ""
+        return Found(
+            f"No feedback has been shared with you{about} yet.",
+            tuple(labels),
+            ("feedback", *(t.title for t in named)),
+        )
+    return Found(
+        " ".join(f"{n.text}: {n.label}." for n in notes),
+        tuple(dict.fromkeys(n.task for n in notes if n.task)),
+        tuple(n.label for n in notes),
+    )
 
 
 def look_up(question: str, known: JoinerFacts) -> Found | None:
@@ -311,6 +423,9 @@ def look_up(question: str, known: JoinerFacts) -> Found | None:
             role = known.people[label][0].replace("their", "Your")
             return Found(f"{role} is {label}.", (label,), (label,))
         return Found("You do not have a buddy yet. P1, your manager, chooses one.", ("P1",))
+
+    if _FEEDBACK.search(question) and not _GIVING.search(question):
+        return _feedback(question, known)
 
     waits = _WAITS.search(question)
     if waits:
@@ -375,9 +490,10 @@ def _prompt(question: str, known: JoinerFacts, found: Found | None) -> str:
         return "\n".join(f"{f.label}: {f.title}. {f.text}" for f in chosen)
 
     people = "\n".join(f"{label}: {role}" for label, (role, _) in known.people.items())
+    feedback = "\n".join(f"{n.label}: {n.text}." for n in known.feedback) or "None yet."
     return (
         f"Today is {day_text(known.today)}, day {known.day} of 90.\n\nTASKS\n{lines('task')}\n\n"
-        f"PEOPLE\n{people}\n\nDOCUMENTS\n{lines('resource')}"
+        f"PEOPLE\n{people}\n\nFEEDBACK\n{feedback}\n\nDOCUMENTS\n{lines('resource')}"
         f"{checked(found)}\n\nQUESTION\n{question}"
     )
 
@@ -394,22 +510,32 @@ def _clean(text: str, known: JoinerFacts) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip(" ,:;")
 
 
+def _offered(question: str, known: JoinerFacts, found: Found | None) -> list[str]:
+    """What to do next is worked out by the rules, so AI may put no other task forward."""
+    if found is None or not _PLANNING.search(question):
+        return known.ready
+    return [x for x in known.ready if x in found.labels]
+
+
 def _grounded(
     draft: AssistantDraft, question: str, known: JoinerFacts, found: Found | None, prompt: str
 ) -> bool:
     if not draft.can_answer:
         return False  # The next model is asked.
     text = _clean(draft.answer, known)
+    offered = _offered(question, known, found)
+    others = set(known.ready) - set(offered)
     waits = {t.title: [t.waiting] if t.waiting else [] for t in known.tasks}
     return (
         is_whole(text)
         and len(text) <= MAX_ANSWER
         and not LINK.search(text)
         and bool(draft.evidence)
-        and set(draft.evidence) <= known.facts.keys() | known.people.keys()
-        and set(_PERSON.findall(text)) <= known.people.keys()
-        and set(draft.suggested_tasks) <= set(known.ready)
-        and set(numbers_in(_PERSON.sub("", text))) - {"1"} <= set(numbers_in(prompt))
+        and set(draft.evidence) <= known.facts.keys() | known.private.keys()
+        and set(_PRIVATE.findall(text)) <= known.private.keys()
+        and not any(mention(known.facts[x].title).search(text) for x in others)
+        and set(draft.suggested_tasks) <= set(offered)
+        and set(numbers_in(_PRIVATE.sub("", text))) - {"1"} <= set(numbers_in(prompt))
         and dates_in(text) <= dates_in(prompt)
         and right_owners(text, waits, TaskParty.JOINER)
         and (found is None or says_all(text, found.must_say))
@@ -457,7 +583,10 @@ def answer_question(question: str, known: JoinerFacts, providers: list[Provider]
         prompt,
         AssistantDraft,
         lambda draft: _grounded(draft, question, known, found, prompt),
-        {"evidence": [*known.facts, *known.people], "suggested_tasks": known.ready},
+        {
+            "evidence": [*known.facts, *known.private],
+            "suggested_tasks": _offered(question, known, found),
+        },
         lambda draft: not draft.can_answer,
     )
     if result is None:

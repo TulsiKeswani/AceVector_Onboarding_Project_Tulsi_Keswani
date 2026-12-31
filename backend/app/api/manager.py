@@ -28,11 +28,13 @@ from app.schemas.manager import (
     ManagerNoteOut,
     OneOnOneIn,
     ResolveIn,
+    ReviewIn,
+    ReviewsOut,
     SupportDraftOut,
     TeamAnswerOut,
     TeamFiguresOut,
 )
-from app.services import coaching, team, template_drafts
+from app.services import coaching, reviews, team, template_drafts
 from app.services.readiness import refresh_readiness
 
 
@@ -146,6 +148,26 @@ def change_one_on_one(item_id: uuid.UUID, body: OneOnOneIn, change: Change) -> E
     return ok(
         change.run(
             body, lambda: coaching.change_one_on_one(change.session, change.actor, item_id, body)
+        )
+    )
+
+
+@router.get("/reviews")
+def list_reviews(
+    session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[ReviewsOut]:
+    """Everyone whose 90 days are over, with the facts of their plan."""
+    return ok(reviews.for_manager(session, actor, settings))
+
+
+@router.post("/joiners/{assignment_id}/review")
+def write_review(
+    assignment_id: uuid.UUID, body: ReviewIn, change: Change, settings: AppSettings
+) -> Envelope[Saved]:
+    return ok(
+        change.run(
+            body,
+            lambda: reviews.write(change.session, change.actor, assignment_id, body, settings),
         )
     )
 

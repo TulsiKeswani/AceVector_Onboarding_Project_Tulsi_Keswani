@@ -31,6 +31,7 @@ from app.models.enums import (
     Phase,
     ReadinessBand,
     ResourceKind,
+    ReviewRating,
     SharedKind,
     SurveyVisibility,
     TaskParty,
@@ -69,6 +70,8 @@ class User(RecordMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # Empty until the person sets a password; they cannot sign in before that.
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Sign-ins from before this moment no longer work.
+    password_set_at: Mapped[datetime | None]
     # The open invite link, stored as a hash like a password.
     invite_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     invite_expires_at: Mapped[datetime | None]
@@ -80,6 +83,8 @@ class User(RecordMixin, Base):
     invite_sent_at: Mapped[datetime | None]
     phone: Mapped[str | None] = mapped_column(String(20))
     photo_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("photos.id"), unique=True)
+    # How an HR person arranged their Home page. Empty means the usual one.
+    home_layout: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     department: Mapped[Department] = relationship()
 
@@ -231,6 +236,13 @@ class OnboardingAssignment(RecordMixin, Base):
     status: Mapped[AssignmentStatus] = mapped_column(
         enum_type(AssignmentStatus, "status"), default=AssignmentStatus.ACTIVE
     )
+    # When and why HR took them out of onboarding.
+    removed_at: Mapped[datetime | None]
+    removal_reason: Mapped[str | None] = mapped_column(String(500))
+    # When the joiner read how the papers they upload are used.
+    papers_notice_at: Mapped[datetime | None]
+    # HR needs the papers until this day, however short the usual time is.
+    keep_papers_until: Mapped[date | None]
     # When the joiner last looked at each part, to show what has arrived since.
     manager_seen_at: Mapped[datetime | None]
     buddy_seen_at: Mapped[datetime | None]
@@ -322,6 +334,8 @@ class TaskInstance(RecordMixin, Base):
     completed_at: Mapped[datetime | None]
     completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     rework_count: Mapped[int] = mapped_column(default=0)
+    # How often a session took place without the joiner.
+    missed_sessions: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     override_reason: Mapped[str | None] = mapped_column(String(500))
     # The due date whose passing is already in the audit log, so it is logged once.
     overdue_logged_for: Mapped[date | None]
@@ -329,7 +343,9 @@ class TaskInstance(RecordMixin, Base):
     assignment: Mapped[OnboardingAssignment] = relationship(back_populates="tasks")
     definition: Mapped[TemplateTask] = relationship()
     shared: Mapped[list["SharedItem"]] = relationship(order_by="SharedItem.created_at")
-    documents: Mapped[list["JoinerDocument"]] = relationship(order_by="JoinerDocument.created_at")
+    documents: Mapped[list["JoinerDocument"]] = relationship(
+        order_by="JoinerDocument.created_at", back_populates="task"
+    )
 
 
 class JoinerDocument(RecordMixin, Base):
@@ -345,6 +361,36 @@ class JoinerDocument(RecordMixin, Base):
     file_name: Mapped[str] = mapped_column(String(200))
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int]
+    # The file is gone, and this row stays as the record that it was received.
+    deleted_at: Mapped[datetime | None]
+
+    task: Mapped[TaskInstance] = relationship(back_populates="documents")
+
+
+class CompanySettings(Base):
+    """One row with what HR has decided for everyone."""
+
+    __tablename__ = "company_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="one_row"),
+        CheckConstraint("keep_papers_days IN (30, 90, 180)", name="keep_papers_days"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Days after onboarding ends before the joiner's papers are deleted.
+    keep_papers_days: Mapped[int] = mapped_column(server_default=text("90"))
+    papers_changed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # One reminder email a day for whoever has something waiting.
+    daily_emails: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class DailyEmail(Base):
+    """Says that someone's reminder of a day was taken care of, so nobody gets two."""
+
+    __tablename__ = "daily_emails"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
 
 
 class SharedItem(RecordMixin, Base):
@@ -515,6 +561,20 @@ class PulseSurvey(RecordMixin, Base):
     )
 
 
+class JourneyReview(RecordMixin, Base):
+    """What the manager thinks after the 90 days. HR reads it. The joiner does not see it."""
+
+    __tablename__ = "journey_reviews"
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("onboarding_assignments.id"), unique=True
+    )
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    rating: Mapped[ReviewRating] = mapped_column(enum_type(ReviewRating, "rating"))
+    summary: Mapped[str] = mapped_column(String(500))
+    updated_at: Mapped[datetime]
+
+
 class RiskAlert(RecordMixin, Base):
     __tablename__ = "risk_alerts"
     __table_args__ = (
@@ -657,6 +717,15 @@ class TaskExplanation(RecordMixin, Base):
     )
     source: Mapped[str] = mapped_column(String(32))
     guide: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class EndedSession(Base):
+    """A sign-in that was signed out. Kept until it would have run out anyway."""
+
+    __tablename__ = "ended_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(index=True)
 
 
 class RateLimit(Base):

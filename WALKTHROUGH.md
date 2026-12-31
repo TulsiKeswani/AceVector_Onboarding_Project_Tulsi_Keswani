@@ -26,8 +26,8 @@ Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 3. **AI for the manager.** As Ananya, open Sneha and choose **Offer support**. AI drafts a message and gives its reasons. Ananya edits and sends it.
 4. **AI for HR.** As Meera, choose **Ask a question** and type "What HR interventions do you recommend this week?", then "Which department is slowest and why?" The answers say who to ask about what.
 5. **The innovation: who is really causing the delay.**
-   - On **Home**, *Why we are behind* gives the main reason in each department.
-   - **Departments** shows how each one has changed over time, why its steps are late, and **who they wait on**.
+   - **Departments** names the most common reason across the company, then the reasons in each department.
+   - It also shows how each one has changed over time, why its steps are late, and **who they wait on**.
    - Open Sneha from **Candidates**. *Late steps* gives, for every step, why it is late, who it waits on and what to do.
    - Open the message for *Meet Your Buddy & Team Lunch*. It is written to the buddy. *Business Orientation* offers no message, because it waits on HR.
 
@@ -36,7 +36,7 @@ Turn on `DEMO_CONTROLS` first. The sign-ins are in the [README](README.md).
 | Request | Where |
 | :--- | :--- |
 | Flag a missed POSH training | HR, **Demo controls**. The manager gets an alert. HR gets a draft to whoever the training waits on, or a task of its own if HR has not set a time |
-| Negative Day 30 feedback | HR, **Demo controls**. In this sample the joiner shares the answer, so the manager sees it and it enters HR's **Escalations** |
+| Negative Day 30 feedback | HR, **Demo controls**. In this sample the joiner shares the answer, so the manager sees it and a message is ready under HR's **To do** |
 | A new Product employee | HR, **Demo controls**, or **Add candidate**. They get the Product plan |
 | AI stops working | HR, **Demo controls**. Every AI feature still answers, using rules, and says so |
 

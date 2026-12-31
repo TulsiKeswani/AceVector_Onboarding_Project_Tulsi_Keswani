@@ -15,7 +15,7 @@ function FromHr({ notes, fresh }: { notes: Support["hr_notes"]; fresh: ReadonlyS
       {notes.map((note) => (
         <li key={note.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
           <div className="min-w-0 flex-1">
-            <p className="break-words">
+            <p className="break-words whitespace-pre-line">
               {note.body} {fresh.has(note.id) && <NewBadge />}
             </p>
             <p className="text-sm text-muted">From HR, {dayOf(note.created_at)}</p>

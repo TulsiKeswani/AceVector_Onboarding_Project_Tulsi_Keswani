@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.access import Actor
@@ -12,7 +12,7 @@ from app.core.database import session_factory
 from app.core.errors import ConflictError, UnauthenticatedError
 from app.core.security import SignIn, read_token
 from app.core.settings import Settings, get_settings
-from app.models import IdempotencyKey, User
+from app.models import EndedSession, IdempotencyKey, User
 from app.schemas.common import Saved
 
 SESSION_COOKIE = "acevector_session"
@@ -43,8 +43,13 @@ CurrentSignIn = Annotated[SignIn, Depends(get_sign_in)]
 
 
 def get_current_user(session: DbSession, sign_in: CurrentSignIn) -> User:
-    user = session.get(User, sign_in.user_id)
-    if user is None or not user.is_active:
+    ended = exists().where(EndedSession.id == sign_in.session_id)
+    user = session.scalar(select(User).where(User.id == sign_in.user_id, User.is_active, ~ended))
+    if user is None or (
+        # A token keeps whole seconds only.
+        user.password_set_at is not None
+        and sign_in.started_at < user.password_set_at.replace(microsecond=0)
+    ):
         raise UnauthenticatedError("Please sign in again.")
     return user
 

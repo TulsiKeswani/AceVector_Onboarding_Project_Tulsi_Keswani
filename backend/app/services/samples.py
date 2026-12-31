@@ -52,6 +52,11 @@ def _people(session: Session) -> dict[str, User]:
     return {user.email: user for user in session.scalars(query)}
 
 
+def is_sample(email: str) -> bool:
+    """Whether visitors use this person to try the platform."""
+    return any(email == s.email for s in load_samples().sign_ins)
+
+
 def list_samples(session: Session) -> list[SampleOut]:
     people = _people(session)
     return [

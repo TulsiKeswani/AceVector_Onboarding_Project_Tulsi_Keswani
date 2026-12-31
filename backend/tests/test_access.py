@@ -41,13 +41,13 @@ AREAS = list(DataArea)
 @pytest.mark.parametrize(
     ("viewer", "levels"),
     [
-        # profile, tasks, feedback, surveys, risk, interventions, buddy, hr notes, audit
-        ("Aarav Mehta", [F, F, L, F, L, F, F, L, N]),
-        ("Rahul Verma", [F, F, F, F, F, F, N, F, L]),
-        ("Karan Joshi", [L, L, N, N, N, N, F, N, N]),
-        ("Meera Nair", [F, F, L, L, L, L, N, F, F]),
-        ("Neha Kapoor", [N] * 9),
-        ("Priya Nair", [N] * 9),
+        # profile, tasks, feedback, surveys, risk, interventions, buddy, hr notes, audit, review
+        ("Aarav Mehta", [F, F, L, F, L, F, F, L, N, N]),
+        ("Rahul Verma", [F, F, F, F, F, F, N, F, L, F]),
+        ("Karan Joshi", [L, L, N, N, N, N, F, N, N, N]),
+        ("Meera Nair", [F, F, L, L, L, L, N, F, F, L]),
+        ("Neha Kapoor", [N] * 10),
+        ("Priya Nair", [N] * 10),
     ],
 )
 def test_access_matrix(actor, assignment, viewer, levels):

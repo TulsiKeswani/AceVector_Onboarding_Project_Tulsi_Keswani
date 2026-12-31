@@ -31,6 +31,7 @@ const actionText: Partial<Record<TaskAction, ActionText>> = {
   start: { label: "Start", success: "Task started" },
   complete: { label: "Mark as complete", success: "Task completed" },
   submit: { label: "Send for review", success: "Sent for review", fields: ["text"] },
+  missed_session: { label: "They did not come", success: "Noted. Please set a new time." },
   set_session: { label: "Set a time", success: "Time saved", fields: [] },
   remind: { label: "Send a reminder", success: "Reminder sent" },
   attach_link: { label: "Share something else", success: "Shared", fields: [] },
@@ -196,8 +197,8 @@ export function StaffTask({ task, viewer, joinerName, open, assignmentId, canSha
             )}
             {task.confirmed_by === viewer && (
               <p className="mt-1 text-sm text-muted">
-                Only you can mark this as done, after the session. If {joinerName} did not come, set
-                a new time.
+                Only you can mark this as done, after the session. If {joinerName} did not come, say
+                so and set a new time.
               </p>
             )}
           </div>

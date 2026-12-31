@@ -29,6 +29,11 @@ const card: JoinerCard = {
   signals: [{ code: "compliance_overdue", detail: "Mandatory training is overdue", tasks: ["POSH"], task_ids: ["t9"] }],
   overdue_joiner: 3,
   overdue_others: 2,
+  overdue_you: 1,
+  next_steps: [
+    { text: "Review Shadow an Interview", task_id: "t1", opens: "task" },
+    { text: "Remind HR about POSH", task_id: "t9", opens: "task" },
+  ],
   buddy_name: "Divya Rao",
   alert_status: "open",
 };
@@ -127,6 +132,7 @@ const signedIn = {
   "GET /manager/alerts?limit=50": [alert],
   "GET /manager/notes?limit=50": [],
   "GET /manager/joiners/a1": joiner,
+  "GET /manager/reviews": { people: [], next: null },
 };
 
 const sent = (calls: ReturnType<typeof open>["calls"]) =>
@@ -148,11 +154,38 @@ test("the overview shows the figures, what needs the manager and who needs help"
   const help = within(screen.getByRole("region", { name: "Who needs help" }));
   expect(help.getByText("Delayed")).toBeInTheDocument();
   expect(help.getByText("Mandatory training is overdue: POSH")).toBeInTheDocument();
+  expect(help.getByText("5 late steps: 3 on Sneha, 1 on you, 1 on others")).toBeInTheDocument();
+  // One clear action for each person, not every one of them.
+  expect(help.getByRole("link", { name: "Review Shadow an Interview" })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a1?task=t1",
+  );
+  expect(help.queryByText("Remind HR about POSH")).toBeNull();
+  // The list says where everyone is in the plan, and whether that is in time.
+  const all = within(screen.getByRole("region", { name: "Your joinees" }));
+  expect(all.getByText("Onboarding")).toBeInTheDocument();
+  expect(all.getByText("Delayed")).toBeInTheDocument();
   expect(await screen.findByRole("link", { name: /^Review: Shadow an Interview/ })).toHaveAttribute(
     "href",
     "/manager/joiners/a1?task=t1",
   );
   expect(await screen.findByRole("link", { name: /Alerts\s*1/ })).toBeInTheDocument();
+});
+
+test("someone who is on time shows their stage without a warning", async () => {
+  const fine = { ...card, band: "on_track" as const, alert_status: null, phase: "post_onboarding" as const, signals: [], overdue_joiner: 0, overdue_others: 0, overdue_you: 0, next_steps: [] };
+  const worried = { ...fine, assignment_id: "a2", full_name: "Rohan Gupta", alert_status: "open" as const, signals: [{ code: "pulse_low" as const, detail: "Day 30 check-in rated 2/5", tasks: [], task_ids: [] }], next_steps: [{ text: "Talk with them about how things are going", task_id: null, opens: "one_on_one" as const }] };
+  open("/", { ...signedIn, "GET /manager/joiners?limit=100": [worried, fine] });
+  const help = within(await screen.findByRole("region", { name: "Who needs help" }));
+  expect(help.queryByText("Sneha Iyer")).toBeNull();
+  expect(help.getByText("Day 30 check-in rated 2/5")).toBeInTheDocument();
+  expect(help.getByRole("link", { name: /^Talk with them/ })).toHaveAttribute(
+    "href",
+    "/manager/joiners/a2?do=one_on_one",
+  );
+  const all = within(screen.getByRole("region", { name: "Your joinees" }));
+  expect(all.getAllByText("Post-boarding")).toHaveLength(2);
+  expect(all.getAllByText("On track")).toHaveLength(2);
 });
 
 test("a manager with no joiners sees a helpful message", async () => {
@@ -243,7 +276,7 @@ test("a drafted message is only sent after the manager edits and sends it", asyn
   });
   const message = await screen.findByRole("textbox", { name: "Message" });
   await waitFor(() => expect(message).toHaveValue(draft.message));
-  expect(screen.getByText(/Written by AI from Sneha's records at/)).toBeInTheDocument();
+  expect(screen.getByText(/From Sneha's records at .* AI can make mistakes/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "POSH" })).toHaveAttribute(
     "href",
     "/manager/joiners/a1?task=t9",
@@ -270,7 +303,7 @@ test("closing an alert needs a reason", async () => {
     "POST /manager/joiners/a1/suggest-support": { ...draft, source: "fallback", degraded: true },
     "POST /manager/alerts/al1/resolve": { id: "al1", status: "resolved" },
   });
-  expect(await screen.findByText(/The AI assistant is not available/)).toBeInTheDocument();
+  expect(await screen.findByText(/AI is not available right now/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Close alert" }));
   expect(screen.getByRole("button", { name: "Close alert" })).toBeDisabled();
   await user.type(screen.getByLabelText(/What was done/), "We spoke today");
@@ -494,4 +527,36 @@ test("whoever held a meeting marks it as done", async () => {
   await user.click(screen.getByRole("button", { name: "It took place, mark as done" }));
   expect(await screen.findByText("Task completed")).toBeInTheDocument();
   expect(sent(calls)).toHaveLength(1);
+});
+
+test("the manager writes a 90-day review next to the facts", async () => {
+  const person = {
+    assignment_id: "a1", full_name: "Sneha Iyer", designation: "HR Executive", department: "HR",
+    manager_name: "Ananya Sharma", current_day: 91, steps: 20, done: 19, on_time: 16, late_own: 1, late_others: 2,
+    checked: 5, approved_first_time: 4, changes_asked: 1, training: 2, training_done: 2, sessions: 4,
+    sessions_attended: 3, sessions_missed: 1, one_on_ones: 2, buddy_calls: 1, updated_at: null,
+    rating: null, summary: null, written_by: null,
+  };
+  const { user, calls } = open("/", {
+    ...signedIn,
+    "GET /manager/actions?limit=100": [
+      { ...review, kind: "write_review", task_id: null, title: "Write the 90-day review" },
+    ],
+    "GET /manager/reviews": { people: [person], next: null },
+    "POST /manager/joiners/a1/review": { id: "r1", status: "saved" },
+  });
+  await user.click(await screen.findByRole("link", { name: /^Write: Write the 90-day review/ }));
+  const row = await screen.findByRole("row", { name: /Sneha Iyer/ });
+  expect(row).toHaveTextContent("19 of 20");
+  expect(row).toHaveTextContent("Missed 1×");
+  expect(screen.queryByText(/score/i)).toBeNull();
+  await user.click(within(row).getByRole("button", { name: "Write review for Sneha Iyer" }));
+  await user.click(screen.getByRole("radio", { name: "Very good" }));
+  await user.type(screen.getByRole("textbox", { name: /Why/ }), "Learns fast.");
+  await user.click(screen.getByRole("button", { name: "Save review" }));
+  await waitFor(() =>
+    expect(sent(calls)).toEqual([
+      ["/api/manager/joiners/a1/review", { rating: "very_good", summary: "Learns fast." }],
+    ]),
+  );
 });

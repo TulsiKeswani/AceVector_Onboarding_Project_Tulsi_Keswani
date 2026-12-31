@@ -1,8 +1,8 @@
-import { Bell, FileStack, House, MessageSquareText } from "lucide-react";
+import { Bell, ClipboardCheck, FileStack, House, MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
-import { useAlerts, useNotes, useTemplates } from "../api/hooks";
+import { useAlerts, useNotes, useReviews, useTemplates } from "../api/hooks";
 import type { Me, TeamAnswer } from "../api/types";
 import { AskDrawer } from "../components/AskDrawer";
 import { SideShell } from "../components/SideShell";
@@ -12,6 +12,7 @@ import { JoinerView } from "../features/manager/JoinerView";
 import { NotesView } from "../features/manager/NotesView";
 import { Overview } from "../features/manager/Overview";
 import { PlansView } from "../features/manager/PlansView";
+import { ReviewsView } from "../features/manager/ReviewsView";
 
 const examples = ["Who needs attention?", "What is waiting on me?", "Who is waiting on IT?"];
 
@@ -37,6 +38,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
   const navigate = useNavigate();
   const alerts = useAlerts();
   const notes = useNotes();
+  const reviews = useReviews();
   const plans = useTemplates("/manager/templates");
   const tabs = [
     { to: "/manager", label: "Overview", icon: House, end: true },
@@ -51,6 +53,12 @@ export function ManagerDashboard({ me }: { me: Me }) {
       label: "HR notes",
       icon: MessageSquareText,
       count: notes.data?.filter((n) => !n.read).length,
+    },
+    {
+      to: "/manager/reviews",
+      label: "90-day reviews",
+      icon: ClipboardCheck,
+      count: reviews.data?.people.filter((p) => !p.rating).length,
     },
     // Only managers whom HR has asked to write a plan need this page.
     ...(plans.data?.length
@@ -72,6 +80,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
         <Route path="/manager/joiners/:id" element={<JoinerView />} />
         <Route path="/manager/escalations" element={<AlertsView />} />
         <Route path="/manager/notes" element={<NotesView />} />
+        <Route path="/manager/reviews" element={<ReviewsView />} />
         <Route path="/manager/plans" element={<PlansView />} />
         <Route path="*" element={<OldAddress />} />
       </Routes>

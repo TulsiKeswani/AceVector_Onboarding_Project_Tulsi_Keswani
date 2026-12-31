@@ -30,9 +30,13 @@ CATCH_UP = timedelta(days=2)
 EARLIEST_START, LATEST_START = timedelta(days=30), timedelta(days=365)
 
 
-def add_joiner(session: Session, actor: Actor, body: NewJoinerIn, today: date) -> Saved:
-    if not today - EARLIEST_START <= body.joining_date <= today + LATEST_START:
+def check_joining_date(joining_date: date, today: date) -> None:
+    if not today - EARLIEST_START <= joining_date <= today + LATEST_START:
         raise InvalidRequestError("Choose a joining date from the last 30 days or the next year.")
+
+
+def add_joiner(session: Session, actor: Actor, body: NewJoinerIn, today: date) -> Saved:
+    check_joining_date(body.joining_date, today)
     details = body.model_dump(exclude={"send_invite"})
     assignment = provision(session, actor, NewJoiner(**details, earliest_due=today + CATCH_UP))
     return Saved(id=assignment.id, status="added")

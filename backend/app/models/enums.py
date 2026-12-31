@@ -18,6 +18,14 @@ class SharedKind(StrEnum):
     FILE = "file"
 
 
+class ReviewRating(StrEnum):
+    """A manager's own opinion after the 90 days. Never worked out from the figures."""
+
+    VERY_GOOD = "very_good"
+    GOOD = "good"
+    NEEDS_IMPROVEMENT = "needs_improvement"
+
+
 class TaskParty(StrEnum):
     JOINER = "joiner"
     MANAGER = "manager"
@@ -36,6 +44,8 @@ class TaskStatus(StrEnum):
 class AssignmentStatus(StrEnum):
     ACTIVE = "active"
     COMPLETED = "completed"
+    # HR took them out of onboarding. Kept on record, and nobody has access any more.
+    REMOVED = "removed"
 
 
 class ResourceKind(StrEnum):
@@ -125,6 +135,8 @@ class EscalationKind(StrEnum):
     LOW_CHECK_IN = "low_check_in"
     RAISED_BY_HR = "raised_by_hr"
     JOINER_MESSAGE = "joiner_message"
+    NO_BUDDY = "no_buddy"
+    ALERT_UNANSWERED = "alert_unanswered"
 
 
 class TemplateStatus(StrEnum):

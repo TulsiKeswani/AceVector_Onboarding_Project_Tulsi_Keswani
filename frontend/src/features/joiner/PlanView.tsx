@@ -5,6 +5,7 @@ import { useJourney } from "../../api/hooks";
 import type { Journey, Task, TaskStatus } from "../../api/types";
 import { byMilestone, dateAndTime, partyName, shortDate, statusName } from "../../components/format";
 import { Badge, Button, Empty, Loaded, Tabs } from "../../components/ui";
+import { PartProgress } from "./PartProgress";
 import { PlanTable } from "./PlanTable";
 
 const statusIcon = {
@@ -73,12 +74,19 @@ const nothing: Record<Show, string> = {
   completed: "No step is completed yet. The ones you finish will be listed here.",
 };
 
-function StepList({ tasks, onOpen }: { tasks: Task[]; onOpen: (id: string) => void }) {
+function StepList({ journey, tasks, onOpen }: {
+  journey: Journey;
+  tasks: Task[];
+  onOpen: (id: string) => void;
+}) {
   return (
     <div className="space-y-6">
       {byMilestone(tasks).map(({ title, steps }) => (
         <section key={title}>
-          <h2 className="rounded-lg bg-canvas px-3 py-2 font-semibold">{title}</h2>
+          <div className="flex items-baseline justify-between gap-3 rounded-lg bg-canvas px-3 py-2">
+            <h2 className="font-semibold">{title}</h2>
+            <PartProgress plan={journey.tasks} part={title} />
+          </div>
           <ul className="mt-1 divide-y divide-line">
             {steps.map((task) => (
               <TaskRow key={task.id} task={task} onOpen={onOpen} />
@@ -138,7 +146,7 @@ function Plan({ journey, onOpen }: { journey: Journey; onOpen: (id: string) => v
             {asTable ? (
               <PlanTable journey={journey} tasks={tasks} onOpen={onOpen} />
             ) : (
-              <StepList tasks={tasks} onOpen={onOpen} />
+              <StepList journey={journey} tasks={tasks} onOpen={onOpen} />
             )}
           </div>
         )}

@@ -129,6 +129,46 @@ def test_nobody_is_written_to_twice_about_one_step(for_manager, page, send):
         assert not any(title in e["tasks"] for e in drafts() if e["kind"] != "raised_by_hr")
 
 
+def test_all_late_steps_of_one_person_are_one_message(for_manager, page, send, hr, session, step):
+    """The table writes about one step. Below it, each person gets one message about all of them."""
+    others = [
+        t
+        for t in step.assignment.tasks
+        if t.definition.responsible == TaskParty.MANAGER and not t.definition.is_compliance
+    ][:3]
+    for task in others:
+        task.status, task.completed_at = TaskStatus.NOT_STARTED, None
+        task.due_date = step.due_date
+    session.commit()
+    row = for_manager()
+
+    def cards():
+        return {c["receiver_name"]: c for c in page()["messages"]}
+
+    found = page()
+    assert len(cards()) == len(found["messages"])
+    (part,) = cards()["Ananya Sharma"]["parts"]
+    titles = {t["id"]: t["title"] for t in found["tasks"]}
+    theirs = [titles[r["task_id"]] for r in found["late"] if r["owner"] == "manager"]
+    assert len(theirs) > 2
+    assert all(part["message"].count(title) == 1 for title in theirs)
+
+    # A step HR writes about from the table leaves the combined message, and only that one.
+    send(row)
+    text = cards()["Ananya Sharma"]["parts"][0]["message"]
+    said = titles[row["task_id"]]
+    assert said not in text
+    assert all(title in text for title in theirs if title != said)
+
+    card = cards()["Ananya Sharma"]
+    body = {
+        "receiver_id": card["receiver_id"],
+        "parts": [{k: p[k] for k in ("item_ids", "message")} for p in card["parts"]],
+    }
+    assert hr.change("/hr/messages/send", body).status_code == 200
+    assert "Ananya Sharma" not in cards()
+
+
 def test_a_draft_can_still_wait_for_approval(for_manager, send):
     assert send(for_manager(), send_now=False).json()["data"]["status"] == "pending"
     assert for_manager()["messaged_at"] is None

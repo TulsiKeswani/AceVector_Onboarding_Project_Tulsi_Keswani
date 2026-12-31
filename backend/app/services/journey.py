@@ -23,6 +23,7 @@ from app.core.access import (
 from app.core.errors import NotFoundError
 from app.core.settings import get_settings
 from app.models import (
+    CompanySettings,
     Feedback,
     OnboardingAssignment,
     Resource,
@@ -39,6 +40,7 @@ from app.schemas.joiner import (
     JourneyOut,
     MaterialOut,
     Pace,
+    PapersNoticeOut,
     PersonCardOut,
     PhaseProgressOut,
     ResourceOut,
@@ -69,7 +71,7 @@ EXCEPTION_ACTIONS = {TaskAction.OVERRIDE, TaskAction.EXTEND}
 
 def assignment_details() -> tuple[ExecutableOption, ...]:
     """Loads a joiner with everything the screens need in a fixed number of queries."""
-    task = selectinload(OnboardingAssignment.tasks).joinedload(TaskInstance.definition)
+    task = selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.definition)
     return (
         selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.shared),
         selectinload(OnboardingAssignment.tasks).selectinload(TaskInstance.documents),
@@ -164,6 +166,7 @@ def _documents(task: TaskInstance, actor: Actor) -> list[DocumentOut]:
             file_name=d.file_name,
             size_bytes=d.size_bytes,
             created_at=d.created_at,
+            deleted_at=d.deleted_at,
         )
         for d in task.documents
     ]
@@ -366,6 +369,10 @@ def build_journey(session: Session, actor: Actor, today: date) -> JourneyOut:
         pace=_pace(tasks, today),
         phases=phases,
         focus=_focus(assignment, today),
+        papers=PapersNoticeOut(
+            read=assignment.papers_notice_at is not None,
+            keep_days=session.scalars(select(CompanySettings.keep_papers_days)).one(),
+        ),
         meetings=upcoming(session, assignment, visible, today),
         tasks=[task_out(t, actor, today, feedback) for t in visible],
     )

@@ -7,6 +7,7 @@ import { api } from "../../api/client";
 import { useChange, useMe } from "../../api/hooks";
 import type { Escalation, EscalationDraft } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
+import { AiNote } from "../../components/AiNote";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
 import { ConfidentialAnswerButton, PrivateMessageButton } from "./ConfidentialAnswer";
@@ -15,14 +16,15 @@ import { ScheduleCall } from "./HrCall";
 type Step = "edit" | "dismiss" | "resolve" | null;
 
 /** Closing an item always needs a short reason, which is kept on record. */
-function CloseForm({ item, step, onDone }: {
-  item: Escalation;
-  step: "dismiss" | "resolve";
+export function CloseForm({ path, body, dismiss = false, onDone }: {
+  path: string;
+  body: (note: string) => unknown;
+  /** Closed without doing anything, instead of marked as solved. */
+  dismiss?: boolean;
   onDone: () => void;
 }) {
   const change = useChange();
   const [note, setNote] = useState("");
-  const dismiss = step === "dismiss";
   return (
     <form
       className="space-y-3 rounded-lg bg-canvas p-3"
@@ -30,8 +32,8 @@ function CloseForm({ item, step, onDone }: {
         event.preventDefault();
         change.save(
           {
-            path: `/hr/escalations/${item.id}/${step}`,
-            body: { note },
+            path,
+            body: body(note),
             success: dismiss ? "Dismissed" : "Marked as resolved",
           },
           onDone,
@@ -68,7 +70,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
   const toast = useToast();
   const [message, setMessage] = useState(item.message);
   // AI may only word work that is late. It never sees check-ins.
-  const canUseAi = !item.confidential && item.kind !== "low_check_in";
+  const canUseAi = !item.confidential && item.kind !== "low_check_in" && item.tasks.length > 0;
   const draft = useMutation({
     mutationFn: () =>
       api.post<EscalationDraft>(`/hr/joiners/${item.assignment_id}/escalation-draft?send_to=${item.send_to}`),
@@ -77,7 +79,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
       toast(
         found.degraded
           ? "AI is not available, so this is a basic draft"
-          : "AI wrote a new draft. Please check it.",
+          : "AI wrote a new draft",
       );
     },
     onError: (error) => toast(error.message, "error"),
@@ -103,6 +105,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
           className={inputStyle}
         />
       </Field>
+      {canUseAi && <AiNote basic={draft.data?.degraded} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={change.isPending} disabled={!message.trim()}>
           Save draft
@@ -227,7 +230,12 @@ export function EscalationItem({ item, showName = true }: { item: Escalation; sh
           </p>
         )}
         {step === "dismiss" || step === "resolve" ? (
-          <CloseForm item={item} step={step} onDone={done} />
+          <CloseForm
+            path={`/hr/escalations/${item.id}/${step}`}
+            body={(note) => ({ note })}
+            dismiss={step === "dismiss"}
+            onDone={done}
+          />
         ) : (
           step === null && (
             <div className="flex flex-wrap items-start gap-2">

@@ -5,7 +5,7 @@ import type { Overview, Phase, RatingReason } from "../../api/types";
 import { ChartCard, Columns, countScale } from "../../components/charts";
 import { FullList } from "../../components/FullList";
 import { processName } from "../../components/format";
-import { Card, Empty } from "../../components/ui";
+import { Empty, Popup } from "../../components/ui";
 import { useFilters } from "./useFilters";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -78,70 +78,76 @@ export function Stages({ data }: { data: Overview }) {
         rows: rows.map((r) => [processName[r.phase], r.people, r.behind, `${r.completed} of ${r.total}`]),
       }}
     >
-      <Columns
-        max={countScale(rows.map((r) => r.people))}
-        items={rows.map((r) => ({
-          label: processName[r.phase],
-          values: [r.people],
-          to: `/hr/candidates?phase=${r.phase}`,
-          tip: `${processName[r.phase]}: ${count(r.people, "person").replace("persons", "people")}`,
-        }))}
-      />
-      <h3 className="mt-5 mb-2 font-semibold">Steps done in their stage</h3>
-      <ul className="-mx-2">
-        {rows.map(({ phase, completed, total, percent, people, behind }) => {
-          const empty = people === 0;
-          return (
-            <li key={phase}>
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                disabled={empty}
-                onClick={() => set("list", phase)}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left enabled:hover:bg-canvas"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline justify-between gap-3">
-                    {processName[phase]}
-                    {percent !== null && <span className="font-bold">{percent}%</span>}
-                  </span>
-                  <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
-                    <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
-                  </span>
-                  <span className="mt-0.5 block text-sm text-muted">
-                    {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
-                  </span>
-                  {behind > 0 && (
-                    <span className="block text-sm font-semibold text-warn">
-                      {count(behind, "person").replace("persons", "people")} should have moved on by now
+      <div className="@container">
+        <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-2">
+          <Columns
+            max={countScale(rows.map((r) => r.people))}
+            items={rows.map((r) => ({
+              label: processName[r.phase],
+              values: [r.people],
+              to: `/hr/candidates?phase=${r.phase}`,
+              tip: `${processName[r.phase]}: ${count(r.people, "person").replace("persons", "people")}`,
+            }))}
+          />
+          <div>
+            <h3 className="mb-2 font-semibold">Steps done in their stage</h3>
+            <ul className="-mx-2">
+              {rows.map(({ phase, completed, total, percent, people, behind }) => {
+                const empty = people === 0;
+                return (
+                  <li key={phase}>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      disabled={empty}
+                      onClick={() => set("list", phase)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left enabled:hover:bg-canvas"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-3">
+                          {processName[phase]}
+                          {percent !== null && <span className="font-bold">{percent}%</span>}
+                        </span>
+                        <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
+                          <span className="block h-full rounded-full bg-brand" style={{ width: `${percent ?? 0}%` }} />
+                        </span>
+                        <span className="mt-0.5 block text-sm text-muted">
+                          {empty ? "Nobody is here now" : `${completed} done, ${total - completed} remaining`}
+                        </span>
+                        {behind > 0 && (
+                          <span className="block text-sm font-semibold text-warn">
+                            {count(behind, "person").replace("persons", "people")} should have moved on by now
+                          </span>
+                        )}
+                      </span>
+                      {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <h3 className="mt-5 mb-2 font-semibold">All candidates, full plan</h3>
+            <dl className="space-y-1">
+              {data.plan_phases.map(({ phase, completed, total }) => (
+                <div key={phase} className="flex items-baseline justify-between gap-3">
+                  <dt>{processName[phase]}</dt>
+                  <dd className="text-right tabular-nums">
+                    {total > 0 && (
+                      <span className="text-sm text-muted">
+                        {completed} of {total} steps{" "}
+                      </span>
+                    )}
+                    <span className="ml-2 font-bold">
+                      {total ? `${Math.round((100 * completed) / total)}%` : "No steps"}
                     </span>
-                  )}
-                </span>
-                {!empty && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted" />}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <h3 className="mt-5 mb-2 font-semibold">All candidates, full plan</h3>
-      <dl className="space-y-1">
-        {data.plan_phases.map(({ phase, completed, total }) => (
-          <div key={phase} className="flex items-baseline justify-between gap-3">
-            <dt>{processName[phase]}</dt>
-            <dd className="text-right tabular-nums">
-              {total > 0 && (
-                <span className="text-sm text-muted">
-                  {completed} of {total} steps{" "}
-                </span>
-              )}
-              <span className="ml-2 font-bold">
-                {total ? `${Math.round((100 * completed) / total)}%` : "No steps"}
-              </span>
-            </dd>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <StagePeople data={data} />
           </div>
-        ))}
-      </dl>
-      <StagePeople data={data} />
+        </div>
+      </div>
     </ChartCard>
   );
 }
@@ -166,13 +172,13 @@ const themes: Record<
     title: "Waiting for access or equipment",
     sign: ["is waiting on IT support", "are waiting on IT support"],
     help: "Clear these steps with IT first.",
-    to: "/hr/work?due=overdue&owner=it",
+    to: "/hr/steps?due=overdue&owner=it",
   },
   workload: {
     title: "Too much to do at once",
     sign: ["has 3 or more late steps of their own", "have 3 or more late steps of their own"],
     help: "Ask the manager which step matters most.",
-    to: "/hr/work?due=overdue&owner=joiner",
+    to: "/hr/steps?due=overdue&owner=joiner",
   },
 };
 
@@ -194,62 +200,76 @@ function Reason({ reason, all }: { reason: RatingReason; all: number }) {
   );
 }
 
-/** The score, and what may be behind it. No answer or message is ever shown here. */
+/** What may be behind the score. It stays closed until HR asks, so Home keeps to the score. */
+function Reasons({ data }: { data: Overview }) {
+  const { values, clear } = useFilters(["list"]);
+  if (values.list !== "reasons") return null;
+  const { average, min_responses: least, reasons } = data.surveys;
+  const title =
+    average === null
+      ? "What may make onboarding hard"
+      : average < 4
+        ? "What may be pulling the score down"
+        : "What could make the score even better";
+  return (
+    <Popup short title={title} onClose={clear}>
+      {reasons.length === 0 ? (
+        <p>No common problem stands out right now.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {reasons.slice(0, 3).map((reason) => (
+            <Reason key={reason.theme} reason={reason} all={data.active_joiners} />
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-muted">
+        Answers and messages stay hidden. Reasons come from work records, and from check-ins only
+        when at least {least} people chose the same one.
+      </p>
+    </Popup>
+  );
+}
+
+/** The score at a glance. No answer or message is ever shown here. */
 export function Rating({ data }: { data: Overview }) {
-  const { surveys, active_joiners: all } = data;
-  const { average, min_responses: least, reasons } = surveys;
+  const { average, min_responses: least, responses } = data.surveys;
   const departments = data.departments.filter((d) => d.survey_average !== null);
   return (
-    <Card title="How joiners feel" className="lg:col-span-2">
-      <div className="grid gap-x-10 gap-y-5 md:grid-cols-[2fr_3fr]">
-        <div>
-          {average === null ? (
-            <Empty>
-              The average score shows once at least {least} people have answered, so nobody can be
-              singled out.
-            </Empty>
-          ) : (
-            <>
-              <p>
-                <span className="text-5xl font-bold">{average}</span>
-                <span className="text-lg text-muted"> out of 5</span>
-              </p>
-              <p className="mt-1 text-muted">From the latest check-ins of {surveys.responses} people</p>
-              {departments.length > 0 && (
-                <ul className="mt-3 space-y-1">
-                  {departments.map((d) => (
-                    <li key={d.id}>
-                      {d.name}: <span className="font-bold">{d.survey_average}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-          <p className="mt-4 text-sm text-muted">
-            Answers and messages stay hidden. Reasons come from work records, and from check-ins only
-            when at least {least} people chose the same one.
-          </p>
-        </div>
-        <div>
-          <h3 className="font-semibold text-muted">
-            {average === null
-              ? "What may make onboarding hard"
-              : average < 4
-                ? "What may be pulling it down"
-                : "What could make it even better"}
-          </h3>
-          {reasons.length === 0 ? (
-            <p className="mt-2">No common problem stands out right now.</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {reasons.slice(0, 3).map((reason) => (
-                <Reason key={reason.theme} reason={reason} all={all} />
+    <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white px-5 pt-3.5 pb-1.5">
+      <h2 className="mb-1 text-lg font-bold">How joiners feel</h2>
+      {average === null ? (
+        <Empty>
+          The average score shows once at least {least} people have answered, so nobody can be
+          singled out.
+        </Empty>
+      ) : (
+        <div className="flex flex-1 flex-wrap items-center gap-x-10 gap-y-3 py-3">
+          <div>
+            <p>
+              <span className="text-5xl font-bold">{average}</span>
+              <span className="text-lg text-muted"> out of 5</span>
+            </p>
+            <p className="mt-1 text-sm text-muted">Latest check-ins of {responses} people</p>
+          </div>
+          {departments.length > 0 && (
+            <ul className="space-y-1">
+              {departments.map((d) => (
+                <li key={d.id}>
+                  {d.name}: <span className="font-bold">{d.survey_average}</span>
+                </li>
               ))}
             </ul>
           )}
         </div>
-      </div>
-    </Card>
+      )}
+      <Link
+        to="/hr?list=reasons"
+        aria-haspopup="dialog"
+        className="mt-auto flex min-h-9 items-center justify-center border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
+      >
+        See reasons
+      </Link>
+      <Reasons data={data} />
+    </section>
   );
 }

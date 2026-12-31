@@ -64,6 +64,7 @@ const journey: Journey = {
   phases: [{ phase: "onboarding", completed: 0, total: 2 }],
   focus: { title: "Business Orientation", message: "This is your oldest overdue task.", task_id: "t1" },
   meetings: [],
+  papers: { read: true, keep_days: 90 },
   tasks: [
     task,
     { ...task, id: "t2", title: "Workspace Setup", responsible: "it", waiting_on: "it", actions: [] },
@@ -212,6 +213,19 @@ test("the plan page sorts the steps by status, in the list and in the table", as
   expect(await screen.findByText("Hi Sneha")).toBeVisible();
 });
 
+test("each part of the plan says how much of it is done, whichever tab is open", async () => {
+  const at = (id: string, due_day: number, status: Task["status"]): Task => ({ ...task, id, title: id, due_day, status });
+  const tasks = [at("a", -3, "completed"), at("b", 2, "completed"), at("c", 5, "submitted"), at("d", 6, "not_started")];
+  const { user } = open("/journey/plan", { ...signedIn, "GET /me/journey": { ...journey, tasks } });
+  expect(await screen.findByText("1 of 1 done")).toBeVisible();
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+  await user.click(screen.getByRole("tab", { name: "Not started (1)" }));
+  expect(screen.queryByText("1 of 1 done")).not.toBeInTheDocument();
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "View in table" }));
+  expect(screen.getByText("1 of 3 done")).toBeVisible();
+});
+
 test("the tour runs on the first visit, leaves out what is not there, and can be seen again", async () => {
   localStorage.clear();
   const { user } = open("/", { ...signedIn, "GET /me/journey": { ...journey, tasks: [] } });
@@ -248,12 +262,17 @@ test("papers are uploaded one by one, then sent to HR", async () => {
     actions: ["start", "submit"],
   };
   const add = (name: string) => {
-    const file = { id: name, name, file_name: `${name}.pdf`, size_bytes: 2048, created_at: "2026-01-14T10:00:00Z" };
+    const file = { id: name, name, file_name: `${name}.pdf`, size_bytes: 2048, created_at: "2026-01-14T10:00:00Z", deleted_at: null };
     papers = { ...papers, status: "in_progress", documents: [...papers.documents, file] };
   };
+  let read = false;
   const { user, calls } = open("/?task=t1", {
     ...signedIn,
-    "GET /me/journey": () => reply({ ...journey, tasks: [papers] }),
+    "GET /me/journey": () => reply({ ...journey, papers: { read, keep_days: 90 }, tasks: [papers] }),
+    "POST /me/papers-notice": () => {
+      read = true;
+      return reply({ id: "a1", status: "read" });
+    },
     "POST /me/tasks/t1/files": () => {
       add(papers.documents.length === 0 ? "Identity proof" : "Address proof");
       return reply({ id: "d", status: "uploaded" });
@@ -265,6 +284,12 @@ test("papers are uploaded one by one, then sent to HR", async () => {
   const send = () => drawer.getByRole("button", { name: "Send to HR" });
   expect(send()).toBeDisabled();
   expect(drawer.queryByRole("button", { name: "Start task" })).not.toBeInTheDocument();
+  // First they read why, who and how long.
+  expect(drawer.getByText(/deleted 90 days after your onboarding ends/)).toBeVisible();
+  expect(drawer.queryByLabelText("Choose a file for Identity proof")).toBeNull();
+  await user.click(drawer.getByRole("checkbox", { name: "I have read this." }));
+  await drawer.findByLabelText("Choose a file for Identity proof");
+  expect(drawer.queryByText("Before you upload")).toBeNull();
   const pick = (name: string) => drawer.getByLabelText(`Choose a file for ${name}`);
   await user.upload(pick("Identity proof"), new File([], "empty.pdf"));
   expect(drawer.getByText("This file is empty.")).toBeVisible();

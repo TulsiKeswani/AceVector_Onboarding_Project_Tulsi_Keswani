@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -82,6 +82,38 @@ def test_forged_expired_and_deactivated_sessions_are_refused(browser, session, s
     assert client.get("/api/auth/me").status_code == 200
     user.is_active = False
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_signing_out_also_stops_a_copy_of_the_cookie(browser):
+    client, other = browser("Aarav Mehta"), browser("Aarav Mehta")
+    token = client.cookies.get(SESSION_COOKIE)
+    assert client.post("/api/auth/logout").status_code == 204
+
+    thief = browser()
+    thief.cookies.set(SESSION_COOKIE, token, path="/api")
+    assert thief.get("/api/auth/me").status_code == 401
+    assert thief.post("/api/auth/logout").status_code == 204  # Safe to repeat.
+    # The same person on another device stays signed in.
+    assert other.get("/api/auth/me").status_code == 200
+
+
+def test_a_new_password_ends_earlier_sign_ins(browser, session):
+    client = browser("Aarav Mehta")
+    user = session.scalars(select(User).where(User.full_name == "Aarav Mehta")).one()
+    user.password_set_at = datetime.now(UTC) + timedelta(seconds=2)
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_made_up_addresses_do_not_get_around_the_limit(browser, monkeypatch):
+    monkeypatch.setattr("app.api.auth.PER_SERVICE", 3)
+    real = f"198.51.100.{secrets.token_hex(4)}"
+    client = browser()
+
+    def attempt() -> int:
+        made_up = {"X-Forwarded-For": f"{secrets.token_hex(4)}, {real}"}
+        return _login(client, f"{secrets.token_hex(4)}@example.com", "nope", **made_up).status_code
+
+    assert [attempt() for _ in range(4)] == [401] * 3 + [429]
 
 
 def test_other_websites_cannot_send_changes(browser, settings):

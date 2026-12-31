@@ -40,7 +40,6 @@ from app.models.enums import (
     TemplateStatus,
     UserRole,
 )
-from app.schemas.common import Pagination
 from app.schemas.hr import (
     BuddyChoiceOut,
     ChoiceOut,
@@ -54,6 +53,7 @@ from app.schemas.hr import (
     HrNoteSentOut,
     LateStepOut,
     ManagerChoiceOut,
+    MessageCardOut,
     OptionsOut,
     OverviewOut,
     OwnerCountOut,
@@ -62,7 +62,6 @@ from app.schemas.hr import (
     RecipientOut,
     Stage,
     StageStepsOut,
-    SuggestedNoteOut,
     SupportStatusOut,
     SurveyInsightOut,
     TemplateChoiceOut,
@@ -81,11 +80,14 @@ from app.services.journey import (
 )
 from app.services.meetings import planned_hr_calls
 from app.services.progress import (
+    asked_givers,
     completion_percent,
     current_day,
     expected_percent,
     is_overdue,
+    needs_time,
     reminder_sent,
+    to_give,
     waiting_on,
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
@@ -105,7 +107,7 @@ _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand
 Joiners = Sequence[OnboardingAssignment]
 
 
-def _active(actor: Actor) -> Select[OnboardingAssignment]:
+def active_joiners(actor: Actor) -> Select[OnboardingAssignment]:
     """Nobody gets HR powers over their own onboarding."""
     return select(OnboardingAssignment).where(
         OnboardingAssignment.status == AssignmentStatus.ACTIVE,
@@ -115,12 +117,14 @@ def _active(actor: Actor) -> Select[OnboardingAssignment]:
 
 def everyone(session: Session, actor: Actor) -> Joiners:
     order = (OnboardingAssignment.joining_date.desc(), OnboardingAssignment.id)
-    return session.scalars(_active(actor).options(*assignment_details()).order_by(*order)).all()
+    return session.scalars(
+        active_joiners(actor).options(*assignment_details()).order_by(*order)
+    ).all()
 
 
 def one_joiner(session: Session, actor: Actor, assignment_id: uuid.UUID) -> OnboardingAssignment:
     found = session.scalar(
-        _active(actor)
+        active_joiners(actor)
         .where(OnboardingAssignment.id == assignment_id)
         .options(*assignment_details())
     )
@@ -510,12 +514,6 @@ def _notes(session: Session, query: Select[HrManagerNote, str, str, str]) -> lis
     ]
 
 
-def list_notes(session: Session, limit: int, offset: int) -> tuple[list[HrNoteSentOut], Pagination]:
-    total = session.scalar(select(func.count()).select_from(HrManagerNote)) or 0
-    notes = _notes(session, notes_query().limit(limit).offset(offset))
-    return notes, Pagination(limit=limit, offset=offset, total=total)
-
-
 def _check_ins(assignment: OnboardingAssignment, today: date) -> list[HrCheckInOut]:
     """Which check-ins were sent. The answer is included only when it was shared with HR."""
     sent = {s.checkpoint_day: s for s in assignment.surveys}
@@ -554,6 +552,7 @@ def joiner_detail(
     assignment: OnboardingAssignment,
     settings: Settings,
     escalations: list[EscalationOut],
+    messages: list[MessageCardOut],
     can_write_to: list[RecipientOut],
     late: list[LateStepOut],
 ) -> HrJoinerDetailOut:
@@ -595,6 +594,7 @@ def joiner_detail(
         call=planned_hr_calls(session, [assignment.id]).get(assignment.id),
         check_ins=_check_ins(assignment, settings.today()),
         escalations=escalations,
+        messages=messages,
         can_write_to=can_write_to,
         tasks=[task_out(t, actor, settings.today(), exceptions=True) for t in tasks],
         late=late,
@@ -618,15 +618,29 @@ def joiner_detail(
     )
 
 
+def _asked_of_hr(task: TaskInstance, today: date) -> str | None:
+    """What HR has to add to a step, often while the step itself still waits on the joiner."""
+    if task.definition.accountable == TaskParty.HR and needs_time(task, today):
+        return "Set a time for the session"
+    if TaskParty.HR not in asked_givers(task):
+        return None
+    things = [m["title"] for m in to_give(task) if m["given_by"] == TaskParty.HR.value]
+    return f"Attach for them: {', '.join(things)}"
+
+
 def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
-    """Open work that is overdue, waiting for a check, or due within a week. Oldest first."""
+    """Open work that is overdue, waiting for a check or for HR, or due within a week.
+
+    Oldest first."""
     items = []
     for assignment in joiners:
         for task in assignment.tasks:
             owner = waiting_on(task)
             if owner is None:
                 continue
-            if task.status != TaskStatus.SUBMITTED and task.due_date > today + COMING_UP:
+            asked = _asked_of_hr(task, today)
+            far = task.due_date > today + COMING_UP
+            if far and not asked and task.status != TaskStatus.SUBMITTED:
                 continue
             items.append(
                 WorkItemOut(
@@ -642,69 +656,21 @@ def work_items(joiners: Joiners, today: date) -> list[WorkItemOut]:
                     is_overdue=is_overdue(task, today),
                     cause=delays.cause_of(task, today),
                     reminded_at=reminder_sent(task),
-                    for_hr=owner in HR_PARTIES,
+                    for_hr=owner in HR_PARTIES or asked is not None,
+                    asked_of_hr=asked,
                 )
             )
     return sorted(items, key=lambda i: (i.due_date, i.joiner_name, i.title))
 
 
-def _join(titles: Sequence[str]) -> str:
-    return " and ".join(filter(None, [", ".join(titles[:-1]), titles[-1]]))
-
-
-def unanswered_alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, int]:
-    """How many days each alert has waited for its manager, once that is too long."""
+def unanswered_alerts(session: Session, joiners: Joiners) -> dict[uuid.UUID, RiskAlert]:
+    """Alerts that have waited too long for their manager."""
     now = datetime.now(UTC)
     return {
-        assignment_id: (now - alert.created_at).days
+        assignment_id: alert
         for assignment_id, alert in _alerts(session, joiners).items()
         if alert.status == AlertStatus.OPEN and now - alert.created_at > UNATTENDED_AFTER
     }
-
-
-def suggested_notes(session: Session, joiners: Joiners, today: date) -> list[SuggestedNoteOut]:
-    """Finds what is stuck, who owns it and what to say. One suggestion per joiner."""
-    ids = [a.id for a in joiners]
-    unanswered = unanswered_alerts(session, joiners)
-    last_note: dict[uuid.UUID, datetime] = {}
-    for assignment_id, sent in session.execute(
-        select(HrManagerNote.assignment_id, func.max(HrManagerNote.created_at))
-        .where(HrManagerNote.assignment_id.in_(ids))
-        .group_by(HrManagerNote.assignment_id)
-    ):
-        if assignment_id is not None:
-            last_note[assignment_id] = sent
-
-    found = []
-    for a in joiners:
-        name = a.employee.full_name.split()[0]
-        late = sorted((t for t in a.tasks if is_overdue(t, today)), key=lambda t: t.due_date)
-        # Only what waits on this manager. Everyone else is told about their own part.
-        yours = [t.definition.title for t in late if waiting_on(t) == TaskParty.MANAGER]
-        reasons, draft = [], []
-        if yours:
-            reasons.append(f"Overdue and waiting on the manager: {_join(yours)}")
-            draft.append(f"{name} is waiting on you for {_join(yours)}. Could you look at it?")
-        if a.buddy_id is None:
-            reasons.append("No buddy has been chosen")
-            draft.append(f"{name} does not have a buddy yet. Please choose one.")
-        if days := unanswered.get(a.id):
-            reasons.append(f"An alert has had no response for {days} days")
-            draft.append(f"There is an open alert for {name}. A short check-in may help.")
-        if reasons:
-            found.append(
-                SuggestedNoteOut(
-                    assignment_id=a.id,
-                    joiner_name=a.employee.full_name,
-                    manager_id=a.manager_id,
-                    manager_name=a.manager.full_name,
-                    reasons=reasons,
-                    draft=" ".join(draft),
-                    last_note_at=last_note.get(a.id),
-                )
-            )
-    # Joiners HR has not written about yet come first.
-    return sorted(found, key=lambda n: (n.last_note_at is not None, -len(n.reasons)))
 
 
 def options(session: Session) -> OptionsOut:

@@ -70,7 +70,7 @@ def _papers_are_in(task: TaskInstance) -> bool:
     needed = task.definition.documents
     if not needed or not get_settings().can_store_files:
         return False
-    sent = {d.name for d in task.documents}
+    sent = {d.name for d in task.documents if d.deleted_at is None}
     missing = [name for name in needed if name not in sent]
     if missing:
         raise InvalidRequestError(f"Please upload these first: {', '.join(missing)}.")
@@ -172,6 +172,11 @@ def perform(
             task.session_place = _place(place)
             task.session_at = session_at
             # Setting the time is the answer to any reminder.
+            task.reminded_at = task.reminded_party = None
+        case TaskAction.MISSED_SESSION:
+            # They need a new time, and until then nobody can say that they are late.
+            task.missed_sessions += 1
+            task.session_at = task.session_place = None
             task.reminded_at = task.reminded_party = None
         case TaskAction.REMIND:
             _remind(task, now)

@@ -216,7 +216,8 @@ def test_the_manager_reminds_hr_once_a_day(browser, session, step):
     need = _hr_needs(browser, "session")[0]
     assert "Ananya Sharma sent a reminder" in need["detail"]
     work = browser(HR).data("/hr/work?for_hr=true&limit=100")
-    assert next(w for w in work if w["task_id"] == str(found.id))["reminded_at"]
+    row = next(w for w in work if w["task_id"] == str(found.id))
+    assert row["reminded_at"] and row["asked_of_hr"] == "Set a time for the session"
     assert _journey_task(browser, found)["reminded_at"] is None
     log = session.scalars(select(AuditLog).where(AuditLog.entity_id == found.id)).all()
     assert [a.action for a in log].count("remind") == 1

@@ -1,7 +1,8 @@
 // The project's everyday commands, the same on Windows, macOS and Linux.
 // Use them as "npm run dev" or "make dev". It needs nothing installed beyond Node and Python.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
@@ -38,6 +39,18 @@ const py = (...args) => {
 // npm tells its scripts where it lives, which avoids needing a shell on Windows.
 const npm = (...args) => run(frontend, process.execPath, process.env.npm_execpath, ...args);
 
+/** Makes .env from the example with its own secret keys. An existing .env is never changed. */
+function createEnv() {
+  const file = join(root, ".env");
+  if (existsSync(file)) return false;
+  const own = readFileSync(join(root, ".env.example"), "utf8").replace(
+    /^(JWT_SECRET|DOCUMENT_KEY)=.*$/gm,
+    (_, name) => `${name}=${randomBytes(32).toString("hex")}`,
+  );
+  writeFileSync(file, own, { flag: "wx" });
+  return true;
+}
+
 const tasks = {
   async setup() {
     if (!existsSync(python)) await run(backend, windows ? "python" : "python3", "-m", "venv", ".venv");
@@ -45,11 +58,14 @@ const tasks = {
       py("pip", "install", "--quiet", "--disable-pip-version-check", "-r", "requirements-dev.txt"),
       npm("ci", "--no-audit", "--no-fund"),
     ]);
-    if (!existsSync(join(root, ".env"))) console.log("\nNext: copy .env.example to .env and fill it in.");
+    if (createEnv()) console.log("\nCreated .env. Next: open it and choose a DEMO_PASSWORD.");
   },
   async seed() {
     await py("alembic", "upgrade", "head");
     await py("app.seed");
+  },
+  async account() {
+    await py("app.add_account");
   },
   async dev() {
     // If either one stops, stop both.

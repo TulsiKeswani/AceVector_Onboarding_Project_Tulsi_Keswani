@@ -104,7 +104,8 @@ def test_adding_a_joiner_emails_a_working_private_link(mail, browser, settings, 
     )
     assert accepted.status_code == 200
     assert _detail(hr, saved["id"])["invite_status"] == "activated"
-    assert hr.post(f"/api/hr/joiners/{saved['id']}/invite-email").status_code == 409
+    # The open sample account cannot send a link that replaces someone's password.
+    assert hr.post(f"/api/hr/joiners/{saved['id']}/invite-email").status_code == 403
 
 
 def _raise(error):

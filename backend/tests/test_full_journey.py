@@ -94,7 +94,8 @@ def test_a_new_product_joiner_goes_from_invite_to_support(browser, settings):
 
     # The buddy offers a time and answers a question.
     buddy = browser("Arjun Das")
-    starts = (datetime.now(UTC) + timedelta(days=2)).replace(microsecond=0).isoformat()
+    # Well after the sample times, which would overlap at some hours of the day.
+    starts = (datetime.now(UTC) + timedelta(days=10)).replace(microsecond=0).isoformat()
     slot = buddy.change("/mentoring/slots", {"starts_at": starts, "minutes": 30}).json()["data"]
     call = devika.change("/me/buddy/calls", {"slot_id": slot["id"]}).json()["data"]
     assert buddy.change(f"/mentoring/calls/{call['id']}/confirm").status_code == 200

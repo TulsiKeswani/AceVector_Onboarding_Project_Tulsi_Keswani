@@ -79,14 +79,14 @@ export function DemoDrawer({ onAdd, onClose }: {
           <>
             <TryOn
               title="A new joiner misses POSH training"
-              help="Makes their mandatory training late. Their manager gets an alert, and an item enters your escalations."
+              help="Makes their mandatory training late. Their manager gets an alert, and a message is prepared under To do."
               button="Miss training"
               path="missed-training"
               people={options.missed_training}
             />
             <TryOn
               title="Negative Day 30 feedback"
-              help="Gives their Day 30 check-in a low answer. They share it with their manager and HR, so it enters your escalations."
+              help="Gives their Day 30 check-in a low answer. They share it with their manager and HR, so a message is prepared under To do."
               button="Give a low answer"
               path="low-day-30"
               people={options.low_day_30}

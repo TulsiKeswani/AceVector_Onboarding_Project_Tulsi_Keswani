@@ -167,3 +167,37 @@ def test_rules_choose_the_support(ai, manager, name, kind, text):
     suggestion = _suggest(ai(manager, None)[0], name)
     assert suggestion["type"] == kind
     assert text in suggestion["message"]
+
+
+def test_advice_is_always_something_to_do(ai):
+    late_steps_only = _answer(answer="J1 is delayed. POSH & PII Training waits on the HR team.")
+    for reply in (None, lambda r: _groq(late_steps_only)):
+        manager, _ = ai("Ananya Sharma", reply)
+        for question in (
+            "How can I support Sneha?",
+            "What actions do you suggest for Sneha?",
+            "What should I do to help Sneha Iyer?",
+        ):
+            answer = _ask(manager, question)
+            assert answer["source"] == "fallback"
+            for action in (
+                "What you can do: Remind HR about Business Orientation",
+                "Talk with them about POSH & PII Training and People Operations Training",
+                "Remind HR that Workspace & Systems Setup is waiting on IT support",
+            ):
+                assert action in answer["answer"], question
+
+
+def test_a_good_ai_answer_with_every_action_is_kept(ai):
+    draft = _answer(
+        answer="J1 is delayed. Remind HR about Business Orientation, and that Workspace & Systems "
+        "Setup is waiting on IT support. Talk with them about POSH & PII Training and People "
+        "Operations Training. Remind their buddy about Meet Your Buddy & Team Lunch."
+    )
+    answer = _ask(ai("Ananya Sharma", lambda r: _groq(draft))[0], "How can I support Sneha?")
+    assert answer["source"] == "groq"
+
+
+def test_advice_for_someone_who_is_fine(ai):
+    answer = _ask(ai("Ananya Sharma", None)[0], "How can I help Rohan?")
+    assert "Rohan Gupta is on track, and nothing needs you right now." in answer["answer"]

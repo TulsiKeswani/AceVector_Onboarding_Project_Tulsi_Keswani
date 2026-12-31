@@ -1,15 +1,17 @@
 from datetime import timedelta
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
-from sqlalchemy import exists, select
+from fastapi import APIRouter, Cookie, Request, Response
+from sqlalchemy import delete, exists, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.api.deps import SESSION_COOKIE, AppSettings, CurrentSignIn, CurrentUser, DbSession
 from app.core.errors import NotFoundError, UnauthenticatedError
 from app.core.rate_limit import check_rate
-from app.core.security import create_token, verify_password
+from app.core.security import create_token, read_token, verify_password
 from app.core.settings import Settings
-from app.models import OnboardingAssignment, User
+from app.models import EndedSession, OnboardingAssignment, User
 from app.models.enums import AssignmentStatus, UserRole
 from app.schemas.auth import AcceptInviteIn, LoginIn, MeOut, SampleIn, SampleOut
 from app.schemas.common import Envelope, ok
@@ -17,6 +19,8 @@ from app.services import invites, samples
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 LOGIN_WINDOW = timedelta(minutes=15)
+# A service in front of the API can pass on many people, so it may do much more than one person.
+PER_SERVICE, MOST_SERVICES = 600, 4
 
 
 def _describe(session: Session, user: User, settings: Settings, *, with_password: bool) -> MeOut:
@@ -42,6 +46,18 @@ def _address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def _check_address(request: Request, scope: str, limit: int) -> None:
+    """Limits one visitor by address.
+
+    A visitor can put a made-up address in front of the list that each service adds to. So the
+    addresses that the services saw themselves, at the end of it, are limited too.
+    """
+    check_rate(scope, _address(request), limit, LOGIN_WINDOW)
+    passed_on = request.headers.get("x-forwarded-for", "").split(",")[1:]
+    for address in {a.strip() for a in passed_on[-MOST_SERVICES:]} - {""}:
+        check_rate(f"{scope}-service", address, PER_SERVICE, LOGIN_WINDOW)
+
+
 def _start_session(
     response: Response, user: User, settings: Settings, *, with_password: bool
 ) -> None:
@@ -60,7 +76,7 @@ def _start_session(
 def login(
     body: LoginIn, request: Request, response: Response, session: DbSession, settings: AppSettings
 ) -> Envelope[MeOut]:
-    check_rate("login-address", _address(request), 50, LOGIN_WINDOW)
+    _check_address(request, "login-address", 50)
     check_rate("login-email", body.email, 10, LOGIN_WINDOW)
 
     user = session.scalar(select(User).where(User.email == body.email))
@@ -81,7 +97,7 @@ def accept_invite(
     settings: AppSettings,
 ) -> Envelope[MeOut]:
     """A new joiner sets their first password and is signed in."""
-    check_rate("invite-address", _address(request), 20, LOGIN_WINDOW)
+    _check_address(request, "invite-address", 20)
     user = invites.accept(session, body.token, body.password)
     _start_session(response, user, settings, with_password=True)
     return ok(_describe(session, user, settings, with_password=True))
@@ -100,15 +116,31 @@ def sample_sign_in(
     """Signs in as a sample person without a password."""
     if not settings.demo_sign_in:
         raise NotFoundError("Sample accounts are off.")
-    check_rate("sample-address", _address(request), 50, LOGIN_WINDOW)
+    _check_address(request, "sample-address", 50)
     user = samples.sample_user(session, body.key)
     _start_session(response, user, settings, with_password=False)
     return ok(_describe(session, user, settings, with_password=False))
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response) -> None:
+def logout(
+    response: Response,
+    session: DbSession,
+    settings: AppSettings,
+    token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+) -> None:
+    """Ends this sign-in on the server too, so a copy of the cookie stops working as well."""
     response.delete_cookie(SESSION_COOKIE, path="/api")
+    if token is None:
+        return
+    try:
+        sign_in = read_token(token, settings)
+    except UnauthenticatedError:
+        return  # It had already run out.
+    ended = insert(EndedSession).values(id=sign_in.session_id, expires_at=sign_in.expires_at)
+    session.execute(ended.on_conflict_do_nothing())
+    session.execute(delete(EndedSession).where(EndedSession.expires_at < func.now()))
+    session.commit()
 
 
 @router.get("/me")

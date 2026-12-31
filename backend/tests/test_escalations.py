@@ -270,7 +270,8 @@ def _hr_sees(hr, name):
     detail = hr.data(f"/hr/joiners/{row['assignment_id']}")
     entries = [(h["action"], h["task_title"], h["who"]) for h in detail["history"]]
     keep = ("band", "signals", "alert_status", "overdue")
-    notes = [n for n in hr.data("/hr/suggested-notes") if n["joiner_name"] == name]
+    cards = hr.data("/hr/messages?limit=100")
+    notes = [p for c in cards for p in c["parts"] if p["joiner_name"] == name]
     items = [i["reason"] for i in detail["escalations"]]
     return {k: detail[k] for k in keep} | {"history": entries, "notes": notes, "items": items}
 

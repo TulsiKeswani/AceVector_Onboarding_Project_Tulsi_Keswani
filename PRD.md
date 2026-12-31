@@ -37,6 +37,7 @@
 * **Contextual Task Drawer:** Plain-language task summary, required links, RACI owner tags, **AI Explain Steps**, and **Request Link from Manager** for missing JIT slots.
 * **Support, Buddy & Feedback Hub:** Manager interventions (`1:1`, extra KT/resources), HR notes **only when HR explicitly shares them with the joiner** (`Got it` acknowledgment), **Buddy Q&A**, and **Schedule Buddy Call** slot picker.
 * **Docs, Policies & Resources:** Role-scoped compliance docs + clearly tagged Manager-allocated support resources.
+* **Document notice:** Before the first upload of joining papers, the joiner reads why they are needed, who can open them and when they are deleted.
 * **Pulse Surveys:** Phase check-ins (`Day 7`, `Day 14`, `Day 30`, `Day 60`, `Day 90`) with `1..5` rating, blocker tag, and comment.
 * **Scoped AI Assistant:** Answers *"What should I complete this week?"* with task/doc citations and deep links.
 * **Embedded `My Buddies` (Conditional):** Shown only when assigned as a `buddy_id`; includes Q&A replies, availability slots, and call accept/reschedule controls.
@@ -52,13 +53,15 @@
 * **AI Insights & HR Shared Notes:** Answers *"Who needs attention?"* with evidence chips and displays HR-to-Manager notes.
 
 ### C. HR Team
-* **Home (one screen):** AI daily brief first, then what needs HR, why departments are behind, and the next 7 days. Long lists open in a paged pop-up. **Compare progress** on the Candidates page shows candidates by role with their photo, steps done and due, and a fair score that only HR sees.
+* **Home (one screen):** AI daily brief first, then four numbers, the three most urgent things for HR, how joiners feel, and where people are. HR can add more cards. Long lists open in a paged pop-up. **90-day reviews** on the Candidates page shows what each manager thinks once the 90 days are over. There is no score and no rank.
 * **Provisioning & Assignment (`+ Add New Joiner`):** Assigns static role-based RACI template + `manager_id` inside one DB transaction and emails a one-time sign-up link.
 * **Employee-wise & Phase-wise Table:** Searchable/filterable across Pre-joining, Onboarding, and Post-onboarding with Drill-down Drawer.
 * **Global Overdue Queue & Survey Sentiment:** Filterable by `owner_role` (Joiner vs. Manager vs. IT/HR) with privacy-safe cohort/dept pulse aggregates.
 * **Departments:** Which departments are behind, whether they are slipping, why their steps are late and who they wait on. Reasons come from each step's own record and open exactly those steps. A graph of done against planned comes first.
-* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score with what may be pulling it down. Reasons come from work records; answers and messages are never shown.
-* **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: escalations, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
+* **Remove, restore and new password link:** HR can stop someone's access at any time with a reason, bring them back, and send a new password link. Nothing in the record is deleted.
+* **Settings:** How long joining papers are kept (30, 90 or 180 days), and one reminder email a day, which is off until HR turns it on.
+* **How people are:** On Home, how many people are in pre-boarding, onboarding and post-boarding, and the average check-in score, with a button for what may be pulling it down. Reasons come from work records; answers and messages are never shown.
+* **AI Daily Brief & `Share Note with Manager`:** The few things that matter most across all of onboarding, most urgent first: messages to approve, access, training, departments that are behind, and trend. Each sentence is tied to live facts, and direct note push to managers.
 
 ---
 

@@ -2,139 +2,231 @@
 
 [![CI](https://github.com/TulsiKeswani/AceVector_Onboarding_Project_Tulsi_Keswani/actions/workflows/ci.yml/badge.svg)](https://github.com/TulsiKeswani/AceVector_Onboarding_Project_Tulsi_Keswani/actions/workflows/ci.yml)
 
-A 90-day onboarding platform for new joiners, hiring managers and HR, built on one shared database.
+A 90-day onboarding platform for new joiners, hiring managers and HR.
 
-All three dashboards are complete: New Joiner (including the buddy tools), Hiring Manager and HR. [WALKTHROUGH.md](WALKTHROUGH.md) explains the product, the main decisions and a demo script.
+**It shows what is stuck, why, and who can fix it.**
 
-## Run it locally
+- **Live demo:** https://acevector-onboarding-web-bbte.onrender.com
+- Choose a sample account. No password is needed.
+- The first visit can take about a minute, because the free server sleeps.
 
-First, copy `.env.example` to `.env`. Set `JWT_SECRET` using the command shown there, and choose a `DEMO_PASSWORD`. AI keys are optional.
+## The problem
 
-### With Docker
+- A link never arrives, a laptop is late, or a manager forgets a review.
+- Everyone thinks the new joiner is slow.
+- Nobody can see who is really holding up the work.
 
-This starts the database, the API and the website, with sample data. Open http://localhost:8080 when it finishes.
+## The solution
 
-```
-docker compose up -d --build --wait
-```
+One shared database with a dashboard for each role.
 
-### Without Docker, or to change the code
-
-You need Python 3.13, Node.js 22 or newer, and PostgreSQL 17. For the database, either run `docker compose up -d db`, or create an empty database of your own and set `DATABASE_URL` in `.env`. Then, from the project folder:
-
-```
-npm run setup
-npm run seed
-npm run dev
-```
-
-Open http://localhost:5173. If you have `make`, then `make setup`, `make seed` and so on do the same.
-
-Sign in with your `DEMO_PASSWORD` and one of these sample people:
-
-| Email | What to look at |
+| Role | What they can do |
 | :--- | :--- |
-| `meera.nair@example.com` | HR: the whole company, late work, notes to managers and new joiners |
-| `sneha.iyer@example.com` | Overdue POSH training and business orientation |
-| `aarav.mehta@example.com` | Work waiting on the manager |
-| `priya.nair@example.com` | Training in progress and a requested link |
-| `divya.rao@example.com` | The buddy's view of Rohan and Sneha |
-| `ananya.sharma@example.com` | A manager with an alert for Sneha, who is delayed |
-| `neha.kapoor@example.com` | A manager with a link request from Priya |
+| **New joiner** | See today's steps, open guides, ask AI, talk to their buddy |
+| **Hiring manager** | See who needs help, check work, plan 1:1s, send support |
+| **HR** | Follow every joiner, find delays by department, send one clear message to the right person |
 
-For a public demo, set `DEMO_SIGN_IN=true`. The first page explains the product and leads to sign-in for each dashboard, which then lets anyone open a sample new joiner, manager, HR or buddy account without a password, and HR can fill the new joiner form with made-up details. Keep it off wherever real people's data is stored.
+Buddies work inside the new joiner dashboard. They do not need a separate one.
 
-To show live changes, such as a missed POSH training, set `DEMO_CONTROLS=true` in `.env` and restart the API. HR then sees a **Demo controls** button. It changes sample data, so keep it off where real people are being onboarded.
+## What makes it different
 
-Seeding is safe to repeat. Sample joining dates are set relative to the day you first seed. In production, run `python -m app.seed --catalog-only` from `backend`, which adds templates, resources and task guides without demo people.
+- **Fair delays.** Work waiting on IT, HR, a manager or a buddy does not count against the joiner.
+- **Rules decide, AI explains.** Risk levels come from tested rules. AI only puts them into words.
+- **AI never leaves a blank screen.** Groq is tried first, then Gemini, then built-in rules.
+- **People stay in control.** No AI message is sent until a person approves it.
+- **Private by design.** A joiner can tell HR something without their manager knowing.
 
-## Check your changes
+## How it works
 
-Tests need a second, empty database, set as `TEST_DATABASE_URL` in `.env`. With the Docker database, create it once:
-
-```
-docker compose exec db createdb -U acevector onboarding_test
-```
-
-Then run:
-
-```
-npm run lint
-npm test
+```mermaid
+flowchart LR
+    J[New joiner and buddy] --> W[Website]
+    M[Hiring manager] --> W
+    H[HR] --> W
+    W --> A[API: access checks and rules]
+    A --> D[(PostgreSQL database)]
+    A --> AI[Groq, then Gemini, then rules]
 ```
 
-GitHub runs the same checks on every push. It also starts the Docker setup and signs in as each role.
+1. HR adds a joiner. They get the 90-day plan for their role.
+2. The joiner does each step. The manager checks the work.
+3. If a step is late, the system works out why and who it waits on.
+4. HR or the manager reads a ready message and sends it.
+5. Every dashboard shows the change the next time it loads.
 
-## Where things are
+## Built with
 
-| Path | What it holds |
+| Part | Technology |
 | :--- | :--- |
-| `backend/app/core/access.py` | Who can see and do what |
-| `backend/app/services/tasks.py` | Task changes, with locking and audit entries |
-| `backend/app/services/risk.py` | Readiness rules, and the reduced view for HR |
-| `backend/app/services/team.py` | What a manager sees about their own team |
-| `backend/app/services/coaching.py` | Feedback, support, buddies and alerts |
-| `backend/app/services/organisation.py` | What HR sees across everyone |
-| `backend/app/services/people_ops.py` | New joiners, sign-up links and HR notes |
-| `backend/app/services/survey_insights.py` | Group averages that protect small teams |
-| `backend/app/ai/` | AI services, grounding checks and rule-based answers |
-| `frontend/src/features/joiner/` | New Joiner and buddy screens |
-| `frontend/src/features/manager/` | Hiring Manager screens |
-| `frontend/src/features/hr/` | HR screens |
-| `frontend/src/features/staff/` | Parts shared by the manager and HR screens |
-| `backend/tests/test_full_journey.py` | The whole brief, end to end, across all three roles |
-| `backend/app/data/` | Onboarding templates, resources and demo people |
+| Website | React, TypeScript, Vite, Tailwind CSS |
+| API | Python, FastAPI, SQLAlchemy |
+| Database | PostgreSQL |
+| AI | Groq and Gemini, with a rule-based backup |
+| Hosting | Render, with the database on Neon |
+| Checks | GitHub Actions on every push |
 
-Policy and resource text in `backend/app/data/` is sample wording. Replace it with approved AceVector content before real use.
+## Run it on your computer
 
-## How the assistant stays trustworthy
+First, download the project:
 
-- It answers only from the person's own plan and approved documents, a manager's own team, or figures HR may see, and shows its sources.
-- For support messages, rules choose the action and AI only words it. The manager edits and sends it; nothing is sent automatically.
-- For common questions, rules work out the full answer from the records first. The AI must say all of it, so an answer that leaves someone out is not shown.
-- Answers with an unknown source, an invented link, number or date, the wrong person named as the blocker, or a sentence cut off are thrown away.
-- Known names and email addresses are removed before a question is sent to an AI service.
-- If Groq fails, or its answer does not pass the checks, Gemini is tried. If Gemini fails too, built-in rules answer the same question, and the screen says so. When no rule fits a question, the answer says that first.
-- Free AI plans have small limits. Groq's may be as low as 100 requests a day, after which Gemini answers.
+```
+git clone https://github.com/TulsiKeswani/AceVector_Onboarding_Project_Tulsi_Keswani.git
+cd AceVector_Onboarding_Project_Tulsi_Keswani
+```
 
-## New joiners and sign-up links
+Then choose **one** way.
 
-When HR adds a candidate, a welcome email goes out through [Brevo](https://www.brevo.com) with a sign-up link that works once, for 48 hours. Passwords are never emailed, and only a hash of the link is stored.
+### Way 1: Docker (easiest)
 
-Email needs these settings, explained in [.env.example](.env.example): `BREVO_API_KEY`, `BREVO_BASE_URL`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and `WEBSITE_URL`. Without them, candidates are still added. The invite shows "Email failed" and HR can copy the link.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and running.
 
-While `DEMO_SIGN_IN` is on, anyone can open the sample HR account, so it emails only `EMAIL_ALLOWED_RECIPIENTS`. HR signed in with a password can email anyone.
+1. Make a copy of `.env.example` and name it `.env`.
+2. Open `.env` and fill in part 1: `DEMO_PASSWORD` and `JWT_SECRET`.
+3. Start everything:
 
-## Deploying
+   ```
+   docker compose up -d --build --wait
+   ```
 
-The website and the API run on Render, and the database on Neon. The website passes `/api` on to the API, so both share one address, which sign-in needs. [render.yaml](render.yaml) holds the settings for both.
+4. Open http://localhost:8080
 
-1. In Render, choose **New > Blueprint** and pick this repository. Render asks for `DATABASE_URL`, `CORS_ORIGINS`, the two AI keys and the email settings. The database tables are updated each time the API starts.
-2. Set `CORS_ORIGINS` on the API to the website's address.
-3. If your API's address differs from the one under `routes` in `render.yaml`, change it there. Set `WEBSITE_URL` to your website's address.
+### Way 2: Without Docker (to change the code)
 
-New commits on `main` go live by themselves. On Render's free plan the API sleeps after 15 minutes without visitors, so the next visit can take about a minute.
+You need [Python 3.13](https://www.python.org/downloads/), [Node.js 22 or newer](https://nodejs.org/) and a PostgreSQL database. A free one from [Neon](https://neon.com) works.
 
-The live site has `DEMO_SIGN_IN` on in [render.yaml](render.yaml), so visitors can try every role. Set it to `false` there before adding real people.
+1. Install everything. This also creates your `.env` file:
 
-Demo people cannot be seeded when `APP_ENV=production`. For a public demo, run `npm run seed` on your own computer with `DATABASE_URL` set to the Neon database. Choose a `DEMO_PASSWORD` you are happy to share.
+   ```
+   npm run setup
+   ```
 
-## Files and links from the manager
+2. Open `.env`. Choose a `DEMO_PASSWORD`, and set `DATABASE_URL` to the address of your database.
+3. Add the tables and sample people:
 
-On a joiner's page a manager can share several files and links at once, for one step or for the whole plan. The joiner finds them on Home, on the step and under **Resources**. Only that joiner, their manager and HR can open them; a buddy cannot.
+   ```
+   npm run seed
+   ```
 
-Files (PDF, Word, PowerPoint, Excel, PNG and JPG, up to 10 MB) stay in a private S3-style bucket such as Backblaze B2 and are handed out only by the API. Set `STORAGE_ENDPOINT`, `STORAGE_BUCKET`, `STORAGE_KEY_ID` and `STORAGE_SECRET_KEY`, explained in [.env.example](.env.example). Without them, links still work and the file button is hidden.
+4. Start the app:
 
-## Documents for every role
+   ```
+   npm run dev
+   ```
 
-HR adds a policy or guide once, under **Templates > Company documents**, as a file or a link. Every joiner in every role has it under **Resources** straight away, including those who have already started. If HR chose a step for it, people who join later also find it on that step. Replacing it changes it for everyone at once. Anyone who is signed in can open these, so they are not for personal papers. The platform comes with none, because the company must supply its own policies.
+5. Open http://localhost:5173
 
-## Documents from the joiner
+### Sign in
 
-Some steps ask the joiner for papers. *Joining Documentation* asks for identity proof, address proof and education certificates, and HR or a manager can name documents on any step that is checked. The joiner uploads them on the step and sends them. Only the joiner and whoever checks the step can open them, so joining papers go to HR and never to the manager or buddy. Each time HR opens one, that is recorded. Files use the same private storage as above; without it, the joiner sends a note instead.
+Use the `DEMO_PASSWORD` you chose.
 
-Sample accounts are shared, so do not upload real documents with them.
+| Email | Role | What to look at |
+| :--- | :--- | :--- |
+| `meera.nair@example.com` | HR | The whole company and the **To do** page |
+| `ananya.sharma@example.com` | Manager | An alert for Sneha, who is behind |
+| `neha.kapoor@example.com` | Manager | A link that Priya asked for |
+| `sneha.iyer@example.com` | New joiner | Overdue training |
+| `aarav.mehta@example.com` | New joiner | Work waiting on the manager |
+| `divya.rao@example.com` | Buddy | The buddy tools |
 
-## Design documents
+### If something goes wrong
 
-[Product requirements](PRD.md) · [Architecture, access and privacy](architecture.md) · [Engineering practices](best_practices.md) · Roles: [New joiner](role_employee.md), [Manager](role_manager.md), [HR](role_hr.md)
+| Problem | Fix |
+| :--- | :--- |
+| PowerShell says `npm.ps1 cannot be loaded` | Type `npm.cmd` instead of `npm` |
+| `JWT_SECRET` error | Put 32 or more characters after `JWT_SECRET=` in `.env` |
+| Cannot connect to the database | Check `DATABASE_URL`, and that the database is running |
+| Sample people cannot sign in | Set `DEMO_PASSWORD`, then run `npm run seed` again |
+| A port is already in use | Close the other program on port 5173, 8000 or 8080 |
+
+## Settings
+
+- Every setting is in [.env.example](.env.example), with a short note.
+- Only part 1 must be filled in, plus `DATABASE_URL` without Docker.
+- AI, email and file upload keys are optional. The app works without them.
+
+## Useful commands
+
+| Command | What it does |
+| :--- | :--- |
+| `npm run dev` | Starts the app |
+| `npm run seed` | Updates the tables and adds sample data. Safe to repeat |
+| `npm test` | Runs all tests. Needs an empty database in `TEST_DATABASE_URL` |
+| `npm run lint` | Checks code style and types |
+| `npm run account` | Adds an HR or manager account |
+
+## Project folders
+
+```text
+backend/
+  app/api/         Web addresses the website calls
+  app/services/    Business rules
+  app/ai/          AI helpers and their backups
+  app/core/        Sign-in, access and settings
+  app/models/      Database tables
+  migrations/      Database changes, in order
+  tests/           Backend tests
+frontend/
+  src/features/    Screens for each role
+  src/components/  Shared parts
+  src/api/         Calls to the backend
+docs/              Extra guide
+```
+
+## Security
+
+- Passwords are stored only as Argon2 hashes.
+- The API checks every request: who you are, your role, and whose data it is.
+- Sign-in, AI, email and uploads have limits.
+- Secrets live in `.env` or the hosting service, never in the code.
+- Important actions go into an audit log that cannot be edited.
+- A repeated click does not save the same change twice.
+- Uploaded files are locked with AES-256 before they are stored.
+- Joiners are told how their documents are used. The files are deleted 30, 90 or 180 days after onboarding, as HR chooses.
+
+**Before using it with real employees:**
+
+- Turn off `DEMO_SIGN_IN`.
+- Give the app a database user with fewer rights.
+- Encrypt confidential messages.
+- Replace the sample policy text in `backend/app/data/`.
+
+## Quality
+
+- More than 1,000 automated tests, including one full journey across all three roles.
+- Every push checks code style, types, tests, database changes and the Docker setup.
+
+## How it was built
+
+| Step | What was done |
+| :--- | :--- |
+| 1. Plan | Wrote the product, architecture and role documents first |
+| 2. Base | Database, access rules, task steps and risk rules, with tests |
+| 3. Dashboards | New joiner, then manager, then HR, with AI and backups |
+| 4. Go live | Automatic checks and cloud hosting |
+| 5. Real use | Private check-ins, role templates, file sharing, welcome emails and calls |
+| 6. Simplify | Fewer pages for HR, one To do list, and one message for each person |
+
+Main choices:
+
+- **One API and one database**, so all dashboards always agree.
+- **Small, fast AI models**, because the rules do the hard part.
+- **Dates never move by themselves**, so late work stays visible.
+- **HR's pages are kept until something changes.** With 1,000 test joiners on a laptop, opening one again takes about 0.03 seconds. After a change it takes 3 to 6 seconds.
+
+## Put it online
+
+The live site runs on Render and Neon. [render.yaml](render.yaml) holds the setup.
+
+1. Create a database on Neon and copy its address.
+2. In Render, choose **New > Blueprint** and pick this repository.
+3. Fill in the values Render asks for.
+
+Full steps are in the [project guide](docs/guide.md#deploying).
+
+## Read more
+
+- [Walkthrough](WALKTHROUGH.md): demo script and main decisions
+- [Project guide](docs/guide.md): how AI, emails, files and hosting work
+- [Product requirements](PRD.md) and [architecture](architecture.md)
+- [Engineering practices](best_practices.md)
+- Roles: [new joiner](role_employee.md), [manager](role_manager.md), [HR](role_hr.md)

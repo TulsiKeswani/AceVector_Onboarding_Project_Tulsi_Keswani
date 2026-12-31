@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { PAGE_SIZE, useHrOptions, useWork } from "../../api/hooks";
 import type { DelayCause, Party, WorkItem } from "../../api/types";
@@ -7,7 +8,7 @@ import { Badge, Card, Empty, Loaded, Pager, inputStyle } from "../../components/
 import type { OpenHrJoiner } from "../../pages/HrDashboard";
 import { useFilters } from "./useFilters";
 
-function Items({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
+export function StepList({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
   return (
     <ul className="-mx-2 divide-y divide-line">
       {items.map((item) => (
@@ -23,8 +24,8 @@ function Items({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
                 For {item.joiner_name}, {item.department} · Due {shortDate(item.due_date)}
               </span>
               <span className="block text-sm">
-                Waiting on {item.owner_name}
-                {item.cause && ` · ${causeName[item.cause]}`}
+                {item.asked_of_hr ??
+                  `Waiting on ${item.owner_name}${item.cause ? ` · ${causeName[item.cause]}` : ""}`}
                 {item.reminded_at && ` · Manager sent a reminder on ${dayOf(item.reminded_at)}`}
               </span>
             </span>
@@ -39,39 +40,20 @@ function Items({ items, onOpen }: { items: WorkItem[]; onOpen: OpenHrJoiner }) {
   );
 }
 
-function ForHr({ onOpen }: { onOpen: OpenHrJoiner }) {
-  const [offset, setOffset] = useState(0);
-  return (
-    <Card title="Waiting on you">
-      <p className="mb-2 text-sm text-muted">
-        Work for the HR team. IT support does not sign in here, so you mark their steps as done.
-      </p>
-      <Loaded query={useWork({ for_hr: "true" }, offset)}>
-        {({ items, total }) =>
-          total === 0 ? (
-            <Empty>Nothing is waiting on you.</Empty>
-          ) : (
-            <>
-              <Items items={items} onOpen={onOpen} />
-              <Pager total={total} size={PAGE_SIZE} offset={offset} onChange={setOffset} />
-            </>
-          )
-        }
-      </Loaded>
-    </Card>
-  );
-}
-
-export function WorkView({ onOpen }: { onOpen: OpenHrJoiner }) {
+/** Every open step, whoever it waits on. Other pages link here with the filters already set. */
+export function StepsView({ onOpen }: { onOpen: OpenHrJoiner }) {
   const { values, offset, set, setOffset } = useFilters(["due", "owner", "department", "cause"]);
-  // Someone who came for certain steps, from another page, sees those first.
-  const [cameFor] = useState(() => Object.values(values).some(Boolean));
   const departments = useHrOptions().data?.departments ?? [];
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Work</h1>
-      {!cameFor && <ForHr onOpen={onOpen} />}
-      <Card title="Everyone's work">
+      <Link
+        to="/hr/to-do?tab=tasks"
+        className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+      >
+        <ArrowLeft size={16} aria-hidden /> To do
+      </Link>
+      <h1 className="text-2xl font-bold">Everyone’s open steps</h1>
+      <Card>
         <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select
             aria-label="When it is due"
@@ -129,14 +111,13 @@ export function WorkView({ onOpen }: { onOpen: OpenHrJoiner }) {
               {items.length === 0 ? (
                 <Empty>Nothing matches these filters.</Empty>
               ) : (
-                <Items items={items} onOpen={onOpen} />
+                <StepList items={items} onOpen={onOpen} />
               )}
               <Pager total={total} size={PAGE_SIZE} offset={offset} onChange={setOffset} />
             </>
           )}
         </Loaded>
       </Card>
-      {cameFor && <ForHr onOpen={onOpen} />}
     </div>
   );
 }

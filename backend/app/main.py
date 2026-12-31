@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -10,7 +12,9 @@ from starlette.exceptions import HTTPException
 from app.api import (
     assistant,
     auth,
+    candidate_sheets,
     company_documents,
+    company_settings,
     demo,
     hr,
     joiner,
@@ -23,6 +27,7 @@ from app.api.deps import DbSession
 from app.core.errors import DomainError, RateLimitedError
 from app.core.middleware import RequestGuard, error_body
 from app.core.settings import get_settings
+from app.daily_jobs import DailyJobs
 
 logger = logging.getLogger("app.error")
 
@@ -69,9 +74,21 @@ def _add_error_handlers(app: FastAPI) -> None:
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=logging.INFO)
+    if settings.can_store_files and settings.document_key is None:
+        logger.warning("DOCUMENT_KEY is not set, so new files are stored without a lock.")
     show_docs = settings.app_env != "production"
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        jobs = DailyJobs(settings)
+        if settings.app_env != "test":
+            jobs.start()
+        yield
+        jobs.stop()
+
     app = FastAPI(
         title="AceVector Onboarding API",
+        lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if show_docs else None,
@@ -102,7 +119,9 @@ def create_app() -> FastAPI:
         joiner,
         mentoring,
         sharing,
+        candidate_sheets,
         company_documents,
+        company_settings,
         manager,
         demo,
         hr,

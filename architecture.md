@@ -8,7 +8,7 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 - **Static Role-Based RACI Templates:** Templates are assigned at provisioning by designation (section 4.1), never dynamically rewritten by years of experience (YOE).
 - **Audit-Safe Schedule Integrity:** No silent calendar rewriting. Overdue tasks remain flagged in backlog/overdue queues; AI proposes triage order and escalations, while humans approve consequential changes.
 - **Deterministic AI Contracts:** LLMs produce strict JSON schemas grounded in DB records and approved docs, always backed by rule-based fallbacks.
-- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. HR alone sees a score of each person against their own plan (`services/performance.py`).
+- **No Public Leaderboards:** Readiness bands, personal pace baselines, and evidence-backed risk alerts replace peer rankings. After 90 days the manager writes a review beside the facts of the plan (`services/reviews.py`). Nobody gets a score.
 
 ---
 
@@ -32,7 +32,8 @@ This document defines the target architecture for the **AceVector 3-Role Onboard
 ```text
 acevector-onboarding/
 ├── README.md, WALKTHROUGH.md, PRD.md, architecture.md, best_practices.md, role_*.md
-├── .env.example
+├── .env.example              # every setting, in simple words
+├── docs/guide.md             # how AI, emails, files and hosting work
 ├── package.json, Makefile     # setup, seed, dev, test, lint (scripts/run.mjs)
 ├── docker-compose.yml         # database, API and website
 ├── render.yaml                # hosting for the API and the website
@@ -66,7 +67,7 @@ acevector-onboarding/
 
 ## 4. Core Data Model (Conceptual)
 
-- **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works.
+- **`departments` & `users`:** `id`, `email`, `role` (`employee` | `manager` | `hr`), `department_id`, `designation`. Role is an access right; department is only where someone works. `home_layout` is how an HR person arranged their Home page (card names, their order, and four numbers), and is empty for the usual one.
 - **`raci_templates` & `template_tasks`:** Designation-keyed onboarding checklists (`phase`: `pre_joining` | `onboarding` | `post_onboarding`, `responsible`: `joiner` | `manager` | `buddy` | `hr` | `it`, `accountable`: `manager` | `hr`, `requires_review`, `is_compliance`, `materials` (what the joiner gets, as `title` and `given_by`: `company` | `manager` | `hr`, with the link or file when it is the company's), `documents` (what the joiner uploads), `needs_session`, `survey_checkpoint`, `due_day`).
 - **`onboarding_assignments`:** `id`, `employee_id`, `manager_id`, `buddy_id` (nullable), `template_id`, `joining_date`, `status` (`active` | `completed`).
 - **`task_instances`:** `id`, `assignment_id`, `template_task_id`, `status` (`not_started` | `in_progress` | `submitted` | `completed`), `link_requested_at`, `due_date`, `submitted_at`, `submission_note`, `submission_link`, `rework_count`, `completed_by`, `override_reason`. **Overdue is calculated** from `due_date`, never stored, so it cannot overwrite the real status. `session_at` and `session_place` (always set together) say when and where a session happens, and `reminded_at` is when the manager last chased it.
@@ -75,13 +76,16 @@ acevector-onboarding/
 - **`hr_calls`:** `id`, `assignment_id`, `created_by`, `topic`, `starts_at`, `place`, `status` (`planned` | `done` | `cancelled`), `changed_at`. One planned call per joiner. Never in a manager response, and the audit log leaves out the topic.
 - **`buddy_slots` & `buddy_calls`:** Availability windows owned by a buddy employee and booking requests (`pending` | `confirmed` | `rescheduled` | `declined`) plus scoped Q&A threads (`buddy_questions`).
 - **`pulse_surveys`:** `id`, `assignment_id`, `phase_checkpoint`, `rating` (`1..5`), `blocker_tag`, `comment`, `visibility` (`private` | `share_with_hr` | `hr_confidential_skip_manager`), `submitted_at`.
-- **`escalations`:** Drafts for HR to approve: reason, message, `send_to` (the joiner, manager or buddy whom the late steps wait on), `sent_to` (the person who received it), who or what wrote it, and `status` (pending, sent, resolved or dismissed).
+- **`escalations`:** Drafts for HR to approve: reason, message, `send_to` (the joiner, manager or buddy whom the late steps wait on), `sent_to` (the person who received it), who or what wrote it, and `status` (pending, sent, resolved or dismissed). `GET /hr/messages` joins the pending ones into one card for each receiver, and never includes a confidential one. `POST /hr/messages/send` takes the receiver HR saw and sends the whole card in one transaction, or refuses it if a person or step has changed.
 - **`feedback`:** Manager feedback on a joiner or task (`rating` optional, `body`, `shared_with_joiner`).
 - **`task_explanations`:** The guide to a template task (`guide`, `source`). Steps from the catalog use the company's own text in `app/data/task_guides.json`, matched by wording so a rewritten step never shows the wrong guide. AI writes one only for steps made up by HR or a manager; it is checked for invented names, files and links, saved once, and replaced by simple rules when AI is not available.
 - **`shared_items`:** Files and links from the manager: `assignment_id`, `task_id` (empty for the whole plan), `kind` (`link` | `file`), `title`, and either `url` or the private `storage_key` with name, type and size. Open to the joiner, their manager and HR only.
 - **`template_files`:** Files added to a plan once, for every joiner who gets the step. Open to HR, whoever writes a plan with it, and a joiner and manager whose own plan has it. Deleted with a discarded draft.
 - **`company_documents`:** Links and files that HR adds once for every role: `title` (unique), `step_key` (the shared step it belongs to, or empty), and either `url` or the private `storage_key` with name, type and size, and who changed it last. Every joiner has them under Resources. They also show on the step in plans that began after the document was added, so a running plan is not changed. Only HR adds, replaces or removes one, which is audited; anyone signed in can open one.
 - **`joiner_documents`:** Files the joiner uploaded for a step: `task_id`, `name` (which of the papers in `template_tasks.documents` it is), the private `storage_key`, file name, type and size. Open to the joiner, and to the accountable person once the step is sent. Opening one is audited; file names are never logged.
+  After the keeping time the file is deleted and `deleted_at` is set. The row stays as the record that it was received.
+- **`company_settings`:** One row: `keep_papers_days` (30, 90 or 180), `papers_changed_at` and `daily_emails`.
+- **`daily_emails`:** `user_id` and `day`, so nobody gets two reminders on one day.
 - **`resources`:** Policies, documents and learning material with approved text the AI may cite; optionally limited to one template.
 - **`idempotency_keys`:** Stored responses per actor and key.
 - **`risk_alerts`:** At most one active alert per joiner, listing every signal (`severity`, `signals_json`, `ai_summary`, `status`: `open` | `support_sent` | `resolved`, `resolution_note`).
@@ -114,6 +118,8 @@ HR can add or edit a step. This saves a new version of the template for people a
 2. Inside a single DB transaction, backend creates the user/assignment, clones the static `raci_templates` tasks without mutating the template, sets initial `due_date` values, and writes an `audit_logs` entry.
 3. After that is saved, a welcome email goes out through Brevo with a sign-up link that works once, for 48 hours. No password is ever emailed. If the email fails, the joiner is kept, the invite shows as failed, and HR can send it again or copy the link.
 4. Manager immediately sees the joiner (and any missing `buddy_id` flag); Employee sees Pre-joining through Day 90 milestones.
+
+**From a sheet:** `POST /hr/candidate-sheets/read` reads an Excel or CSV file (2 MB, 2,000 rows) and sends its cells back; it stores and logs nothing. `/check` receives only the selected people and suggests a template, the least busy manager of the department and any problem. `/add` checks everything again and provisions up to 100 people (20 from a sample account) in one transaction. Welcome emails go out one by one afterwards, 30 an hour for each HR person; whoever is left is listed on the Candidates page.
 
 ### 5.2 Task Execution, JIT Link Requests & RACI Ownership
 1. Employee opens a task in the **Contextual Task Drawer** to view plain-language guidance, required links, and RACI contacts.
@@ -165,6 +171,7 @@ HR can add or edit a step. This saves a new version of the template for people a
 - Validate `evidence_ids` against IDs actually fetched for the caller's RBAC scope (prevents cross-tenant data leakage in prompts).
 - For common questions, `ai/lookup.py` works out the complete answer from the records. It is given to the model, and a reply that omits or contradicts any of it is rejected.
 - On any failed check, the next provider is asked before rules answer.
+  Before that, the same model gets one chance to correct its draft, and is told what was wrong. `python -m app.measure_ai` counts on invented cases how many answers can be used.
 - On schema failure, timeout, rate limit (`429`), or missing API key, return the deterministic rule-based summary with `source: "fallback"` and `degraded: true`.
 
 ---
@@ -175,6 +182,10 @@ HR can add or edit a step. This saves a new version of the template for people a
 - **Survey Privacy Guardrail:** In small cohorts/departments, aggregate ratings and redact/suppress identifying raw survey text where applicable.
 - **Immutable Audit Trail:** Log who changed what, when, and why (especially status overrides, due-date extensions, interventions, and HR shared notes).
 - **Operational Hygiene:** Startup env validation (`BaseSettings`), security headers, CORS allowlist, rate limiting on auth/AI routes, and no secrets or raw prompts/PII logged at `INFO`.
+- **Sign-out:** Signing out ends that session on the server too, so a copied cookie stops working.
+- **Files:** Locked with AES-256-GCM (`DOCUMENT_KEY`) before they are stored. Without the key nobody can open them, so keep a safe copy of it. Deleting a file also deletes its older versions.
+- **Joining papers:** The notice is enforced by the API. Files go after the keeping time, never before HR has checked them, and never sooner than 7 days after HR shortens the time.
+- **Daily work:** After 9:00 the app deletes old papers and, on weekdays, sends the reminder emails if HR turned them on. It runs inside the API, so on a free server it waits until the server is awake.
 
 ---
 
@@ -228,7 +239,7 @@ Everyone else, including other managers, sees nothing.
 
 1. **Small groups:** a group's survey average needs at least `SURVEY_MIN_COHORT` respondents (default 3). If hidden departments could be worked out by subtraction, all department figures are hidden.
    An average is also hidden when only one or two of its answers are private, because the shared ones could be subtracted.
-   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside the score come from work records.
+   The blockers joiners chose follow the same rule, and also stay hidden when everyone who answered in private chose the same one. HR is told only that several joiners chose it, never how many. Comments are never read for this, by rules or by AI. The other reasons shown beside it come from work records.
 2. **No back-calculation:** HR never sees the numeric health score. Readiness bands, signals and alerts, for managers and HR alike, use only shared check-ins, so a private low answer looks the same as a good one. The form tells the joiner this and suggests sharing a low rating.
 3. **Generalised signals:** a low shared rating and repeated rework appear in HR's signals only as `support_suggested`.
 4. **The joiner chooses who reads each check-in:** nobody (private, the default), their manager and HR, or HR only. The form says that every rating counts in group averages.
@@ -271,6 +282,7 @@ These are starting values chosen for the prototype, not validated predictions. R
 | Alert fatigue | One active alert per joiner; a resolved alert returns within 7 days only if a new signal appears |
 | Two people update a task at once | The row is locked and its current state rechecked before changing |
 | Double clicks and retries | `idempotency_keys`, plus unique constraints |
+| Slow HR pages in a big company | `services/kept_pages.py` keeps each page until `audit_logs` or `idempotency_keys` grows. From 300 joiners, other people's changes may take 30 seconds to show; one's own show at once |
 | Slow dashboards from per-joiner queries | Joiners' tasks loaded in one batch; indexes on manager, buddy, status and due date |
 | AI slow, limited or down | Rules calculate all status; AI only explains it, so dashboards never wait for AI |
 | No buddy assigned | Shown as a coverage gap; buddy tasks then wait on the manager |

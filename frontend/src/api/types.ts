@@ -12,6 +12,7 @@ export type TaskAction =
   | "request_link"
   | "attach_link"
   | "set_session"
+  | "missed_session"
   | "remind"
   | "extend"
   | "override";
@@ -69,6 +70,8 @@ export interface SentFile {
   file_name: string;
   size_bytes: number;
   created_at: string;
+  /** The file is gone. The record that it was received stays. */
+  deleted_at: string | null;
 }
 
 /** A file or link given to one joiner. */
@@ -192,6 +195,8 @@ export interface Journey {
   focus: { title: string; message: string; task_id: string | null };
   /** Soonest first. */
   meetings: Meeting[];
+  /** What is told before the first upload, and whether it was read. */
+  papers: { read: boolean; keep_days: number };
   tasks: Task[];
 }
 
@@ -339,6 +344,13 @@ export interface Signal {
   task_ids: string[];
 }
 
+/** One thing the manager can do for a joiner. */
+export interface NextStep {
+  text: string;
+  task_id: string | null;
+  opens: "task" | "buddy" | "one_on_one";
+}
+
 export interface JoinerCard {
   assignment_id: string;
   full_name: string;
@@ -352,6 +364,10 @@ export interface JoinerCard {
   signals: Signal[];
   overdue_joiner: number;
   overdue_others: number;
+  /** Those of the others that wait on this manager. */
+  overdue_you: number;
+  /** The most useful one first. */
+  next_steps: NextStep[];
   buddy_name: string | null;
   alert_status: AlertStatus | null;
 }
@@ -365,7 +381,8 @@ export interface ActionItem {
     | "task"
     | "assign_buddy"
     | "plan_one_on_one"
-    | "finish_one_on_one";
+    | "finish_one_on_one"
+    | "write_review";
   assignment_id: string;
   joiner_name: string;
   task_id: string | null;
@@ -481,7 +498,9 @@ export type EscalationKind =
   | "work_overdue"
   | "low_check_in"
   | "raised_by_hr"
-  | "joiner_message";
+  | "joiner_message"
+  | "no_buddy"
+  | "alert_unanswered";
 export type EscalationStatus = "pending" | "sent" | "resolved" | "dismissed";
 
 /** The call HR has planned with a joiner. Managers never get this. */
@@ -774,6 +793,16 @@ export interface LateStep {
   messaged_at: string | null;
 }
 
+export interface RemovedJoiner {
+  assignment_id: string;
+  full_name: string;
+  email: string;
+  designation: string;
+  department: string;
+  removed_at: string;
+  reason: string;
+}
+
 export interface HrJoinerDetail extends HrJoiner {
   /** What the manager gave them, newest first. */
   can_share_files: boolean;
@@ -787,6 +816,8 @@ export interface HrJoinerDetail extends HrJoiner {
   call: HrCall | null;
   check_ins: HrCheckIn[];
   escalations: Escalation[];
+  /** What waits to be sent about them, as one message for each person. */
+  messages: MessageCard[];
   /** Empty when only HR or IT has something late. */
   can_write_to: Recipient[];
   tasks: Task[];
@@ -816,16 +847,44 @@ export interface WorkItem {
   cause: DelayCause | null;
   reminded_at: string | null;
   for_hr: boolean;
+  /** What HR has to add, even if the step waits on someone else. */
+  asked_of_hr: string | null;
 }
 
-export interface SuggestedNote {
+/** What one person has to know about one joiner, from every open item about it. */
+export interface MessagePart {
   assignment_id: string;
   joiner_name: string;
-  manager_id: string;
-  manager_name: string;
-  reasons: string[];
-  draft: string;
-  last_note_at: string | null;
+  department: string;
+  send_to: Party;
+  item_ids: string[];
+  message: string;
+  can_use_ai: boolean;
+}
+
+/** All that waits to be sent to one person. */
+export interface MessageCard {
+  /** Null when nobody has this part any more. */
+  receiver_id: string | null;
+  receiver_name: string;
+  urgent: boolean;
+  parts: MessagePart[];
+}
+
+export interface SentMessage {
+  id: string;
+  /** Null for something HR wrote directly, which has no outcome to follow. */
+  status: EscalationStatus | null;
+  receiver_name: string;
+  joiner_name: string | null;
+  assignment_id: string | null;
+  message: string;
+  confidential: boolean;
+  shared_with_joiner: boolean;
+  sent_at: string;
+  sent_by: string | null;
+  read: boolean | null;
+  resolution: string | null;
 }
 
 export interface HrOptions {
@@ -846,6 +905,42 @@ export interface HrOptions {
     template_key: string;
     manager_id: string;
   } | null;
+}
+
+/** What an Excel or CSV file holds. The server keeps nothing of it. */
+export interface Sheet {
+  sheets: string[];
+  sheet: string;
+  columns: { index: number; name: string }[];
+  rows: { row: number; cells: string[] }[];
+  suggested: Partial<Record<string, number>>;
+}
+
+export type SheetMatch = "exact" | "guess" | "none";
+
+export interface CheckedPerson {
+  row: number;
+  full_name: string;
+  email: string;
+  role: string;
+  department: string;
+  already_added: boolean;
+  problem: string | null;
+  template_key: string | null;
+  template_match: SheetMatch;
+  department_id: string | null;
+  department_match: SheetMatch;
+  manager_id: string | null;
+}
+
+export interface CheckedSheet {
+  people: CheckedPerson[];
+  most_at_once: number;
+}
+
+export interface WaitingEmails {
+  people: { assignment_id: string; full_name: string; email: string; failed: boolean }[];
+  emails_per_hour: number;
 }
 
 export interface Invite {
@@ -886,8 +981,6 @@ export interface Need {
     | "step"
     | "attach"
     | "follow_up"
-    | "reminder"
-    | "buddy"
     | "call";
   assignment_id: string;
   task_id: string | null;
@@ -923,24 +1016,63 @@ export interface ComingUp {
   ready: boolean;
 }
 
-/** HR's first page. */
-/** A joiner's own steps. Steps waiting on other people are never held against them. */
-export interface PersonProgress {
+export type ReviewRating = "very_good" | "good" | "needs_improvement";
+
+/** One joiner's 90 days in facts, and the manager's opinion once it is written. */
+export interface ReviewRow {
   assignment_id: string;
   full_name: string;
-  photo_id: string | null;
-  role: string;
+  designation: string;
+  department: string;
+  manager_name: string;
   current_day: number;
-  joining_date: string;
   steps: number;
   done: number;
-  /** Theirs to do by today, of which `late` are past their date. */
-  due: number;
-  late: number;
-  /** Out of 100, or null in the first days. */
-  score: number | null;
+  on_time: number;
+  late_own: number;
+  late_others: number;
+  checked: number;
+  approved_first_time: number;
+  changes_asked: number;
+  training: number;
+  training_done: number;
+  sessions: number;
+  sessions_attended: number;
+  sessions_missed: number;
+  one_on_ones: number;
+  buddy_calls: number;
+  rating: ReviewRating | null;
+  summary: string | null;
+  written_by: string | null;
+  updated_at: string | null;
 }
 
+export interface Reviews {
+  people: ReviewRow[];
+  next: { full_name: string; opens_on: string } | null;
+}
+
+export interface PapersLeaving {
+  assignment_id: string;
+  full_name: string;
+  papers: number;
+  deletes_on: string;
+  removed: boolean;
+}
+
+export interface CompanySettings {
+  keep_papers_days: number;
+  stores_files: boolean;
+  daily_emails: boolean;
+  can_email: boolean;
+  /** The sample accounts are open to everyone, so only listed addresses get email. */
+  emails_limited: boolean;
+  /** False for the sample account, which anyone may open. */
+  can_change: boolean;
+  leaving: PapersLeaving[];
+}
+
+/** HR's first page. */
 export interface Today {
   day: string;
   figures: {
@@ -956,10 +1088,14 @@ export interface Today {
   needs: Need[];
   stuck: Stuck[];
   coming_up: ComingUp[];
-  /** Lowest score first. */
-  progress: PersonProgress[];
   brief: Brief;
   version: string;
+}
+
+/** How an HR person arranged their Home page. Names may be from an older version of the page. */
+export interface HomeLayout {
+  cards: { name: string; shown: boolean }[];
+  numbers: string[];
 }
 
 export interface DemoOptions {

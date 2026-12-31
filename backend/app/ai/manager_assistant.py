@@ -12,9 +12,11 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.ai.client import Label, Provider, generate
+from app.ai.escalation_writer import MADE_UP_DAY
 from app.ai.joiner_assistant import LINK, redact
 from app.ai.lookup import (
     CHECKED_RULE,
+    MOST_ACTIONS,
     Found,
     Person,
     checked,
@@ -49,6 +51,7 @@ markdown or numbered lists. "You" is the manager. Write the titles of tasks exac
 When asked who needs help, start with the joiner who most needs it, and say what is late and who
 each task is waiting on.
 {CHECKED_RULE}
+When it says what you can do, give each action as an instruction that begins with the same verb.
 Never blame a joiner for a task that waits on someone else. Never compare or rank people.
 List the labels you relied on in "evidence". If the facts do not answer the question,
 set can_answer to false.
@@ -68,11 +71,12 @@ Name every task in the PLAN, with its title exactly as given.
 List the signals used in "evidence", or leave it empty when there are none."""
 
 _JOINER = re.compile(r"\bJ\d{1,3}\b")
+_GUESSED_GENDER = re.compile(r"\b(he|she|his|her|hers|him)\b", re.IGNORECASE)
 _WRONG_PRONOUN = re.compile(r"\b(its|he|she|his|her|him)\b", re.IGNORECASE)
 _MUST_NOT_SAY = re.compile(
     r"\b(at risk|alerts?|scores?|rating|rated|signals?|"
-    # Promises and things that the plan does not hold.
-    r"the (?:manager|joiner)|tickets?|ensure|guarantee|promptly|immediately|today|tomorrow)\b",
+    # Promises, and a manager who speaks of themselves as someone else.
+    r"the (?:manager|joiner)|guarantee\w*)\b",
     re.IGNORECASE,
 )
 # These signals repeat the late steps, which already name who each one waits on.
@@ -191,6 +195,12 @@ def gather_team(
                 to_do=to_do,
                 has_buddy=assignment.buddy_id is not None,
                 needs_help=card.band != ReadinessBand.ON_TRACK or alert_open,
+                actions=[s.text for s in card.next_steps],
+                action_words=[
+                    word
+                    for step in card.next_steps[:MOST_ACTIONS]
+                    for word in (step.verb, *step.titles)
+                ],
                 notes="; ".join(s.detail for s in card.signals if s.code not in SHOWN_AS_LATE),
             ),
         )
@@ -377,19 +387,36 @@ def gather_support(
     return SupportFacts(signals, kind, plan, message, tuple(t for t in every if t in plan))
 
 
-def _usable(draft: SupportDraft, known: SupportFacts, prompt: str) -> bool:
-    message = draft.message
-    return (
-        is_whole(message)
-        and is_whole(re.sub(r"\s*\(?\bS\d\b\)?", "", draft.reason))
-        and says_all(message, known.tasks)
-        and len(message) <= 600
-        and len(draft.reason) <= 400
-        and not LINK.search(message + draft.reason)
-        and not _MUST_NOT_SAY.search(without(message, known.tasks))
-        and set(draft.evidence) <= known.signals.keys()
-        and _numbers(message + draft.reason) <= _numbers(prompt)
-    )
+def _to_fix(draft: SupportDraft, known: SupportFacts, prompt: str) -> str:
+    """What the manager could not send as it is, in words the AI can act on."""
+    message, reason = draft.message, re.sub(r"\s*\(?\bS\d\b\)?", "", draft.reason)
+    around = without(message, known.tasks)
+    checks = [
+        (not is_whole(message) or not is_whole(reason), "End with complete sentences."),
+        (len(message) > 600 or len(reason) > 400, "Make it shorter."),
+        (bool(LINK.search(message + reason)), "Leave out links."),
+        (
+            not says_all(message, known.tasks),
+            f"Name every task exactly as given: {'; '.join(known.tasks)}.",
+        ),
+        (
+            bool(_MUST_NOT_SAY.search(around)),
+            'Write as "I" to "you", with no guarantee and nothing about risk, scores or alerts.',
+        ),
+        (
+            bool(_GUESSED_GENDER.search(f"{around} {reason}")),
+            'Say "they" and "their", never "he" or "she".',
+        ),
+        (
+            bool(MADE_UP_DAY.search(around)) or not _numbers(message + reason) <= _numbers(prompt),
+            "Use only days, times and numbers from the PLAN.",
+        ),
+        (
+            not set(draft.evidence) <= known.signals.keys(),
+            'Use only the labels of the SIGNALS in "evidence".',
+        ),
+    ]
+    return " ".join(words for wrong, words in checks if wrong)
 
 
 def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraftOut:
@@ -411,8 +438,9 @@ def draft_support(known: SupportFacts, providers: list[Provider]) -> SupportDraf
         DRAFT_SYSTEM,
         prompt,
         SupportDraft,
-        lambda draft: _usable(draft, known, prompt),
+        lambda draft: not _to_fix(draft, known, prompt),
         {"evidence": list(known.signals)},
+        to_fix=lambda draft: _to_fix(draft, known, prompt),
     )
     if result is None:
         return by_rules

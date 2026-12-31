@@ -17,8 +17,11 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 UPLOAD_PATH = re.compile(
     r"/api/(manager/joiners/[0-9a-f-]{36}/files|me/tasks/[0-9a-f-]{36}/files"
     r"|tasks/[0-9a-f-]{36}/materials/file|(hr|manager)/templates/[a-z0-9_]{1,64}/files"
-    r"|hr/company-documents(/[0-9a-f-]{36})?/file)"
+    r"|hr/company-documents(/[0-9a-f-]{36})?/file|hr/candidate-sheets/read)"
 )
+# A long list of people is more than other requests send.
+MAX_LIST_BYTES = 512 * 1024
+LIST_PATHS = {"/api/hr/candidate-sheets/check", "/api/hr/candidate-sheets/add"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -51,10 +54,11 @@ class RequestGuard:
         if "transfer-encoding" in headers:
             return 411, error_body("LENGTH_REQUIRED", "The request must state its size.")
         length = headers.get("content-length", "0")
+        most = MAX_LIST_BYTES if path in LIST_PATHS else MAX_BODY_BYTES
         if UPLOAD_PATH.fullmatch(path):
             if not length.isdigit() or int(length) > MAX_UPLOAD_BYTES:
                 return 413, error_body("TOO_LARGE", "Files can be up to 10 MB.")
-        elif not length.isdigit() or int(length) > MAX_BODY_BYTES:
+        elif not length.isdigit() or int(length) > most:
             return 413, error_body("TOO_LARGE", "That is too much text to send at once.")
         return None
 

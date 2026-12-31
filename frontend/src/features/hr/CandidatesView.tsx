@@ -1,4 +1,4 @@
-import { UserPlus } from "lucide-react";
+import { FileSpreadsheet, UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { PAGE_SIZE, useHrJoiners, useHrOptions } from "../../api/hooks";
@@ -14,6 +14,7 @@ import {
   Pager,
   inputStyle,
 } from "../../components/ui";
+import { WelcomeEmails } from "./sheet/WelcomeEmails";
 import { useFilters } from "./useFilters";
 
 const columns = [
@@ -151,14 +152,18 @@ export function CandidatesView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Candidates</h1>
         <div className="flex flex-wrap gap-2">
-          <ButtonLink look="quiet" to="/hr/candidates/progress">
-            Compare progress
+          <ButtonLink look="quiet" to="/hr/candidates/reviews">
+            90-day reviews
+          </ButtonLink>
+          <ButtonLink look="secondary" to="/hr/candidates/sheet">
+            <FileSpreadsheet size={16} aria-hidden /> Add from a sheet
           </ButtonLink>
           <ButtonLink look="accent" to="/hr/candidates/new">
             <UserPlus size={16} aria-hidden /> Add candidate
           </ButtonLink>
         </div>
       </div>
+      <WelcomeEmails />
       <div role="search" className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <input
           type="search"
@@ -218,11 +223,16 @@ export function CandidatesView() {
           </>
         )}
       </Loaded>
-      {filtered && (
-        <Button look="quiet" onClick={clear}>
-          Clear filters
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-3">
+        {filtered && (
+          <Button look="quiet" onClick={clear}>
+            Clear filters
+          </Button>
+        )}
+        <Link to="/hr/candidates/removed" className="ml-auto text-sm font-medium text-brand underline">
+          Removed people
+        </Link>
+      </div>
     </div>
   );
 }
