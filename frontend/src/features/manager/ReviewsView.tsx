@@ -12,7 +12,7 @@ function WriteReview({ person, onClose }: { person: ReviewRow; onClose: () => vo
   const [rating, setRating] = useState<ReviewRating | null>(person.rating);
   const [summary, setSummary] = useState(person.summary ?? "");
   return (
-    <Popup title={`90-day review: ${person.full_name}`} onClose={onClose}>
+    <Popup short title={`90-day review: ${person.full_name}`} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -82,14 +82,14 @@ export function ReviewsView() {
           <>
             {people.length > 0 && (
               <div className="overflow-x-auto rounded-xl border border-line bg-white">
-                <table className="w-full min-w-5xl text-left text-sm">
+                <table className="w-full min-w-4xl text-left text-sm">
                   <thead className="border-b border-line text-muted">
                     <tr>
                       <th scope="col" className="px-4 py-3 font-medium">Joiner</th>
                       {facts.map(({ name }) => (
                         <th key={name} scope="col" className="px-3 py-3 font-medium">{name}</th>
                       ))}
-                      <th scope="col" className="px-4 py-3 font-medium">Your review</th>
+                      <th scope="col" className="px-3 py-3 font-medium">Your review</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line align-top">
@@ -106,11 +106,11 @@ export function ReviewsView() {
                         </th>
                         {facts.map(({ name, value, note }) => (
                           <td key={name} className="px-3 py-4">
-                            {value(person)}
+                            <span className="whitespace-nowrap">{value(person)}</span>
                             {note?.(person) && <span className="block text-muted">{note(person)}</span>}
                           </td>
                         ))}
-                        <td className="max-w-64 px-4 py-4">
+                        <td className="max-w-64 px-3 py-4">
                           {person.rating && (
                             <>
                               <span className="font-semibold">{ratingName[person.rating]}</span>

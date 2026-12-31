@@ -86,7 +86,8 @@ def test_journey_uses_a_fixed_number_of_queries(browser, engine):
     event.listen(engine, "before_cursor_execute", count)
     client.data("/me/journey")
     event.remove(engine, "before_cursor_execute", count)
-    assert len(queries) <= 11
+    # One of them reads each step's description once, however many people share it.
+    assert len(queries) <= 12
 
 
 def test_completing_a_task_updates_progress(browser):
