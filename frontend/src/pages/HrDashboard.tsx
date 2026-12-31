@@ -5,6 +5,7 @@ import {
   FlaskConical,
   House,
   ListTodo,
+  MessageCircleHeart,
   Settings,
   UserPlus,
   Users,
@@ -33,6 +34,7 @@ import { SettingsView } from "../features/hr/SettingsView";
 import { StepsView } from "../features/hr/StepsView";
 import { ToDoView } from "../features/hr/ToDoView";
 import { hrStops } from "../features/hr/tourStops";
+import { FeedbackView } from "../features/staff/FeedbackView";
 
 export type OpenHrJoiner = (assignmentId: string, taskId?: string | null) => void;
 
@@ -83,6 +85,7 @@ export function HrDashboard({ me }: { me: Me }) {
     { to: "/hr", label: "Home", icon: House, end: true },
     { to: "/hr/departments", label: "Departments", icon: ChartNoAxesColumn },
     { to: "/hr/candidates", label: "Candidates", icon: Users },
+    { to: "/hr/feedback", label: "Feedback", icon: MessageCircleHeart },
     {
       to: "/hr/to-do",
       label: "To do",
@@ -127,6 +130,7 @@ export function HrDashboard({ me }: { me: Me }) {
             />
           } />
         <Route path="/hr/candidates" element={<CandidatesView />} />
+        <Route path="/hr/feedback" element={<FeedbackView side="hr" />} />
         <Route path="/hr/departments" element={<DepartmentsView />} />
         <Route path="/hr/candidates/reviews" element={<ReviewResults />} />
         <Route path="/hr/candidates/new" element={<NewCandidate />} />

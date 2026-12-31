@@ -364,7 +364,7 @@ test("private feedback is clearly marked, and a private check-in shows only that
   });
   await user.click(await screen.findByRole("tab", { name: "Check-ins and feedback" }));
   expect(screen.getByText(/Day 7: Hard/)).toBeInTheDocument();
-  expect(screen.getByText("Day 14: Submitted, kept private")).toBeInTheDocument();
+  expect(screen.getByText("Day 14: Submitted, answers not shared with you")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Your feedback"), "Quiet this week");
   await user.click(screen.getByLabelText("Share this with Sneha"));
   await user.click(screen.getByRole("button", { name: "Save private note" }));

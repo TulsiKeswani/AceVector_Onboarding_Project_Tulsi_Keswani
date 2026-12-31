@@ -23,7 +23,7 @@ export type Blocker =
   | "workload"
   | "missing_support";
 /** Who may read a check-in answer besides the group average. */
-export type Visibility = "private" | "share_with_hr" | "hr_confidential_skip_manager";
+export type Visibility = "private" | "share_with_hr" | "hr_confidential_skip_manager" | "anonymous";
 export type CallStatus = "pending" | "confirmed" | "rescheduled" | "declined";
 export type Source = "groq" | "gemini" | "fallback";
 
@@ -700,12 +700,27 @@ export interface DayProgress {
 }
 
 /** Something that may lower the check-in scores. */
-export interface RatingReason {
+export interface FeedbackReason {
   theme: Exclude<Blocker, "none">;
   /** Enough joiners chose it in a check-in. How many is never said. */
   named: boolean;
+  /** Joiners who chose it in an answer that the reader may open. */
+  shared: number;
   /** Joiners whose plan shows it, from work records alone. */
   joiners: number;
+}
+
+/** What the latest check-ins teach, for everyone or for one manager's team. */
+export interface FeedbackInsights {
+  joiners: number;
+  responses: number;
+  min_responses: number;
+  /** Null when too few people answered to show it safely. */
+  average: number | null;
+  /** What joiners said comes first, then what affects the most of them. */
+  reasons: FeedbackReason[];
+  /** Written without a name. Null for a manager. */
+  comments: string[] | null;
 }
 
 export interface Overview {
@@ -739,7 +754,7 @@ export interface Overview {
     /** Oldest first. */
     daily_progress: DayProgress[];
   }[];
-  surveys: { responses: number; min_responses: number; average: number | null; reasons: RatingReason[] };
+  surveys: { responses: number; min_responses: number; average: number | null; reasons: FeedbackReason[] };
   feedback: { given: number; joiners: number; joiners_without: number };
   /** Share of all running plans done at the end of each day, oldest first. */
   daily_progress: DayProgress[];

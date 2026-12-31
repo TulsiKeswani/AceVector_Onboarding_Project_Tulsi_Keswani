@@ -25,7 +25,7 @@ export const hrStops: Stop[] = [
   {
     at: "feelings",
     title: "How joiners feel",
-    text: "The average score from check-ins. Press “See reasons” for what may be behind it. You never see anyone’s answers here.",
+    text: "The average score from check-ins. Press “See what to improve” for what joiners find hard and what to do about it.",
   },
   {
     at: "stages",

@@ -17,6 +17,7 @@ import type {
   HrCompanyDocuments,
   HrJoiner,
   HrJoinerDetail,
+  FeedbackInsights,
   HrOptions,
   JoinerCard,
   JoinerDetail,
@@ -112,6 +113,8 @@ function usePage<T>(path: string, filters: Record<string, string>, offset = 0) {
 
 export const useResources = (offset: number) => usePage<Resource>("/me/resources", {}, offset);
 export const useOverview = () => useData<Overview>("/hr/overview");
+export const useFeedbackInsights = (side: "hr" | "manager") =>
+  useData<FeedbackInsights>(`/${side}/feedback-insights`);
 export const useHrOptions = () => useData<HrOptions>("/hr/options");
 export const useHrJoiner = (id: string) => useData<HrJoinerDetail>(`/hr/joiners/${id}`);
 export const useHrJoiners = (filters: Record<string, string>, offset: number) =>

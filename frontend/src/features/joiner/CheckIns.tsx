@@ -15,11 +15,6 @@ const ratings = [
 
 const choices: { value: Visibility; label: string; help: string }[] = [
   {
-    value: "private",
-    label: "Keep it private",
-    help: "Nobody reads your answers. Your manager and HR see only that you sent it.",
-  },
-  {
     value: "share_with_hr",
     label: "My manager and HR",
     help: "Both can read your answers. Choose this if you want help.",
@@ -29,13 +24,18 @@ const choices: { value: Visibility; label: string; help: string }[] = [
     label: "HR only, in confidence",
     help: "Your manager is not told that you sent it. Each time HR opens it, that is recorded.",
   },
+  {
+    value: "anonymous",
+    label: "Share without my name",
+    help: "HR reads what you write, but not who wrote it. Your manager sees only group results.",
+  },
 ];
 
 function CheckInForm({ day }: { day: number }) {
   const change = useChange();
   const [rating, setRating] = useState<number | null>(null);
   const [blocker, setBlocker] = useState<Blocker>("none");
-  const [visibility, setVisibility] = useState<Visibility>("private");
+  const [visibility, setVisibility] = useState<Visibility | null>(null);
   const [comment, setComment] = useState("");
   return (
     <Card title={`Day ${day} check-in`}>
@@ -112,6 +112,7 @@ function CheckInForm({ day }: { day: number }) {
                 <input
                   type="radio"
                   name={`visibility-${day}`}
+                  required
                   checked={visibility === value}
                   onChange={() => setVisibility(value)}
                   className="sr-only"
@@ -122,17 +123,17 @@ function CheckInForm({ day }: { day: number }) {
             ))}
           </div>
         </fieldset>
-        {visibility === "private" && rating !== null && rating <= 2 && (
+        {visibility === "anonymous" && (
           <p role="status" className="rounded-lg bg-brand-soft px-4 py-3">
-            Nobody will be told that you are finding it hard. If you want help, choose who should
-            know.
+            Leave out names and anything that shows who you are. Nobody will know that it is you, so
+            nobody can help you directly. If you need help, choose one of the other two.
           </p>
         )}
         <p className="rounded-lg bg-canvas px-4 py-3 text-sm text-muted">
           Your rating and what is in your way also count in group results, shown only when at least
-          three people have answered. What you write never does. You cannot change your answers or who sees them after sending.
+          three people have answered. You cannot change your answers or who sees them after sending.
         </p>
-        <Button type="submit" busy={change.isPending} disabled={rating === null}>
+        <Button type="submit" busy={change.isPending} disabled={rating === null || visibility === null}>
           Send check-in
         </Button>
       </form>
@@ -160,7 +161,9 @@ function SurveyRow({ survey }: { survey: Survey }) {
             <span className="block text-sm">
               {survey.visibility === "private"
                 ? "Private. Nobody can read this answer."
-                : `Seen by: ${choices.find((c) => c.value === survey.visibility)?.label}`}
+                : survey.visibility === "anonymous"
+                  ? "Shared without your name"
+                  : `Seen by: ${choices.find((c) => c.value === survey.visibility)?.label}`}
             </span>
           )}
           {comment && <span className="block break-words">“{comment}”</span>}

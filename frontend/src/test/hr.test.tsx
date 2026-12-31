@@ -87,8 +87,8 @@ const overview: Overview = {
     },
   ],
   surveys: { responses: 2, min_responses: 3, average: null, reasons: [
-    { theme: "access_delay", named: true, joiners: 0 },
-    { theme: "missing_support", named: false, joiners: 1 },
+    { theme: "access_delay", named: true, shared: 0, joiners: 0 },
+    { theme: "missing_support", named: false, shared: 0, joiners: 1 },
   ] },
   feedback: { given: 1, joiners: 1, joiners_without: 4 },
   daily_progress: [
@@ -710,28 +710,16 @@ test("a stage opens who has done how much, and a name opens the tracker", async 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("the rating comes with likely reasons, and never says how many people chose one", async () => {
+test("the rating on Home leads to what to improve", async () => {
   const surveys = { ...overview.surveys, responses: 4, average: 3.5 };
-  const { user } = open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
+  open("/hr", { ...routes, "GET /hr/overview": { ...overview, surveys } });
   expect(await screen.findByText("3.5")).toBeVisible();
-  // The card keeps to the score until HR asks for more.
-  expect(screen.queryByText(/access or equipment/)).toBeNull();
-  await user.click(screen.getByRole("link", { name: "See reasons" }));
-  const reasons = within(screen.getByRole("dialog", { name: "What may be pulling the score down" }));
-  const [access, support] = reasons.getAllByRole("listitem");
-  expect(access).toHaveTextContent(/access or equipment.*Several joiners chose this in their check-in/);
-  expect(within(support!).getByRole("link")).toHaveAttribute("href", "/hr?list=help&only=sessions");
-  // One pop-up takes the place of the other.
-  await user.click(within(support!).getByRole("link"));
-  expect(screen.getAllByRole("dialog")).toHaveLength(1);
-  expect(screen.getByRole("dialog", { name: "Who needs help" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "See what to improve" })).toHaveAttribute("href", "/hr/feedback");
 });
 
 test("the rating stays hidden while too few people have answered", async () => {
-  const { user } = open("/hr", routes);
+  open("/hr", routes);
   expect(await screen.findByText(/shows once at least 3 people have answered/)).toBeVisible();
-  await user.click(screen.getByRole("link", { name: "See reasons" }));
-  expect(screen.getByRole("dialog", { name: "What may make onboarding hard" })).toBeVisible();
 });
 
 test("Home still opens when a late department has no reason left to name", async () => {
@@ -951,7 +939,7 @@ test("the menu has one count, and HR can write to a manager from To do", async (
   // One private item, one card, one failed sign-up and one late step.
   const menu = within(await screen.findByRole("navigation", { name: "Main" }));
   expect(await menu.findByRole("link", { name: /^To do ?4$/ })).toBeVisible();
-  expect(menu.getAllByRole("link")).toHaveLength(6);
+  expect(menu.getAllByRole("link")).toHaveLength(7);
   await user.click(screen.getByRole("button", { name: "Write a message" }));
   await user.selectOptions(await screen.findByLabelText(/^Manager/), "m1");
   await user.type(screen.getByLabelText("Note to Ananya Sharma"), "Thank you");

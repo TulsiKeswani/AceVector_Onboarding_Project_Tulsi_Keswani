@@ -1,4 +1,4 @@
-import { Bell, ClipboardCheck, FileStack, House, MessageSquareText } from "lucide-react";
+import { Bell, ClipboardCheck, FileStack, House, MessageCircleHeart, MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
@@ -13,6 +13,7 @@ import { NotesView } from "../features/manager/NotesView";
 import { Overview } from "../features/manager/Overview";
 import { PlansView } from "../features/manager/PlansView";
 import { ReviewsView } from "../features/manager/ReviewsView";
+import { FeedbackView } from "../features/staff/FeedbackView";
 
 const examples = ["Who needs attention?", "What is waiting on me?", "Who is waiting on IT?"];
 
@@ -48,6 +49,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
       icon: Bell,
       count: alerts.data?.filter((a) => a.status === "open").length,
     },
+    { to: "/manager/feedback", label: "Feedback", icon: MessageCircleHeart },
     {
       to: "/manager/notes",
       label: "HR notes",
@@ -79,6 +81,7 @@ export function ManagerDashboard({ me }: { me: Me }) {
         <Route path="/manager" element={<Overview />} />
         <Route path="/manager/joiners/:id" element={<JoinerView />} />
         <Route path="/manager/escalations" element={<AlertsView />} />
+        <Route path="/manager/feedback" element={<FeedbackView side="manager" />} />
         <Route path="/manager/notes" element={<NotesView />} />
         <Route path="/manager/reviews" element={<ReviewsView />} />
         <Route path="/manager/plans" element={<PlansView />} />

@@ -67,7 +67,7 @@ const scenes: Scene[] = [
     did: [
       ["Ria", "Finishes the training and rates the month 4 out of 5."],
       ["Manager", "Gives feedback and confirms Ria can work independently."],
-      ["HR", "Sees progress by department. Ria's private rating stays private."],
+      ["HR", "Sees progress by department. Feedback says what to improve, never who said it without a name."],
     ],
   },
   {

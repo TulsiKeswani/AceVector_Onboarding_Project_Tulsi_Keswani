@@ -534,10 +534,14 @@ test("a check-in explains who sees it and needs a rating", async () => {
   });
   const send = await screen.findByRole("button", { name: "Send check-in" });
   expect(send).toBeDisabled();
-  // Nothing goes to HR unless they choose it.
-  expect(screen.getByRole("radio", { name: /Keep it private/ })).toBeChecked();
-  await user.click(screen.getByRole("radio", { name: /HR only, in confidence/ }));
   await user.click(screen.getByLabelText("Hard"));
+  // Nobody chooses for them who reads it.
+  expect(send).toBeDisabled();
+  expect(screen.queryByRole("radio", { name: /Keep it private/ })).toBeNull();
+  await user.click(screen.getByRole("radio", { name: /Share without my name/ }));
+  expect(screen.getByRole("status")).toHaveTextContent(/nobody can help you directly/);
+  await user.click(screen.getByRole("radio", { name: /HR only, in confidence/ }));
+  expect(screen.queryByText(/nobody can help you directly/)).toBeNull();
   await user.selectOptions(screen.getByRole("combobox"), "access_delay");
   await user.click(send);
   await waitFor(() => expect(calls("POST")).toHaveLength(1));

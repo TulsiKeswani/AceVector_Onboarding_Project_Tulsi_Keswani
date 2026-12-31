@@ -332,7 +332,7 @@ function CheckInsAndFeedback({ joiner }: { joiner: JoinerDetail }) {
                   Day {survey.checkpoint_day}
                   {survey.rating
                     ? `: ${ratingName[survey.rating - 1]} (${survey.rating} out of 5)`
-                    : ": Submitted, kept private"}
+                    : ": Submitted, answers not shared with you"}
                 </p>
                 {survey.blocker_tag && survey.blocker_tag !== "none" && (
                   <p>{blockerName[survey.blocker_tag]}</p>

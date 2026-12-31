@@ -46,6 +46,7 @@ export const partName: Record<Party, string> = {
 
 export const visibilityName: Record<Visibility, string> = {
   private: "Private",
+  anonymous: "Sent without their name",
   share_with_hr: "Shared with HR",
   hr_confidential_skip_manager: "Confidential",
 };

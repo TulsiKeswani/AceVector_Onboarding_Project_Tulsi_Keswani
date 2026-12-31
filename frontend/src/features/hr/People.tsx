@@ -1,11 +1,11 @@
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import type { Overview, Phase, RatingReason } from "../../api/types";
+import type { Overview, Phase } from "../../api/types";
 import { ChartCard, Columns, countScale } from "../../components/charts";
 import { FullList } from "../../components/FullList";
 import { processName } from "../../components/format";
-import { Empty, Popup } from "../../components/ui";
+import { Empty } from "../../components/ui";
 import { useFilters } from "./useFilters";
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
@@ -152,84 +152,6 @@ export function Stages({ data }: { data: Overview }) {
   );
 }
 
-/** What the plans show, what to do about it, and where to see exactly who. */
-const themes: Record<
-  RatingReason["theme"],
-  { title: string; sign: [one: string, many: string]; help: string; to?: string }
-> = {
-  missing_support: {
-    title: "Not enough time with their manager or buddy",
-    sign: ["has a late session", "have a late session"],
-    help: "Ask managers and buddies to set a time this week.",
-    to: "/hr?list=help&only=sessions",
-  },
-  unclear_expectations: {
-    title: "Not sure what is expected",
-    sign: ["has had no feedback from their manager", "have had no feedback from their manager"],
-    help: "Ask managers for a short first review.",
-  },
-  access_delay: {
-    title: "Waiting for access or equipment",
-    sign: ["is waiting on IT support", "are waiting on IT support"],
-    help: "Clear these steps with IT first.",
-    to: "/hr/steps?due=overdue&owner=it",
-  },
-  workload: {
-    title: "Too much to do at once",
-    sign: ["has 3 or more late steps of their own", "have 3 or more late steps of their own"],
-    help: "Ask the manager which step matters most.",
-    to: "/hr/steps?due=overdue&owner=joiner",
-  },
-};
-
-function Reason({ reason, all }: { reason: RatingReason; all: number }) {
-  const { title, sign, help, to } = themes[reason.theme];
-  const seen =
-    reason.joiners > 0 &&
-    `${reason.joiners} of ${count(all, "joiner")} ${sign[reason.joiners === 1 ? 0 : 1]}`;
-  return (
-    <li className="py-3">
-      <p className="font-semibold">{title}</p>
-      <p>
-        {seen && (to ? <Link to={to} className="text-brand underline">{seen}</Link> : seen)}
-        {seen && ". "}
-        {reason.named && "Several joiners chose this in their check-in. "}
-        <span className="text-muted">{help}</span>
-      </p>
-    </li>
-  );
-}
-
-/** What may be behind the score. It stays closed until HR asks, so Home keeps to the score. */
-function Reasons({ data }: { data: Overview }) {
-  const { values, clear } = useFilters(["list"]);
-  if (values.list !== "reasons") return null;
-  const { average, min_responses: least, reasons } = data.surveys;
-  const title =
-    average === null
-      ? "What may make onboarding hard"
-      : average < 4
-        ? "What may be pulling the score down"
-        : "What could make the score even better";
-  return (
-    <Popup short title={title} onClose={clear}>
-      {reasons.length === 0 ? (
-        <p>No common problem stands out right now.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {reasons.slice(0, 3).map((reason) => (
-            <Reason key={reason.theme} reason={reason} all={data.active_joiners} />
-          ))}
-        </ul>
-      )}
-      <p className="text-sm text-muted">
-        Answers and messages stay hidden. Reasons come from work records, and from check-ins only
-        when at least {least} people chose the same one.
-      </p>
-    </Popup>
-  );
-}
-
 /** The score at a glance. No answer or message is ever shown here. */
 export function Rating({ data }: { data: Overview }) {
   const { average, min_responses: least, responses } = data.surveys;
@@ -263,13 +185,11 @@ export function Rating({ data }: { data: Overview }) {
         </div>
       )}
       <Link
-        to="/hr?list=reasons"
-        aria-haspopup="dialog"
+        to="/hr/feedback"
         className="mt-auto flex min-h-9 items-center justify-center border-t border-line pt-1 text-sm font-semibold text-brand hover:underline"
       >
-        See reasons
+        See what to improve
       </Link>
-      <Reasons data={data} />
     </section>
   );
 }
