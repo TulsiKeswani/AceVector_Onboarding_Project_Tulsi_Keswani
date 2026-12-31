@@ -126,7 +126,11 @@ def browser(session: Session, settings: Settings) -> Callable[[str | None], Brow
     def override() -> Iterator[Session]:
         """Like the real one: anything the request did not commit is undone."""
         session.commit()
-        with Session(session.connection(), join_transaction_mode="create_savepoint") as fresh:
+        with Session(
+            session.connection(),
+            join_transaction_mode="create_savepoint",
+            expire_on_commit=False,  # The same as session_factory().
+        ) as fresh:
             yield fresh
         session.expire_all()
 

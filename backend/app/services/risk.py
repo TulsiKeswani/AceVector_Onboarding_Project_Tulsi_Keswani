@@ -95,7 +95,11 @@ def assess(
     disappear when a confidential answer arrives, and that would give it away.
     """
     today = now.astimezone(ZoneInfo(timezone)).date()
-    tasks = [t for t in tasks if t.definition.survey_checkpoint is None]
+    # Always in the same order. Otherwise an alert would look changed when only the order is.
+    tasks = sorted(
+        (t for t in tasks if t.definition.survey_checkpoint is None),
+        key=lambda t: (t.due_date, t.id),
+    )
     surveys = [s for s in surveys if s.visibility == SurveyVisibility.SHARE_WITH_HR]
     overdue = [t for t in tasks if is_overdue(t, today)]
     compliance = [t for t in overdue if t.definition.is_compliance]

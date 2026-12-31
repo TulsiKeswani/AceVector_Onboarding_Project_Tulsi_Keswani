@@ -4,11 +4,11 @@ import threading
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 
 from app.core.access import Actor
 from app.core.database import get_engine
-from app.models import User
+from app.models import TaskInstance, User
 from app.services import audit, kept_pages
 from app.services.kept_pages import KeptPages
 
@@ -116,18 +116,28 @@ def test_the_website_shows_a_change_at_once(browser):
     assert hr.data("/hr/joiners?search=Priya") == []
 
 
-def test_the_number_of_queries_does_not_grow_with_the_joiners(browser):
-    hr, count = browser("Meera Nair"), []
+def test_a_second_look_writes_nothing_and_loads_everyone_together(browser, session):
+    hr, seen = browser("Meera Nair"), []
 
-    def seen(*_):
-        count.append(1)
+    def note(_connection, _cursor, statement, *_):
+        seen.append(statement)
 
-    event.listen(get_engine(), "before_cursor_execute", seen)
+    event.listen(get_engine(), "before_cursor_execute", note)
     try:
         hr.data("/hr/today")  # The first look also writes what is new.
-        first = len(count)
-        count.clear()
+        first = len(seen)
+        # The database may now return the steps in another order, which is not a change.
+        tasks = session.scalars(select(TaskInstance.id).order_by(TaskInstance.id.desc())).all()
+        for task_id in tasks:
+            session.execute(
+                update(TaskInstance)
+                .where(TaskInstance.id == task_id)
+                .values(rework_count=TaskInstance.rework_count)
+            )
+        session.commit()
+        seen.clear()
         hr.data("/hr/today")
     finally:
-        event.remove(get_engine(), "before_cursor_execute", seen)
-    assert first < 90 and len(count) < 45
+        event.remove(get_engine(), "before_cursor_execute", note)
+    assert [s for s in seen if s.startswith(("INSERT", "UPDATE"))] == []
+    assert first < 60 and len(seen) < 30
