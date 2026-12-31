@@ -59,6 +59,9 @@ services:
         sync: false
       - key: STORAGE_SECRET_KEY
         sync: false
+      # Locks files before they are stored. Keep a safe copy: files cannot be opened without it.
+      - key: DOCUMENT_KEY
+        generateValue: true
       # Visitors may open the sample accounts without a password. This is a public demo with
       # sample data only. Set to false before adding real people.
       - key: DEMO_SIGN_IN

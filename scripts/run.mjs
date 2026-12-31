@@ -39,13 +39,15 @@ const py = (...args) => {
 // npm tells its scripts where it lives, which avoids needing a shell on Windows.
 const npm = (...args) => run(frontend, process.execPath, process.env.npm_execpath, ...args);
 
-/** Makes .env from the example with its own secret key. An existing .env is never changed. */
+/** Makes .env from the example with its own secret keys. An existing .env is never changed. */
 function createEnv() {
   const file = join(root, ".env");
   if (existsSync(file)) return false;
-  const example = readFileSync(join(root, ".env.example"), "utf8");
-  const secret = randomBytes(32).toString("hex");
-  writeFileSync(file, example.replace(/^JWT_SECRET=.*$/m, `JWT_SECRET=${secret}`), { flag: "wx" });
+  const own = readFileSync(join(root, ".env.example"), "utf8").replace(
+    /^(JWT_SECRET|DOCUMENT_KEY)=.*$/gm,
+    (_, name) => `${name}=${randomBytes(32).toString("hex")}`,
+  );
+  writeFileSync(file, own, { flag: "wx" });
   return true;
 }
 

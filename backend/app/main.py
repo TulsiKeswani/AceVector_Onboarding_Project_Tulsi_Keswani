@@ -70,6 +70,8 @@ def _add_error_handlers(app: FastAPI) -> None:
 def create_app() -> FastAPI:
     settings = get_settings()
     logging.basicConfig(level=logging.INFO)
+    if settings.can_store_files and settings.document_key is None:
+        logger.warning("DOCUMENT_KEY is not set, so new files are stored without a lock.")
     show_docs = settings.app_env != "production"
     app = FastAPI(
         title="AceVector Onboarding API",
