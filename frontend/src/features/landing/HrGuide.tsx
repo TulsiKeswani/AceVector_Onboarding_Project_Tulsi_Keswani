@@ -47,7 +47,7 @@ const steps: Step[] = [
   {
     icon: ListChecks,
     title: "Finish HR and IT steps",
-    text: "Under Work, complete the steps waiting on you and approve mandatory training.",
+    text: "Under To do, complete the steps waiting on you and approve mandatory training.",
   },
   {
     icon: TrendingUp,
