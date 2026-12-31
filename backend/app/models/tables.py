@@ -69,6 +69,8 @@ class User(RecordMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # Empty until the person sets a password; they cannot sign in before that.
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Sign-ins from before this moment no longer work.
+    password_set_at: Mapped[datetime | None]
     # The open invite link, stored as a hash like a password.
     invite_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     invite_expires_at: Mapped[datetime | None]
@@ -659,6 +661,15 @@ class TaskExplanation(RecordMixin, Base):
     )
     source: Mapped[str] = mapped_column(String(32))
     guide: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class EndedSession(Base):
+    """A sign-in that was signed out. Kept until it would have run out anyway."""
+
+    __tablename__ = "ended_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(index=True)
 
 
 class RateLimit(Base):

@@ -138,7 +138,7 @@ def accept(session: Session, token: str, password: str) -> User:
         or user.invite_expires_at < datetime.now(UTC)
     ):
         raise InvalidRequestError("This link no longer works. Ask HR for a new one.")
-    user.password_hash = hash_password(password)
+    user.password_hash, user.password_set_at = hash_password(password), datetime.now(UTC)
     user.invite_hash = user.invite_expires_at = None
     audit.record(session, Actor.from_user(user), "user", user.id, "set_password")
     session.commit()
