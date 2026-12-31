@@ -124,6 +124,7 @@ function SignIn() {
       <button type="submit" disabled={login.isPending} className={`${redButton} w-full disabled:opacity-60`}>
         {login.isPending ? "Signing in…" : "Sign in"}
       </button>
+      <p className="text-sm text-ace-text">Forgot your password? Ask HR for a new link.</p>
     </form>
   );
 }

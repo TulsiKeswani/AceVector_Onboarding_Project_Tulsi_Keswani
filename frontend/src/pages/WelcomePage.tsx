@@ -14,7 +14,9 @@ const MIN_LENGTH = 12;
 export function WelcomePage() {
   const queries = useQueryClient();
   const navigate = useNavigate();
-  const token = useLocation().hash.slice(1);
+  const { hash, search } = useLocation();
+  const token = hash.slice(1);
+  const reset = search === "?reset";
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const accept = useMutation({
@@ -41,8 +43,12 @@ export function WelcomePage() {
             }}
             className="space-y-4 rounded-xl border border-line bg-white p-6"
           >
-            <h1 className="text-2xl font-bold">Welcome to AceVector</h1>
-            <p className="text-muted">Choose a password. You will use it with your work email each time you sign in.</p>
+            <h1 className="text-2xl font-bold">{reset ? "Choose a new password" : "Welcome to AceVector"}</h1>
+            <p className="text-muted">
+              {reset
+                ? "Your old password stops working, and you are signed out everywhere else."
+                : "Choose a password. You will use it with your work email each time you sign in."}
+            </p>
             <Field label="New password" hint={`At least ${MIN_LENGTH} characters.`}>
               <input
                 type="password"
