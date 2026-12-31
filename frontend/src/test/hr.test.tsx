@@ -735,6 +735,16 @@ test("the rating stays hidden while too few people have answered", async () => {
   expect(screen.getByRole("dialog", { name: "What may make onboarding hard" })).toBeVisible();
 });
 
+test("Home still opens when a late department has no reason left to name", async () => {
+  const odd = { ...overview.departments[0]!, reasons: [], held_by: [] };
+  open("/hr", {
+    ...routes,
+    "GET /hr/home-layout": saved(["behind"]),
+    "GET /hr/overview": { ...overview, departments: [odd] },
+  });
+  expect(await screen.findByText("See the late steps")).toBeVisible();
+});
+
 test("departments that are on time are named without details", async () => {
   const calm = { ...overview.departments[0]!, overdue: 0, reasons: [], held_by: [] };
   open("/hr/departments", {

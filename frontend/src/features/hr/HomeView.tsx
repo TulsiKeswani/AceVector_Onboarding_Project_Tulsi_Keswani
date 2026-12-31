@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useBrief, useOverview, useToday } from "../../api/hooks";
-import type { ComingUp, Me, Stuck, Today } from "../../api/types";
+import type { ComingUp, Me, Overview, Stuck, Today } from "../../api/types";
 import { bandName, bandTone, causeName, fullDate, shortDate, timeOf } from "../../components/format";
 import { Badge, Button, Empty, Loaded } from "../../components/ui";
 import { FullList } from "../../components/FullList";
@@ -331,6 +331,10 @@ function OpenList({ today }: { today: Today }) {
   }
 }
 
+/** A step can be finished between two counts, so there may be no reason left to name. */
+const mainReason = ({ reasons: [first], overdue }: Overview["departments"][number]) =>
+  first ? `${causeName[first.cause]}: ${first.steps} of ${overdue}` : "See the late steps";
+
 /** Where work is late, with the main reason. The Departments page has the rest. */
 function Behind() {
   const { data, isError } = useOverview();
@@ -350,8 +354,8 @@ function Behind() {
               to="/hr/departments"
               name={d.name}
               badge={<Badge tone="bad">{d.overdue} late</Badge>}
-              title={`${causeName[d.reasons[0]!.cause]}: ${d.reasons[0]!.steps} of ${d.overdue}`}
-              detail={`Waiting on ${d.held_by[0]!.name}`}
+              title={mainReason(d)}
+              detail={d.held_by[0] && `Waiting on ${d.held_by[0].name}`}
             />
           ))}
         </ul>

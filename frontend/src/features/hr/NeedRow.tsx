@@ -17,7 +17,7 @@ export function Row({ to, name, badge, title, detail, full }: {
   name: string;
   badge?: ReactNode;
   title: ReactNode;
-  detail: string;
+  detail?: string;
   /** In the pop-up there is room for every word. The page keeps to who and what. */
   full?: boolean;
 }) {
@@ -34,7 +34,7 @@ export function Row({ to, name, badge, title, detail, full }: {
             <span className="shrink-0">{badge}</span>
           </span>
           <span className={`block text-sm ${full ? "break-words" : "truncate text-muted"}`}>{title}</span>
-          {full && <span className="block text-sm break-words text-muted">{detail}</span>}
+          {full && detail && <span className="block text-sm break-words text-muted">{detail}</span>}
         </span>
         <ChevronRight size={18} aria-hidden className="shrink-0 text-muted group-hover:text-brand" />
       </Link>
