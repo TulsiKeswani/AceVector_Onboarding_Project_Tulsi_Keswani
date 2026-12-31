@@ -276,7 +276,7 @@ test("a drafted message is only sent after the manager edits and sends it", asyn
   });
   const message = await screen.findByRole("textbox", { name: "Message" });
   await waitFor(() => expect(message).toHaveValue(draft.message));
-  expect(screen.getByText(/Written by AI from Sneha's records at/)).toBeInTheDocument();
+  expect(screen.getByText(/From Sneha's records at .* AI can make mistakes/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "POSH" })).toHaveAttribute(
     "href",
     "/manager/joiners/a1?task=t9",
@@ -303,7 +303,7 @@ test("closing an alert needs a reason", async () => {
     "POST /manager/joiners/a1/suggest-support": { ...draft, source: "fallback", degraded: true },
     "POST /manager/alerts/al1/resolve": { id: "al1", status: "resolved" },
   });
-  expect(await screen.findByText(/The AI assistant is not available/)).toBeInTheDocument();
+  expect(await screen.findByText(/AI is not available right now/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Close alert" }));
   expect(screen.getByRole("button", { name: "Close alert" })).toBeDisabled();
   await user.type(screen.getByLabelText(/What was done/), "We spoke today");

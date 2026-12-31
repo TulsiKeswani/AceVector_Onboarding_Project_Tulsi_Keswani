@@ -7,6 +7,7 @@ import { api } from "../../api/client";
 import { useChange, useMe } from "../../api/hooks";
 import type { Escalation, EscalationDraft } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
+import { AiNote } from "../../components/AiNote";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
 import { ConfidentialAnswerButton, PrivateMessageButton } from "./ConfidentialAnswer";
@@ -78,7 +79,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
       toast(
         found.degraded
           ? "AI is not available, so this is a basic draft"
-          : "AI wrote a new draft. Please check it.",
+          : "AI wrote a new draft",
       );
     },
     onError: (error) => toast(error.message, "error"),
@@ -104,6 +105,7 @@ function EditForm({ item, onDone }: { item: Escalation; onDone: () => void }) {
           className={inputStyle}
         />
       </Field>
+      {canUseAi && <AiNote basic={draft.data?.degraded} />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={change.isPending} disabled={!message.trim()}>
           Save draft

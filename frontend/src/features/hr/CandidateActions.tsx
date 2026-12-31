@@ -6,7 +6,7 @@ import { api } from "../../api/client";
 import { useChange, useHrOptions } from "../../api/hooks";
 import type { EscalationDraft, HrJoinerDetail, Invite, InviteEmail, Party } from "../../api/types";
 import { dateAndTime, firstName } from "../../components/format";
-import { SourceNote } from "../../components/SourceNote";
+import { AiNote } from "../../components/AiNote";
 import { useToast } from "../../components/Toast";
 import { Button, Drawer, Empty, Field, Loaded, inputStyle } from "../../components/ui";
 
@@ -160,7 +160,6 @@ export function DraftEscalation({ joiner, onClose }: Props) {
                 ))}
               </ul>
             )}
-            <SourceNote degraded={draft.data.degraded} from="this joiner's late steps" />
           </>
         )}
       </div>
@@ -197,6 +196,7 @@ export function DraftEscalation({ joiner, onClose }: Props) {
             className={inputStyle}
           />
         </Field>
+        <AiNote basic={draft.data?.degraded} />
         <Button
           type="submit"
           busy={change.isPending}

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { useChange } from "../../api/hooks";
 import type { EscalationDraft, MessageCard as Message, MessagePart } from "../../api/types";
+import { AiNote } from "../../components/AiNote";
 import { useToast } from "../../components/Toast";
 import { Avatar, Badge, Button, Card, Field, inputStyle } from "../../components/ui";
 import { CloseForm } from "./EscalationItem";
@@ -28,7 +29,7 @@ function EditPart({ part, label, value, onChange }: {
       toast(
         found.degraded
           ? "AI is not available, so this is a basic draft"
-          : "AI wrote a new draft. Please check it.",
+          : "AI wrote a new draft",
       );
     },
     onError: (error) => toast(error.message, "error"),
@@ -45,9 +46,12 @@ function EditPart({ part, label, value, onChange }: {
         />
       </Field>
       {part.can_use_ai && (
-        <Button look="secondary" busy={draft.isPending} onClick={() => draft.mutate()}>
-          Write with AI
-        </Button>
+        <>
+          <AiNote basic={draft.data?.degraded} />
+          <Button look="secondary" busy={draft.isPending} onClick={() => draft.mutate()}>
+            Write with AI
+          </Button>
+        </>
       )}
     </div>
   );

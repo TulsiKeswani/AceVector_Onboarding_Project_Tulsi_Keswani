@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useChange } from "../../api/hooks";
 import type { Intervention, SupportDraft } from "../../api/types";
+import { AiNote } from "../../components/AiNote";
 import { firstName, supportName, timeOf } from "../../components/format";
-import { SourceNote } from "../../components/SourceNote";
 import { Button, inputStyle } from "../../components/ui";
 
 type SupportType = Intervention["type"];
@@ -76,8 +76,8 @@ export function SupportForm({ assignmentId, fullName, draftNow, onDone }: {
         />
       </label>
       {suggest.data && (
-        <SourceNote
-          degraded={suggest.data.degraded}
+        <AiNote
+          basic={suggest.data.degraded}
           from={`${name}'s records at ${timeOf(suggest.data.generated_at)}`}
         />
       )}
