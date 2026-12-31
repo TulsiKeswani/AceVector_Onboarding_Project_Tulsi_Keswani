@@ -277,7 +277,7 @@ def _hr_sees(hr, name):
 
 
 @pytest.mark.parametrize("rating", [1, 3])
-def test_a_private_low_answer_looks_the_same_as_a_good_one(
+def test_an_unnamed_low_answer_looks_the_same_as_a_good_one(
     hr, browser, session, assignment, rating
 ):
     """Nobody is alerted, so neither HR nor the manager can tell that it was low."""
@@ -289,6 +289,7 @@ def test_a_private_low_answer_looks_the_same_as_a_good_one(
 
     def answer(value):
         body = {"checkpoint_day": 14, "rating": value, "comment": SECRET}
+        body["visibility"] = "anonymous"
         assert browser("Kabir Malhotra").change("/me/surveys", body).status_code == 200
         seen = _hr_sees(hr, "Kabir Malhotra")
         alerts = browser("Vikram Singh").data("/manager/alerts")

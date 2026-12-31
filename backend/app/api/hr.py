@@ -31,6 +31,7 @@ from app.models.enums import (
 )
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
+from app.schemas.feedback import FeedbackInsightsOut
 from app.schemas.home_layout import HomeLayout, HomeLayoutOut
 from app.schemas.hr import (
     BriefOut,
@@ -72,6 +73,7 @@ from app.schemas.hr import (
 from app.schemas.manager import ReviewOut
 from app.services import (
     escalations,
+    feedback,
     home_layout,
     hr_calls,
     hr_messages,
@@ -189,6 +191,13 @@ def overview(session: DbSession, pages: Pages, settings: AppSettings) -> Envelop
         return organisation.overview(session, joiners, settings, pending, pulse)
 
     return ok(pages.get("overview", build))
+
+
+@router.get("/feedback-insights")
+def feedback_insights(
+    session: DbSession, pages: Pages, settings: AppSettings
+) -> Envelope[FeedbackInsightsOut]:
+    return ok(pages.get("feedback", lambda joiners: feedback.for_hr(session, joiners, settings)))
 
 
 @router.get("/joiners")

@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from app.models import PulseSurvey
 from app.models.enums import SurveyVisibility, TaskStatus
 
 SECRET = "SECRET my manager keeps cancelling our talks"
@@ -21,16 +22,27 @@ def ready_for_day_30(session, assignment, task):
     return joiner
 
 
-def _answer(browser, visibility=None, rating=1):
-    body = {"checkpoint_day": 30, "rating": rating, "comment": SECRET}
-    if visibility:
-        body["visibility"] = visibility
+def _answer(browser, visibility, rating=1):
+    body = {
+        "checkpoint_day": 30,
+        "rating": rating,
+        "comment": SECRET,
+        "visibility": visibility,
+    }
     response = browser("Aarav Mehta").change("/me/surveys", body)
     assert response.status_code == 200, response.text
 
 
 def _everything(manager, joiner_id):
-    paths = ("overview", "joiners", "actions", "alerts", "notes", f"joiners/{joiner_id}")
+    paths = (
+        "overview",
+        "feedback-insights",
+        "joiners",
+        "actions",
+        "alerts",
+        "notes",
+        f"joiners/{joiner_id}",
+    )
     return {path: manager.data(f"/manager/{path}") for path in paths}
 
 
@@ -66,10 +78,10 @@ def test_the_managers_ai_is_never_told(ai, browser, ready_for_day_30):
     assert "check-in" not in text.lower()
 
 
-def test_a_private_answer_shows_the_manager_only_that_it_was_sent(browser, ready_for_day_30):
+def test_an_unnamed_answer_shows_the_manager_only_that_it_was_sent(browser, ready_for_day_30):
     manager = browser("Rahul Verma")
     before = _everything(manager, ready_for_day_30.id)
-    _answer(browser, "private")
+    _answer(browser, "anonymous")
     after = _everything(manager, ready_for_day_30.id)
     detail = after[f"joiners/{ready_for_day_30.id}"]
     sent = detail["surveys"][0]
@@ -81,8 +93,8 @@ def test_a_private_answer_shows_the_manager_only_that_it_was_sent(browser, ready
     assert "SECRET" not in json.dumps(after)
 
 
-def test_the_managers_ai_never_sees_a_private_answer(ai, browser, ready_for_day_30):
-    _answer(browser, "private")
+def test_the_managers_ai_never_sees_an_unnamed_answer(ai, browser, ready_for_day_30):
+    _answer(browser, "anonymous")
     manager, sent = ai("Rahul Verma", lambda _: pytest.fail("not reached"))
     manager.change("/manager/ask", {"question": "How was their check-in?"})
     facts = " ".join(request.content.decode() for request in sent)
@@ -97,17 +109,22 @@ def test_a_shared_answer_reaches_the_manager(browser, ready_for_day_30):
     assert "pulse_low" in {s["code"] for s in detail["signals"]}
 
 
-def test_answers_are_private_unless_the_joiner_chooses(browser, session, ready_for_day_30):
-    _answer(browser)
-    session.expire_all()
-    assert ready_for_day_30.surveys[-1].visibility == SurveyVisibility.PRIVATE
-    mine = browser("Aarav Mehta").data("/me/surveys")
-    assert next(s for s in mine if s["checkpoint_day"] == 30)["visibility"] == "private"
-
-
-def test_an_unknown_choice_is_refused(browser, ready_for_day_30):
-    body = {"checkpoint_day": 30, "rating": 3, "visibility": "everyone"}
+@pytest.mark.parametrize("choice", [{}, {"visibility": "everyone"}, {"visibility": "private"}])
+def test_the_joiner_must_choose_who_reads_it(browser, ready_for_day_30, choice):
+    """Nothing is chosen for them, and an answer that nobody reads can no longer be sent."""
+    body = {"checkpoint_day": 30, "rating": 3, **choice}
     assert browser("Aarav Mehta").change("/me/surveys", body).status_code == 422
+
+
+def test_an_earlier_private_answer_stays_closed(browser, session, ready_for_day_30):
+    old = PulseSurvey(checkpoint_day=30, rating=1, comment=SECRET)
+    ready_for_day_30.surveys.append(old)
+    session.flush()
+    assert old.visibility == SurveyVisibility.PRIVATE
+    hr = browser("Meera Nair")
+    pages = [hr.data(f"/hr/joiners/{ready_for_day_30.id}"), hr.data("/hr/feedback-insights")]
+    pages.append(_everything(browser("Rahul Verma"), ready_for_day_30.id))
+    assert "SECRET" not in json.dumps(pages)
 
 
 def test_the_average_counts_a_confidential_answer(browser, ready_for_day_30):

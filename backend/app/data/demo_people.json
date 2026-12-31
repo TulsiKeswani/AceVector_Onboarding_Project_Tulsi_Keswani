@@ -207,7 +207,9 @@
         },
         {
           "day": 60,
-          "rating": 5
+          "rating": 5,
+          "comment": "The interview training was very useful. I wish it had come earlier in the plan.",
+          "visibility": "anonymous"
         }
       ],
       "feedback": [
@@ -241,7 +243,8 @@
           "day": 7,
           "rating": 2,
           "blocker": "access_delay",
-          "comment": "I am still waiting for system access, so my training is on hold."
+          "comment": "The first week would be easier if every account was ready on day one.",
+          "visibility": "anonymous"
         }
       ]
     },
@@ -274,7 +277,9 @@
       "surveys": [
         {
           "day": 7,
-          "rating": 4
+          "rating": 4,
+          "comment": "Everyone is helpful, but I was not sure who to ask when a session had no time set.",
+          "visibility": "anonymous"
         }
       ]
     }

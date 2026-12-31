@@ -203,6 +203,27 @@ def _add_missing_steps(
     session.flush()
 
 
+def _share_sample_check_ins(session: Session, spec: JoinerSpec, employee: User) -> None:
+    """Sample check-ins sent before they could be shared without a name now are.
+
+    They are invented answers of invented people. A real person's private answer never changes.
+    """
+    unnamed = {s.day: s for s in spec.surveys if s.visibility == SurveyVisibility.ANONYMOUS}
+    sent = session.scalars(
+        select(PulseSurvey)
+        .join(OnboardingAssignment, OnboardingAssignment.id == PulseSurvey.assignment_id)
+        .where(
+            OnboardingAssignment.employee_id == employee.id,
+            PulseSurvey.visibility == SurveyVisibility.PRIVATE,
+        )
+    )
+    for survey in sent:
+        sample = unnamed.get(survey.checkpoint_day)
+        if sample and sample.rating == survey.rating:
+            survey.visibility, survey.comment = sample.visibility, sample.comment
+    session.flush()
+
+
 def _apply_history(
     session: Session, assignment: OnboardingAssignment, spec: JoinerSpec, hr: User, now: datetime
 ) -> None:
@@ -301,6 +322,7 @@ def seed_demo(session: Session, settings: Settings, data: DemoData) -> None:
     for spec in data.joiners:
         if spec.email in users:
             _add_missing_steps(session, spec, users[spec.email], hr, data, settings)
+            _share_sample_check_ins(session, spec, users[spec.email])
             continue
         assignment = provision(
             session,

@@ -28,7 +28,8 @@ from app.schemas.hr import (
     TodayOut,
 )
 from app.services.delays import cannot_sign_in, owner_name
-from app.services.organisation import UNATTENDED_AFTER, Joiners, missed_session
+from app.services.feedback import missed_session
+from app.services.organisation import UNATTENDED_AFTER, Joiners
 from app.services.progress import (
     asked_givers,
     is_overdue,

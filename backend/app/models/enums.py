@@ -118,7 +118,10 @@ class AlertStatus(StrEnum):
 class SurveyVisibility(StrEnum):
     """Who may read one check-in answer, chosen by the joiner. Averages always include it."""
 
-    PRIVATE = "private"  # The manager. HR only sees that it was sent.
+    # Nobody. It can no longer be chosen, and answers sent this way stay closed.
+    PRIVATE = "private"
+    # HR reads the comment among others, without a name. The manager sees only group results.
+    ANONYMOUS = "anonymous"
     SHARE_WITH_HR = "share_with_hr"  # The manager and HR.
     HR_CONFIDENTIAL = "hr_confidential_skip_manager"  # HR only. The manager is told nothing.
 

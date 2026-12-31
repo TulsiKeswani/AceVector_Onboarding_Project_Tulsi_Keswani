@@ -389,4 +389,9 @@ class SurveyIn(RequestModel):
     rating: int = Field(ge=1, le=5, strict=True)
     blocker_tag: BlockerTag = BlockerTag.NONE
     comment: LongText | None = None
-    visibility: SurveyVisibility = SurveyVisibility.PRIVATE
+    # Always the joiner's own choice, so nothing is chosen for them.
+    visibility: Literal[
+        SurveyVisibility.SHARE_WITH_HR,
+        SurveyVisibility.HR_CONFIDENTIAL,
+        SurveyVisibility.ANONYMOUS,
+    ]

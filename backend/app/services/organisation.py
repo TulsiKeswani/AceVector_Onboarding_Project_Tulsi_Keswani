@@ -29,7 +29,6 @@ from app.models import (
 from app.models.enums import (
     AlertStatus,
     AssignmentStatus,
-    BlockerTag,
     EscalationKind,
     InterventionType,
     Phase,
@@ -40,6 +39,7 @@ from app.models.enums import (
     TemplateStatus,
     UserRole,
 )
+from app.schemas.feedback import ReasonOut
 from app.schemas.hr import (
     BuddyChoiceOut,
     ChoiceOut,
@@ -58,7 +58,6 @@ from app.schemas.hr import (
     OverviewOut,
     OwnerCountOut,
     PersonStepsOut,
-    RatingReasonOut,
     RecipientOut,
     Stage,
     StageStepsOut,
@@ -69,7 +68,7 @@ from app.schemas.hr import (
 )
 from app.schemas.joiner import PhaseProgressOut
 from app.schemas.manager import SignalOut
-from app.services import delays
+from app.services import delays, feedback
 from app.services.delays import owner_name
 from app.services.journey import (
     assignment_details,
@@ -92,15 +91,13 @@ from app.services.progress import (
 )
 from app.services.risk import HrReadiness, assess, for_hr, known_to_hr
 from app.services.shared import items_of
-from app.services.survey_insights import Answer, named_blockers, summarise
+from app.services.survey_insights import summarise
 from app.services.surveys import CHECKPOINTS
 from app.services.team import COMING_UP, active_alerts, buddy_candidates, history
 
 HISTORY_ROWS = 200
 UNATTENDED_AFTER = timedelta(days=2)
 PROGRESS_DAYS = 30
-# Own late steps at once that mean too much to do, and when a first feedback should be there.
-PILED_UP, FEEDBACK_BY_DAY = 3, 7
 HR_PARTIES = {TaskParty.HR, TaskParty.IT}
 _BAND_ORDER = {ReadinessBand.DELAYED: 0, ReadinessBand.AT_RISK: 1, ReadinessBand.ON_TRACK: 2}
 
@@ -167,11 +164,6 @@ def stage_for(day: int) -> Stage:
         if day <= last:
             return stage
     return Stage.AFTER_90
-
-
-def _answer(survey: PulseSurvey) -> Answer:
-    private = survey.visibility == SurveyVisibility.PRIVATE
-    return Answer(survey.rating, private, survey.blocker_tag)
 
 
 def _bands(joiners: Joiners, settings: Settings) -> dict[ReadinessBand, int]:
@@ -318,46 +310,12 @@ def _department(group: Joiners, survey_average: float | None, settings: Settings
     )
 
 
-def missed_session(task: TaskInstance, today: date) -> bool:
-    """Time a manager or buddy should have spent with someone who has already joined."""
-    definition = task.definition
-    with_people = definition.responsible in {TaskParty.MANAGER, TaskParty.BUDDY}
-    return with_people and definition.due_day > 0 and is_overdue(task, today)
-
-
-def _signs(assignment: OnboardingAssignment, has_feedback: bool, today: date) -> set[BlockerTag]:
-    """What in this plan could make onboarding hard. Never looks at a check-in."""
-    late = [t for t in assignment.tasks if is_overdue(t, today)]
-    waits = Counter(waiting_on(t) for t in late)
-    signs = {
-        BlockerTag.MISSING_SUPPORT: any(missed_session(t, today) for t in late),
-        BlockerTag.ACCESS_DELAY: waits[TaskParty.IT] > 0,
-        BlockerTag.WORKLOAD: waits[TaskParty.JOINER] >= PILED_UP,
-        BlockerTag.UNCLEAR_EXPECTATIONS: not has_feedback
-        and current_day(assignment.joining_date, today) > FEEDBACK_BY_DAY,
-    }
-    return {theme for theme, seen in signs.items() if seen}
-
-
-def _reasons(
-    joiners: Joiners, with_feedback: set[uuid.UUID], minimum: int, today: date
-) -> list[RatingReasonOut]:
-    seen = Counter(s for a in joiners for s in _signs(a, a.id in with_feedback, today))
-    named = named_blockers([_answer(a.surveys[-1]) for a in joiners if a.surveys], minimum)
-    found = [
-        RatingReasonOut(theme=theme, named=theme in named, joiners=seen[theme])
-        for theme in BlockerTag
-        if theme in named or seen[theme]
-    ]
-    return sorted(found, key=lambda r: (not r.named, -r.joiners))
-
-
 def _surveys(
-    groups: dict[str, list[OnboardingAssignment]], minimum: int, reasons: list[RatingReasonOut]
+    groups: dict[str, list[OnboardingAssignment]], minimum: int, reasons: list[ReasonOut]
 ) -> tuple[SurveyInsightOut, dict[str, float | None]]:
     latest = {name: [a.surveys[-1] for a in group if a.surveys] for name, group in groups.items()}
     result = summarise(
-        {name: [_answer(s) for s in found] for name, found in latest.items()},
+        {name: [feedback.answer(s) for s in found] for name, found in latest.items()},
         minimum,
     )
     answers = [s for found in latest.values() for s in found]
@@ -374,16 +332,11 @@ def overview(
     session: Session, joiners: Joiners, settings: Settings, pending: int = 0, pulse_alerts: int = 0
 ) -> OverviewOut:
     today, tasks, groups = settings.today(), _all_tasks(joiners), _by_department(joiners)
-    given = {
-        assignment_id: count
-        for assignment_id, count in session.execute(
-            select(Feedback.assignment_id, func.count())
-            .where(Feedback.assignment_id.in_([a.id for a in joiners]))
-            .group_by(Feedback.assignment_id)
-        )
-    }
+    given = feedback.given_feedback(session, joiners)
     minimum = settings.survey_min_cohort
-    surveys, averages = _surveys(groups, minimum, _reasons(joiners, set(given), minimum, today))
+    surveys, averages = _surveys(
+        groups, minimum, feedback.reasons(feedback.hr_voices(joiners, given), minimum, today)
+    )
     owners = overdue_by_owner(joiners, today)
     return OverviewOut(
         active_joiners=len(joiners),

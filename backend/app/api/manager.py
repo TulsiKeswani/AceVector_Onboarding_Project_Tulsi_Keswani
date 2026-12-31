@@ -15,6 +15,7 @@ from app.core.errors import ForbiddenError
 from app.models.enums import UserRole
 from app.schemas.assistant import QuestionIn
 from app.schemas.common import Envelope, Saved, ok, page
+from app.schemas.feedback import FeedbackInsightsOut
 from app.schemas.hr import DeclineTemplateIn, ReturnTemplateIn
 from app.schemas.manager import (
     ActionItemOut,
@@ -34,7 +35,7 @@ from app.schemas.manager import (
     TeamAnswerOut,
     TeamFiguresOut,
 )
-from app.services import coaching, reviews, team, template_drafts
+from app.services import coaching, feedback, reviews, team, template_drafts
 from app.services.readiness import refresh_readiness
 
 
@@ -68,6 +69,13 @@ def overview(
     session: DbSession, actor: CurrentActor, settings: AppSettings
 ) -> Envelope[TeamFiguresOut]:
     return ok(team.figures(session, actor, settings))
+
+
+@router.get("/feedback-insights")
+def feedback_insights(
+    session: DbSession, actor: CurrentActor, settings: AppSettings
+) -> Envelope[FeedbackInsightsOut]:
+    return ok(feedback.for_manager(session, actor, settings))
 
 
 @router.get("/actions")

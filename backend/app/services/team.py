@@ -135,7 +135,7 @@ def _manager_view(assignment: OnboardingAssignment) -> list[TaskInstance]:
     Check-in steps look unanswered when the answer is confidential. So such an answer changes
     nothing here: not the step, the progress figure or the history.
     """
-    answered = {s.checkpoint_day for s in _known_surveys(assignment)}
+    answered = {s.checkpoint_day for s in known_surveys(assignment)}
     shown = []
     for task in sorted(assignment.tasks, key=lambda t: t.definition.position):
         checkpoint = task.definition.survey_checkpoint
@@ -156,7 +156,7 @@ def _manager_view(assignment: OnboardingAssignment) -> list[TaskInstance]:
     return shown
 
 
-def _known_surveys(assignment: OnboardingAssignment) -> list[PulseSurvey]:
+def known_surveys(assignment: OnboardingAssignment) -> list[PulseSurvey]:
     """The check-ins a manager may know were sent. A confidential one is not among them."""
     return [s for s in assignment.surveys if s.visibility != SurveyVisibility.HR_CONFIDENTIAL]
 
@@ -653,7 +653,7 @@ def joiner_detail(
         shared=items_of(session, actor, assignment),
         can_share_files=settings.can_store_files,
         alert=_alert_out(alert, assignment) if alert else None,
-        surveys=[_survey_out(s) for s in reversed(_known_surveys(assignment))],
+        surveys=[_survey_out(s) for s in reversed(known_surveys(assignment))],
         feedback=feedback,
         interventions=[_support_out(i, actor) for i in interventions],
         # Task events only; the full audit log belongs to HR.

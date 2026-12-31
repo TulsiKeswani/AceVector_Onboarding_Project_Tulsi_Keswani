@@ -35,6 +35,7 @@ from app.models.enums import (
 )
 from app.schemas.assistant import Source
 from app.schemas.common import Email, GivenBy, LongText, RequestModel, ShortText
+from app.schemas.feedback import ReasonOut
 from app.schemas.joiner import PhaseProgressOut, SharedItemOut, TaskOut
 from app.schemas.manager import HistoryOut, SignalOut
 
@@ -105,16 +106,6 @@ class DepartmentOut(BaseModel):
     survey_average: float | None
 
 
-class RatingReasonOut(BaseModel):
-    """Something that may lower the check-in scores."""
-
-    theme: BlockerTag
-    # Enough joiners chose it in their check-in. How many is never said.
-    named: bool
-    # Joiners whose plan shows it. Counted from work records, not from anyone's answers.
-    joiners: int
-
-
 class SurveyInsightOut(BaseModel):
     """Everyone's latest check-in, as a group."""
 
@@ -122,7 +113,7 @@ class SurveyInsightOut(BaseModel):
     min_responses: int
     average: float | None
     # What joiners named comes first, then what affects the most of them.
-    reasons: list[RatingReasonOut]
+    reasons: list[ReasonOut]
 
 
 class FeedbackInsightOut(BaseModel):
